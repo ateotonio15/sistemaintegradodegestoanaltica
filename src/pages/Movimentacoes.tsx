@@ -672,11 +672,26 @@ export default function Movimentacoes() {
         if (error) throw error;
         for (const e of data ?? []) emails.set(e.id, [e.email_empresa, e.email_financeiro_cliente].filter(Boolean).join("; "));
       }
+      // Sem e-mail no cadastro nem no mês atual: reaproveita os destinatários do último envio anterior da mesma empresa.
+      const anteriores = new Map<string, { destinatarios: string; cc: string }>();
+      for (let i = 0; i < empresaIds.length; i += 100) {
+        const { data, error } = await supabase.from("movimentacoes")
+          .select("empresa_id, mes_referencia, movimentacao_relatorios(destinatarios, cc)")
+          .in("empresa_id", empresaIds.slice(i, i + 100)).lt("mes_referencia", filterMes)
+          .order("mes_referencia", { ascending: false });
+        if (error) throw error;
+        for (const r of (data ?? []) as any[]) {
+          const rel = Array.isArray(r.movimentacao_relatorios) ? r.movimentacao_relatorios[0] : r.movimentacao_relatorios;
+          if (r.empresa_id && rel?.destinatarios?.trim() && !anteriores.has(r.empresa_id)) anteriores.set(r.empresa_id, { destinatarios: rel.destinatarios, cc: rel.cc ?? "" });
+        }
+      }
       let prontas = 0, semDestinatario = 0, comErro = semEmpresa;
       const lote: TablesInsert<"movimentacao_relatorios">[] = [];
       for (const m of movsDoMes) {
         const existente = relatoriosMap.get(m.id);
-        const destinatarios = emails.get(m.empresa_id) || existente?.destinatarios || "";
+        const anterior = anteriores.get(m.empresa_id);
+        const destinatarios = emails.get(m.empresa_id) || existente?.destinatarios?.trim() || anterior?.destinatarios || "";
+        const cc = existente?.cc?.trim() || (destinatarios === anterior?.destinatarios ? anterior.cc : "") || "";
         const classe = classificarPreparacao(existente, destinatarios);
         if (classe === "final") continue;
         let status = "Sem destinatário";
@@ -689,7 +704,7 @@ export default function Movimentacoes() {
         } else semDestinatario++;
         lote.push({
           movimentacao_id: m.id, status,
-          destinatarios, cc: existente?.cc ?? "", data_envio: null, confirmacao: "Aguardando", observacoes: existente?.observacoes ?? "",
+          destinatarios, cc, data_envio: null, confirmacao: "Aguardando", observacoes: existente?.observacoes ?? "",
         });
       }
       for (let i = 0; i < lote.length; i += 100) {
