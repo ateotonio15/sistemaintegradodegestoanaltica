@@ -12,29 +12,52 @@ import { PiscaPiscaNatal, TrenoNatal, NeveNatal, FogosAnoNovo } from "@/componen
 const V = (n: string) => `hsl(var(--natal-${n}))`;
 
 function PapaiNoel() {
+  const f = (c: string) => ({ fill: V(c) });
   return (
     <svg width="130" height="160" viewBox="0 0 130 160" aria-hidden className="natal-noel drop-shadow-xl">
-      {/* corpo */}
-      <path d="M25 150 q-4 -60 40 -70 q44 10 40 70 z" style={{ fill: V("vermelho") }} />
-      <rect x="22" y="140" width="86" height="12" rx="6" style={{ fill: V("branco") }} />
-      <rect x="27" y="112" width="76" height="9" style={{ fill: V("marrom-escuro") }} />
-      <rect x="57" y="110" width="16" height="13" rx="2" style={{ fill: V("amarelo") }} />
-      <rect x="61" y="113" width="8" height="7" style={{ fill: V("marrom-escuro") }} />
-      <path d="M65 82 v28" style={{ stroke: V("branco") }} strokeWidth="6" />
+      {/* botas */}
+      <ellipse cx="48" cy="154" rx="14" ry="6" style={f("marrom-escuro")} />
+      <ellipse cx="82" cy="154" rx="14" ry="6" style={f("marrom-escuro")} />
+      {/* corpo arredondado */}
+      <path d="M28 146 q-8 -50 22 -66 h30 q30 16 22 66 z" style={f("vermelho")} />
+      <path d="M60 82 h10 v62 h-10 z" style={f("branco")} />
+      <rect x="24" y="140" width="82" height="10" rx="5" style={f("branco")} />
+      {/* cinto */}
+      <rect x="27" y="114" width="76" height="10" rx="2" style={f("marrom-escuro")} />
+      <rect x="56" y="111" width="18" height="16" rx="3" style={f("amarelo")} />
+      <rect x="61" y="115" width="8" height="8" rx="1" style={f("marrom-escuro")} />
+      {/* braço esquerdo com luva */}
+      <path d="M32 96 q-14 14 -10 32" fill="none" style={{ stroke: V("vermelho") }} strokeWidth="12" strokeLinecap="round" />
+      <circle cx="22" cy="130" r="7" style={f("verde")} />
       {/* braço acenando */}
-      <path className="natal-noel-braco" d="M100 98 q16 -10 18 -32" fill="none" style={{ stroke: V("vermelho") }} strokeWidth="12" strokeLinecap="round" />
-      <circle cx="118" cy="62" r="7" style={{ fill: V("branco") }} className="natal-noel-braco" />
+      <g className="natal-noel-braco">
+        <path d="M98 96 q16 -10 18 -32" fill="none" style={{ stroke: V("vermelho") }} strokeWidth="12" strokeLinecap="round" />
+        <rect x="108" y="66" width="16" height="5" rx="2.5" style={f("branco")} />
+        <circle cx="116" cy="58" r="8" style={f("verde")} />
+      </g>
       {/* rosto */}
-      <circle cx="65" cy="50" r="22" style={{ fill: V("pele") }} />
-      <path d="M40 52 q25 55 50 0 q-6 10 -12 8 q-13 6 -26 0 q-6 2 -12 -8" style={{ fill: V("branco") }} />
-      <path d="M56 66 q9 -6 18 0" fill="none" style={{ stroke: V("pele") }} strokeWidth="3" />
-      <circle cx="57" cy="47" r="2.4" style={{ fill: V("marrom-escuro") }} />
-      <circle cx="73" cy="47" r="2.4" style={{ fill: V("marrom-escuro") }} />
-      <circle cx="65" cy="55" r="4" style={{ fill: V("vermelho") }} opacity="0.75" />
-      {/* gorro */}
-      <path d="M42 36 q20 -42 50 -16 l10 20 q-30 -12 -60 -4 z" style={{ fill: V("vermelho") }} />
-      <rect x="40" y="31" width="52" height="10" rx="5" style={{ fill: V("branco") }} />
-      <circle cx="104" cy="42" r="6" style={{ fill: V("branco") }} />
+      <circle cx="65" cy="50" r="21" style={f("pele")} />
+      <circle cx="53" cy="56" r="4" style={f("vermelho")} opacity="0.35" />
+      <circle cx="77" cy="56" r="4" style={f("vermelho")} opacity="0.35" />
+      {/* barba fofa */}
+      <path d="M43 52 q-4 20 8 30 q6 8 14 8 q8 0 14 -8 q12 -10 8 -30 q-6 12 -22 12 q-16 0 -22 -12 z" style={f("branco")} />
+      <circle cx="47" cy="70" r="6" style={f("branco")} />
+      <circle cx="83" cy="70" r="6" style={f("branco")} />
+      <circle cx="65" cy="86" r="7" style={f("branco")} />
+      {/* bigode e boca */}
+      <path d="M65 60 q-8 -6 -15 2 q8 4 15 -1 q7 5 15 1 q-7 -8 -15 -2 z" style={f("branco")} />
+      <path d="M60 66 q5 4 10 0" fill="none" style={{ stroke: V("vermelho") }} strokeWidth="2" strokeLinecap="round" />
+      {/* olhos e sobrancelhas */}
+      <ellipse cx="57" cy="47" rx="2.2" ry="2.8" style={f("marrom-escuro")} />
+      <ellipse cx="73" cy="47" rx="2.2" ry="2.8" style={f("marrom-escuro")} />
+      <circle cx="57.8" cy="46" r="0.8" style={f("branco")} />
+      <circle cx="73.8" cy="46" r="0.8" style={f("branco")} />
+      <path d="M52 41 q5 -3 9 0 M69 41 q5 -3 9 0" fill="none" style={{ stroke: V("branco") }} strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="65" cy="54" r="4" style={f("vermelho")} opacity="0.85" />
+      {/* gorro caído */}
+      <path d="M43 34 q4 -30 34 -26 q20 4 28 30 l-8 4 q-6 -14 -18 -16 q4 6 2 12 z" style={f("vermelho")} />
+      <rect x="40" y="30" width="52" height="11" rx="5.5" style={f("branco")} />
+      <circle cx="102" cy="42" r="7" style={f("branco")} />
     </svg>
   );
 }
