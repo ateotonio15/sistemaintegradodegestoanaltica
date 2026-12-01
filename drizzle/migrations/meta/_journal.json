@@ -848,6 +848,13 @@
       "when": 1796150391926,
       "tag": "0120_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796150734370,
+      "tag": "0121_natal_config_leitura_autenticada",
+      "breakpoints": true
     }
   ]
 }
