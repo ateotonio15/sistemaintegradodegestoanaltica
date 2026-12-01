@@ -21,7 +21,8 @@ import {
   AcaoPreventiva, AcaoPreventivaStatus, AcaoPreventivaTipo,
   useAcaoPreventivaMutations, useEmpresasAtivas, useExecutivas,
 } from "../hooks/useAcoesPreventivas";
-import { feriadoEm } from "../lib/feriados";
+import { feriadoEm, aplicarMarcaExcecao, MARCA_EXCECAO_FERIADO } from "../lib/feriados";
+import { Checkbox } from "@/components/ui/checkbox";
 import { psaMesPermitido } from "../lib/psa-meses";
 import { PreventivaColetaVinculo } from "./PreventivaColetaVinculo";
 
@@ -62,10 +63,11 @@ interface Props {
   isReadOnly: boolean;
   userNome: string | null;
   userUsername: string | null;
+  excecaoFeriado?: boolean;
 }
 
 export function EventoPreventivoDialog({
-  open, onOpenChange, tipo, editing, preselect, canEdit, isReadOnly, userNome, userUsername,
+  open, onOpenChange, tipo, editing, preselect, canEdit, isReadOnly, userNome, userUsername, excecaoFeriado = false,
 }: Props) {
   const isEdit = !!editing;
   const { user } = useAuth();
@@ -82,6 +84,7 @@ export function EventoPreventivoDialog({
   const [executivaUserId, setExecutivaUserId] = useState<string>("");
   const [executivaNome, setExecutivaNome] = useState<string>("");
   const [observacao, setObservacao] = useState("");
+  const [excecao, setExcecao] = useState(false);
   const [status, setStatus] = useState<AcaoPreventivaStatus>("a_confirmar");
   const [motivo, setMotivo] = useState("");
   const [datasPopOpen, setDatasPopOpen] = useState(false);
@@ -99,7 +102,8 @@ export function EventoPreventivoDialog({
       setResponsavel(editing.responsavel ?? "");
       setExecutivaUserId(editing.executiva_user_id ?? "");
       setExecutivaNome(editing.executiva_nome ?? "");
-      setObservacao(editing.observacao ?? "");
+      setObservacao((editing.observacao ?? "").replace(MARCA_EXCECAO_FERIADO, "").trim());
+      setExcecao((editing.observacao ?? "").includes(MARCA_EXCECAO_FERIADO));
       setStatus(editing.status);
       setMotivo(editing.motivo_cancelamento ?? "");
       setViewMode(true);
@@ -113,11 +117,12 @@ export function EventoPreventivoDialog({
       setExecutivaUserId(user?.id ?? "");
       setExecutivaNome(userNome ?? "");
       setObservacao("");
+      setExcecao(excecaoFeriado);
       setStatus("a_confirmar");
       setMotivo("");
       setViewMode(false);
     }
-  }, [open, editing, preselect, user?.id, userNome]);
+  }, [open, editing, preselect, user?.id, userNome, excecaoFeriado]);
 
   const empresa = useMemo(() => empresas.find((e) => e.id === empresaId), [empresas, empresaId]);
   useEffect(() => {
@@ -133,7 +138,7 @@ export function EventoPreventivoDialog({
         return false;
       }
       const fer = feriadoEm(d);
-      if (fer) { toast.info(`${format(d, "dd/MM")} é feriado (${fer.nome}).`); return false; }
+      if (fer && !excecao) { toast.info(`${format(d, "dd/MM")} é feriado (${fer.nome}). Para ação interna, marque a exceção.`); return false; }
       if (tipo === "psa" && !psaMesPermitido(d)) {
         toast.warning("A Coleta de PSA só pode ser agendada em novembro ou dezembro.");
         return false;
@@ -159,7 +164,7 @@ export function EventoPreventivoDialog({
       responsavel: responsavel || null,
       executiva_user_id: executivaUserId || null,
       executiva_nome: executivaNome || null,
-      observacao: observacao || null,
+      observacao: aplicarMarcaExcecao(observacao, excecao && datas.some((d) => !!feriadoEm(d))) || null,
       status,
       motivo_cancelamento: status === "cancelado" ? motivo : null,
     };
@@ -397,6 +402,14 @@ export function EventoPreventivoDialog({
               );
             })()}
           </div>
+
+          <label className="flex items-start gap-2 rounded-lg border p-2 text-sm">
+            <Checkbox checked={excecao} disabled={dis} onCheckedChange={(v) => {
+              const on = v === true; setExcecao(on);
+              if (!on) setDatas((ds) => ds.filter((d) => !feriadoEm(d)));
+            }} />
+            <span>Ação interna em feriado (exceção)<span className="block text-xs text-muted-foreground">Permite escolher feriados. Ações presenciais com empresas não devem ser marcadas.</span></span>
+          </label>
 
           <div className="grid gap-2">
             <Label>Observação</Label>

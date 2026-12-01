@@ -23,7 +23,7 @@ import {
   AcaoPreventiva, AcaoPreventivaStatus, AcaoPreventivaTipo,
   useAcoesPreventivas, useAcoesPreventivasRealtime, useEmpresasAtivas, useExecutivas,
 } from "../hooks/useAcoesPreventivas";
-import { feriadoEm } from "../lib/feriados";
+import { feriadoEm, feriadosDoAno, rotuloFeriado } from "../lib/feriados";
 import { psaMesPermitido } from "../lib/psa-meses";
 import { EventoPreventivoDialog } from "../components/EventoPreventivoDialog";
 import { exportCalendarioPDF, exportCalendarioPNG, type CalEvento } from "../lib/palestras-calendario-export";
@@ -140,10 +140,12 @@ function CalendarioTipo({ tipo, onBack }: { tipo: AcaoPreventivaTipo; onBack: ()
     });
   }, [eventos, fEmpresa, fExec, fStatus]);
 
-  const openNewForDay = (d: Date) => {
+  const [excecao, setExcecao] = useState(false);
+  const openNewForDay = (d: Date, comoExcecao = false) => {
     if (!canEdit) return;
     const fer = feriadoEm(d);
-    if (fer) { toast.info(`${format(d, "dd/MM")} é feriado (${fer.nome}). Não é possível agendar.`); return; }
+    if (fer && !comoExcecao) { toast.info(`${format(d, "dd/MM")} é feriado (${fer.nome}). Não é possível agendar ação presencial.`); return; }
+    setExcecao(!!fer);
     if (psaLocked && !psaMesPermitido(d)) {
       toast.warning("A Coleta de PSA só pode ser agendada em novembro ou dezembro."); return;
     }
@@ -153,12 +155,14 @@ function CalendarioTipo({ tipo, onBack }: { tipo: AcaoPreventivaTipo; onBack: ()
   };
 
   const openEdit = (ev: AcaoPreventiva) => {
+    setExcecao(false);
     setEditing(ev);
     setPreselect([]);
     setDialogOpen(true);
   };
 
   const openBlank = () => {
+    setExcecao(false);
     setEditing(null);
     setPreselect([]);
     setDialogOpen(true);
@@ -326,13 +330,15 @@ function CalendarioTipo({ tipo, onBack }: { tipo: AcaoPreventivaTipo; onBack: ()
 
       <AgendaCalendar
         month={cursor} onMonthChange={setCursor} selected={selectedDay} onSelect={setSelectedDay}
-        locked={false} holiday={(date) => feriadoEm(date)?.nome}
+        locked={false} holiday={(date) => { const f = feriadoEm(date); return f ? rotuloFeriado(f) : undefined; }}
         items={filtrados.map((ev) => ({ id: ev.id, date: ev.data, title: ev.empresa?.nome ?? "—",
           time: `${ev.horario_inicio?.slice(0, 5) ?? "--:--"} – ${ev.horario_fim?.slice(0, 5) ?? "--:--"}`,
           status: STATUS_LABEL[ev.status], onOpen: () => openEdit(ev),
           details: <><p>Executiva: {ev.executiva_nome ?? "—"}</p>{ev.responsavel && <p>Responsável: {ev.responsavel}</p>}{ev.endereco && <p>{ev.endereco}</p>}{ev.observacao && <p>{ev.observacao}</p>}</>,
         }))}
-        dayActions={(date) => canEdit && !isReadOnly && !feriadoEm(date) && (!psaLocked || psaMesPermitido(date)) ? <Button size="sm" variant="outline" onClick={() => openNewForDay(date)}><Plus className="mr-1 h-4 w-4" />Novo</Button> : null}
+        dayActions={(date) => canEdit && !isReadOnly && (!psaLocked || psaMesPermitido(date)) ? (feriadoEm(date)
+          ? <Button size="sm" variant="outline" title="Somente ações internas, como exceção" onClick={() => openNewForDay(date, true)}><Plus className="mr-1 h-4 w-4" />Ação interna (exceção)</Button>
+          : <Button size="sm" variant="outline" onClick={() => openNewForDay(date)}><Plus className="mr-1 h-4 w-4" />Novo</Button>) : null}
       />
 
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground items-center pt-2">
@@ -347,6 +353,7 @@ function CalendarioTipo({ tipo, onBack }: { tipo: AcaoPreventivaTipo; onBack: ()
           <span className="w-2.5 h-2.5 rounded-full bg-amber-500/60" />
           <span className="text-[10px] uppercase tracking-wider font-medium">Feriado</span>
         </span>
+        <FeriadosDoAno ano={cursor.getFullYear()} />
       </div>
 
 
@@ -360,7 +367,35 @@ function CalendarioTipo({ tipo, onBack }: { tipo: AcaoPreventivaTipo; onBack: ()
         isReadOnly={isReadOnly}
         userNome={profile?.display_name ?? null}
         userUsername={null}
+        excecaoFeriado={excecao}
       />
     </div>
+  );
+}
+
+function FeriadosDoAno({ ano: anoInicial }: { ano: number }) {
+  const [ano, setAno] = useState(anoInicial);
+  const lista = [...feriadosDoAno(ano)].sort((a, b) => a.date.getTime() - b.date.getTime());
+  return (
+    <Popover onOpenChange={(o) => o && setAno(anoInicial)}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className="h-7 text-xs">Feriados do ano</Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80">
+        <div className="flex items-center justify-between mb-2">
+          <Button variant="ghost" size="icon" aria-label="Ano anterior" onClick={() => setAno(ano - 1)}><ChevronLeft className="h-4 w-4" /></Button>
+          <span className="font-semibold text-sm">Feriados de {ano} — Manaus/AM</span>
+          <Button variant="ghost" size="icon" aria-label="Próximo ano" onClick={() => setAno(ano + 1)}><ChevronRight className="h-4 w-4" /></Button>
+        </div>
+        <ul className="max-h-80 space-y-1 overflow-y-auto text-xs">
+          {lista.map((f) => (
+            <li key={f.nome} className="flex items-start justify-between gap-2 rounded border p-1.5">
+              <span><span className="font-medium">{format(f.date, "dd/MM (EEE)", { locale: ptBR })}</span> · {f.nome}</span>
+              <span className="shrink-0 rounded bg-muted px-1.5 text-[10px] uppercase">{f.tipo}</span>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
   );
 }

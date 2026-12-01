@@ -63,3 +63,16 @@ export function feriadoEm(d: Date): Feriado | null {
   const key = d.toDateString();
   return feriadosDoAno(yr).find((f) => f.date.toDateString() === key) ?? null;
 }
+
+/** Texto exibido no calendário: nome + abrangência (Nacional/Estadual/Municipal). */
+export function rotuloFeriado(f: Feriado): string {
+  return `${f.nome} (${f.tipo})`;
+}
+
+/** Marca gravada na observação quando uma ação interna é agendada em feriado. */
+export const MARCA_EXCECAO_FERIADO = "[Exceção: ação interna em feriado]";
+
+export function aplicarMarcaExcecao(observacao: string, temFeriado: boolean): string {
+  const limpa = observacao.replace(MARCA_EXCECAO_FERIADO, "").trim();
+  return temFeriado ? `${MARCA_EXCECAO_FERIADO}${limpa ? "\n" + limpa : ""}` : limpa;
+}
