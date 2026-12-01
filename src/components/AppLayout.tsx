@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Building2, ArrowLeftRight, LayoutDashboard, Bell, Sun, Moon, LogOut, Users, Check, CheckCheck, PanelLeftClose, PanelLeft, UserCheck, CalendarClock, Building, FileText, User, Calendar, Wallet, TrendingUp, FolderArchive, FileSignature, HeartPulse, Activity, ChevronDown, Bike, Briefcase, MessageSquareWarning, Phone, Car, Stethoscope, Mic, Star, ShieldPlus, Home as HomeIcon, Plus, ExternalLink } from "lucide-react";
+import { Building2, ArrowLeftRight, LayoutDashboard, Bell, Sun, Moon, LogOut, Users, Check, CheckCheck, PanelLeftClose, PanelLeft, UserCheck, CalendarClock, Building, FileText, User, Calendar, Wallet, TrendingUp, FolderArchive, FileSignature, HeartPulse, Activity, ChevronDown, Bike, Briefcase, MessageSquareWarning, Phone, Car, Stethoscope, Mic, Star, ShieldPlus, Home as HomeIcon, Plus, TreePine, ExternalLink } from "lucide-react";
 import { useApplyUserTheme, usePersistentThemeToggle } from "@/hooks/useUserPreferences";
 import { useCanAccessHonda } from "@/hooks/useHondaExclusoes";
 import { useMinhaPermissaoUea } from "@/hooks/useUeaPermissoes";
@@ -42,6 +42,7 @@ import { FloatingFilaChat } from "@/components/atendimentos/FloatingFilaChat";
 import { AlertaGlobalMargemUea } from "@/components/dependentes-uea/AlertaGlobalMargemUea";
 import { useCirurgiaRealtime, useNotificacoesCirurgia } from "@/hooks/useNotificacoesCirurgia";
 import { CirurgiaNotificacoesLista } from "@/components/demandas/CirurgiaNotificacoesLista";
+import { useDecoracaoNatal, PiscaPiscaNatal, TrenoNatal } from "@/components/natal/DecoracaoNatal";
 
 
 const allNavItems = [
@@ -132,6 +133,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
   useCirurgiaRealtime();
   const cirurgias = useNotificacoesCirurgia();
   const [notificacoesOpen, setNotificacoesOpen] = useState(false);
+  const natal = useDecoracaoNatal();
 
   const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
 
@@ -717,6 +719,16 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
 
               {(isAdmin || role === "executivo" || isExecutivoExterno) && <AlertaPendenciasPlantao />}
 
+              {natal.periodo && (
+                <button
+                  onClick={() => natal.setOculto(!natal.oculto)}
+                  className={cn("p-2.5 rounded-lg hover:bg-accent transition-colors", natal.ativo ? "text-natal-vermelho" : "text-muted-foreground hover:text-foreground")}
+                  title={natal.ativo ? "Desligar enfeites de Natal" : "Ligar enfeites de Natal"}
+                >
+                  <TreePine className="h-4 w-4" />
+                </button>
+              )}
+
               <button
                 onClick={toggleTheme}
                 className="p-2.5 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
@@ -985,7 +997,9 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
               </DropdownMenu>
             </div>
           </div>
+          {natal.ativo && <PiscaPiscaNatal />}
         </header>
+        {natal.ativo && <TrenoNatal />}
 
         {/* Main Content */}
         <main data-siga-motion={ ["/movimentacoes", "/financeiro", "/dashboard/geral", "/dashboard/financeiro"].includes(location.pathname) ? "module" : undefined } className="flex-1 min-w-0 p-4 md:p-6 lg:p-8 pr-16 md:pr-20 lg:pr-20 space-y-4">

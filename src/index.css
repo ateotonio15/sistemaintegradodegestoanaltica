@@ -945,3 +945,39 @@
 .relatorio-doc .rel-bg-verde-claro { background: hsl(var(--rel-verde-claro)); color: hsl(0 0% 100%); }
 .relatorio-doc .rel-alerta { color: hsl(var(--rel-alerta)); }
 .relatorio-doc .rel-negativo { color: hsl(var(--rel-negativo)); }
+
+/* ===== Tema natalino (decoração visual, período 01/12–06/01) ===== */
+:root {
+  --natal-vermelho: 0 72% 48%;
+  --natal-vermelho-foreground: 0 0% 100%;
+  --natal-amarelo: 45 95% 55%;
+  --natal-verde: 142 70% 45%;
+  --natal-azul: 205 90% 55%;
+}
+.natal-fio {
+  background: radial-gradient(ellipse at 50% -40%, transparent 60%, hsl(var(--muted-foreground) / 0.35) 61%, transparent 64%) repeat-x;
+  background-size: 26px 12px;
+}
+.natal-luz {
+  width: 6px; height: 9px; margin-top: 4px;
+  border-radius: 50% 50% 45% 45%;
+  animation: natal-pisca 1.6s ease-in-out infinite;
+}
+.natal-luz-vermelha { background: hsl(var(--natal-vermelho)); --brilho: var(--natal-vermelho); }
+.natal-luz-amarela { background: hsl(var(--natal-amarelo)); --brilho: var(--natal-amarelo); }
+.natal-luz-verde { background: hsl(var(--natal-verde)); --brilho: var(--natal-verde); }
+.natal-luz-azul { background: hsl(var(--natal-azul)); --brilho: var(--natal-azul); }
+@keyframes natal-pisca {
+  0%, 100% { opacity: 1; box-shadow: 0 0 6px 1px hsl(var(--brilho) / 0.8); }
+  50% { opacity: 0.35; box-shadow: none; }
+}
+.natal-treno { animation: natal-voo 40s linear infinite; transform: translateX(-200px); }
+@keyframes natal-voo {
+  0% { transform: translate(-200px, 0); }
+  20% { transform: translate(110vw, -30px); }
+  100% { transform: translate(110vw, -30px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .natal-luz, .natal-treno { animation: none; }
+  .natal-treno { display: none; }
+}
