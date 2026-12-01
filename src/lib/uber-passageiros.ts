@@ -118,6 +118,11 @@ export function aplicarPadraoColaborador<
   };
 }
 
+/** Selecionar a empresa altera somente seu nome, preservando os endereços da corrida. */
+export function selecionarEmpresaCorrida<T extends { empresa?: string | null }>(atual: T, nome: string): T {
+  return { ...atual, empresa: nome };
+}
+
 export interface CorridaParaVolta {
   origem: string | null;
   destino: string | null;

@@ -4,6 +4,7 @@ import {
   normalizarPassageiroParaSalvar,
   resumoCorridaPadrao,
   aplicarPadraoColaborador,
+  selecionarEmpresaCorrida,
   montarCorridaVolta,
   encontrarPassageiroPorNome,
   UBER_MOTIVOS,
@@ -112,6 +113,21 @@ describe("resumo e padrão do colaborador", () => {
     });
     expect(semPadrao.origem).toBe("Origem digitada");
     expect(semPadrao.destino).toBe("Destino importado");
+  });
+});
+
+describe("selecionarEmpresaCorrida", () => {
+  it.each(["Ida", "Volta", "Ida e Volta"])("preserva os endereços do relatório em %s", (tipo) => {
+    const atual = { empresa: "Empresa anterior", origem: "Origem do relatório", destino: "Destino do relatório", tipo };
+    expect(selecionarEmpresaCorrida(atual, "Empresa selecionada")).toEqual({
+      empresa: "Empresa selecionada", origem: "Origem do relatório", destino: "Destino do relatório", tipo,
+    });
+    expect(atual.empresa).toBe("Empresa anterior");
+  });
+
+  it("não preenche endereços ausentes", () => {
+    expect(selecionarEmpresaCorrida({ empresa: "", origem: "", destino: null }, "Empresa selecionada"))
+      .toEqual({ empresa: "Empresa selecionada", origem: "", destino: null });
   });
 });
 

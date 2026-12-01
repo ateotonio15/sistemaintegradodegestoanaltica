@@ -16,7 +16,7 @@ import { useUpsertCorrida, type UberCorrida } from "@/hooks/useUberCorridas";
 import { useAuth } from "@/hooks/useAuth";
 import { useUberPassageiros } from "@/hooks/useUberPassageiros";
 import { useUberFuncoes } from "@/hooks/useUberFuncoes";
-import { UBER_MOTIVOS, aplicarPadraoColaborador, montarCorridaVolta, encontrarPassageiroPorNome } from "@/lib/uber-passageiros";
+import { UBER_MOTIVOS, aplicarPadraoColaborador, selecionarEmpresaCorrida, montarCorridaVolta, encontrarPassageiroPorNome } from "@/lib/uber-passageiros";
 import { toast } from "sonner";
 import { UBER_FORMAS_PAGAMENTO } from "@/lib/uber-corrida-opcoes";
 
@@ -379,20 +379,7 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
                           key={e.id}
                           value={e.nome}
                           onSelect={() => {
-                            setForm((p) => {
-                              const next: Partial<UberCorrida> = { ...p, empresa: e.nome };
-                              if (e.endereco) {
-                                if (p.tipo === "Volta") {
-                                  next.origem = e.endereco;
-                                } else if (p.tipo === "Ida e Volta") {
-                                  next.origem = e.endereco;
-                                  next.destino = e.endereco;
-                                } else {
-                                  next.destino = e.endereco;
-                                }
-                              }
-                              return next;
-                            });
+                            setForm((p) => selecionarEmpresaCorrida(p, e.nome));
                             setEmpresaOpen(false);
                           }}
                         >
