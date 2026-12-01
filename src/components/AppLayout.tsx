@@ -42,7 +42,7 @@ import { FloatingFilaChat } from "@/components/atendimentos/FloatingFilaChat";
 import { AlertaGlobalMargemUea } from "@/components/dependentes-uea/AlertaGlobalMargemUea";
 import { useCirurgiaRealtime, useNotificacoesCirurgia } from "@/hooks/useNotificacoesCirurgia";
 import { CirurgiaNotificacoesLista } from "@/components/demandas/CirurgiaNotificacoesLista";
-import { useDecoracaoNatal, PiscaPiscaNatal, TrenoNatal } from "@/components/natal/DecoracaoNatal";
+import { useDecoracaoNatal, PiscaPiscaNatal, TrenoNatal, NeveNatal, ArvoreNatal } from "@/components/natal/DecoracaoNatal";
 
 
 const allNavItems = [
@@ -610,6 +610,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
 
         </nav>
 
+        <div className="flex justify-center pb-2"><ArvoreNatal /></div>
         <div className={cn("border-t border-sidebar-border/70 p-3 shrink-0", collapsed && "flex justify-center")}>
           {collapsed ? (
             <Tooltip delayDuration={0}>
@@ -999,7 +1000,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
           </div>
           {natal.ativo && <PiscaPiscaNatal />}
         </header>
-        {natal.ativo && <TrenoNatal />}
+        {natal.ativo && <><TrenoNatal /><NeveNatal /></>}
 
         {/* Main Content */}
         <main data-siga-motion={ ["/movimentacoes", "/financeiro", "/dashboard/geral", "/dashboard/financeiro"].includes(location.pathname) ? "module" : undefined } className="flex-1 min-w-0 p-4 md:p-6 lg:p-8 pr-16 md:pr-20 lg:pr-20 space-y-4">

@@ -953,6 +953,10 @@
   --natal-amarelo: 45 95% 55%;
   --natal-verde: 142 70% 45%;
   --natal-azul: 205 90% 55%;
+  --natal-marrom: 25 45% 38%;
+  --natal-marrom-escuro: 25 45% 24%;
+  --natal-pele: 25 70% 82%;
+  --natal-branco: 0 0% 100%;
 }
 .natal-fio {
   background: radial-gradient(ellipse at 50% -40%, transparent 60%, hsl(var(--muted-foreground) / 0.35) 61%, transparent 64%) repeat-x;
@@ -971,13 +975,39 @@
   0%, 100% { opacity: 1; box-shadow: 0 0 6px 1px hsl(var(--brilho) / 0.8); }
   50% { opacity: 0.35; box-shadow: none; }
 }
-.natal-treno { animation: natal-voo 40s linear infinite; transform: translateX(-200px); }
+.natal-treno { animation: natal-voo 45s linear infinite; transform: translateX(-260px); }
 @keyframes natal-voo {
-  0% { transform: translate(-200px, 0); }
-  20% { transform: translate(110vw, -30px); }
-  100% { transform: translate(110vw, -30px); }
+  0% { transform: translate(-260px, 30px); }
+  10% { transform: translate(40vw, -10px); }
+  20% { transform: translate(110vw, -40px); }
+  100% { transform: translate(110vw, -40px); }
+}
+.natal-treno-balanco { animation: natal-balanco 1.2s ease-in-out infinite; }
+@keyframes natal-balanco { 50% { transform: translateY(-4px) rotate(-1.5deg); } }
+.natal-pata-a { animation: natal-pata 0.4s steps(1) infinite; }
+.natal-pata-b { animation: natal-pata 0.4s steps(1) infinite reverse; opacity: 0; }
+@keyframes natal-pata { 50% { opacity: 0; } }
+.natal-brilho { animation: natal-pisca 0.8s ease-in-out infinite; --brilho: var(--natal-amarelo); }
+.natal-luz-bola { animation: natal-pisca 1.4s ease-in-out infinite; --brilho: var(--natal-amarelo); }
+.natal-floco {
+  position: absolute; top: -20px; color: hsl(var(--natal-branco) / 0.35);
+  animation-name: natal-neve; animation-timing-function: linear; animation-iteration-count: infinite;
+}
+@keyframes natal-neve { to { transform: translate(30px, 105vh) rotate(180deg); } }
+html:not(.natal-ativo) .natal-only { display: none !important; }
+/* Quadros com laço vermelho e fita listrada, como presente */
+html.natal-ativo [data-natal-card] { position: relative; }
+html.natal-ativo [data-natal-card]::after {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; border-radius: 1rem 1rem 0 0; pointer-events: none;
+  background: repeating-linear-gradient(90deg, hsl(var(--natal-vermelho)) 0 14px, hsl(var(--natal-amarelo)) 14px 28px);
+  opacity: 0.85;
+}
+html.natal-ativo [data-natal-card]::before {
+  content: "🎀"; position: absolute; top: -10px; left: -6px; font-size: 18px; line-height: 1; pointer-events: none; z-index: 1;
+  filter: drop-shadow(0 1px 2px hsl(0 0% 0% / 0.4));
 }
 @media (prefers-reduced-motion: reduce) {
-  .natal-luz, .natal-treno { animation: none; }
+  .natal-luz, .natal-treno, .natal-floco, .natal-treno-balanco { animation: none; }
+  .natal-floco { display: none; }
   .natal-treno { display: none; }
 }

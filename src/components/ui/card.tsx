@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(({ className, ...props }, ref) => (
   <div
     ref={ref}
+    data-natal-card=""
     className={cn(
       "rounded-2xl border border-border/60 surface-premium text-card-foreground transition-all duration-300",
       className,
