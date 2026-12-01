@@ -6,9 +6,18 @@ export function periodoNatalino(data: Date = new Date()): boolean {
 }
 export const NATAL_OCULTO_KEY = "siga-natal-oculto";
 
-/** Datas solicitadas para o estouro comemorativo das luzinhas. */
-export function diaEstouroLuzinhas(data: Date = new Date()): boolean {
+/** Datas em que as luzinhas vão se apagando, da esquerda para a direita. */
+export function diaApagarLuzinhas(data: Date = new Date()): boolean {
   return data.getMonth() === 11 && (data.getDate() === 25 || data.getDate() === 30);
+}
+/** Atraso (em segundos) de cada luzinha na sequência: apaga uma por vez, da esquerda para a direita. */
+export const LUZINHA_ATRASO_POR_POSICAO = 0.12;
+export function atrasoApagarLuzinha(posicao: number): number {
+  return posicao * LUZINHA_ATRASO_POR_POSICAO;
+}
+/** Duração total (em milissegundos) da sequência de apagar as luzinhas. */
+export function duracaoApagarLuzinhas(qtd: number): number {
+  return Math.round(qtd * LUZINHA_ATRASO_POR_POSICAO * 1000) + 700;
 }
 
 /** Fase de Ano Novo: 26/12 a 06/01. */

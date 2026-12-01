@@ -1059,34 +1059,22 @@ html.natal-ativo [data-natal-card]::before {
 .natal-contagem-luzes { display: flex; flex-wrap: wrap; gap: 4px; }
 .natal-contagem-luzes .natal-luz { margin-top: 0; }
 .natal-contagem-luzes .natal-luz { position: relative; flex: 0 0 6px; }
-.natal-luz-estouro { display: none; }
-.natal-luzes-estourando .natal-luz {
-  animation: natal-lampada-estouro 1.6s ease-out both;
+.natal-luzes-apagando .natal-luz {
+  animation: natal-luz-apagar 0.6s ease-in both;
 }
-.natal-luzes-estourando .natal-luz-estouro {
-  display: block; position: absolute; left: 1px; top: 3px;
-  width: 4px; height: 4px; border-radius: 50%; pointer-events: none;
-  background: hsl(var(--brilho));
-  box-shadow: 0 -12px hsl(var(--brilho)), 9px -9px hsl(var(--brilho)),
-    12px 0 hsl(var(--brilho)), 9px 9px hsl(var(--brilho)),
-    0 12px hsl(var(--brilho)), -9px 9px hsl(var(--brilho)),
-    -12px 0 hsl(var(--brilho)), -9px -9px hsl(var(--brilho));
-  animation: natal-faiscas-estouro 1.6s ease-out both;
-  animation-delay: inherit;
+.natal-luzes-apagadas .natal-luz {
+  animation: none;
+  background: hsl(var(--muted-foreground));
+  opacity: 0.3;
+  box-shadow: none;
 }
-@keyframes natal-lampada-estouro {
-  0%, 12% { opacity: 1; box-shadow: 0 0 10px 2px hsl(var(--brilho) / .8); }
-  24%, 70% { background: transparent; box-shadow: none; }
-  100% { background: hsl(var(--brilho)); box-shadow: 0 0 6px hsl(var(--brilho) / .6); }
-}
-@keyframes natal-faiscas-estouro {
-  0%, 12% { transform: scale(0); opacity: 0; }
-  25% { transform: scale(.4); opacity: 1; }
-  65%, 100% { transform: scale(1.5); opacity: 0; }
+@keyframes natal-luz-apagar {
+  0%, 20% { opacity: 1; box-shadow: 0 0 8px 2px hsl(var(--brilho) / 0.9); }
+  55% { opacity: 0.55; box-shadow: 0 0 3px 1px hsl(var(--brilho) / 0.4); }
+  100% { opacity: 0.3; background: hsl(var(--muted-foreground)); box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .natal-luzes-estourando .natal-luz { animation: none; }
-  .natal-luzes-estourando .natal-luz-estouro { display: none; }
+  .natal-luzes-apagando .natal-luz { animation: none; }
 }
 .natal-contagem-relogio {
   display: inline-flex; align-items: center; gap: 4px;
