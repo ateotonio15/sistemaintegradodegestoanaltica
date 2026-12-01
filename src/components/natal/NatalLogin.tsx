@@ -34,6 +34,63 @@ function PapaiNoel() {
   );
 }
 
+function IconePresente({ tamanho = 52 }: { tamanho?: number }) {
+  return (
+    <svg width={tamanho} height={tamanho} viewBox="0 0 52 52" aria-hidden>
+      <rect x="4" y="20" width="44" height="30" rx="3" style={{ fill: V("verde") }} />
+      <rect x="2" y="13" width="48" height="10" rx="2" style={{ fill: V("verde") }} />
+      <rect x="22" y="13" width="8" height="37" style={{ fill: V("vermelho") }} />
+      <path d="M26 13 q-14 -14 -16 -2 q2 4 16 2 q14 2 16 -2 q-2 -12 -16 2" style={{ fill: V("vermelho") }} />
+    </svg>
+  );
+}
+
+function MensagemNatal({ aberto, onOpenChange, nome }: { aberto: boolean; onOpenChange: (v: boolean) => void; nome?: string | null }) {
+  return (
+    <Dialog open={aberto} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md text-center">
+        <DialogHeader>
+          <div className="w-full text-center text-5xl" aria-hidden>🎄</div>
+          <DialogTitle className="text-center text-2xl">{nome ? `Feliz Natal, ${nome}!` : "Feliz Natal!"}</DialogTitle>
+          <DialogDescription className="text-center text-base leading-relaxed">
+            Que este Natal traga paz, saúde e alegria para você e sua família.
+            Obrigado por cada dia de dedicação ao longo deste ano. Que o novo ano venha
+            cheio de conquistas para todos nós!
+          </DialogDescription>
+        </DialogHeader>
+        <p className="text-sm font-medium text-muted-foreground">Com carinho, equipe SIGA ✨</p>
+        <Button onClick={() => onOpenChange(false)} className="mx-auto">Obrigado!</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Dias que faltam para 25/12 (0 no próprio dia; null fora de dezembro antes do Natal). */
+export function diasParaNatal(hoje: Date = new Date()): number | null {
+  if (hoje.getMonth() !== 11 || hoje.getDate() > 25) return null;
+  return 25 - hoje.getDate();
+}
+
+/** Presente clicável + contagem para a tela inicial, com o nome de quem está usando. */
+export function PresenteNatalHome({ nome }: { nome?: string | null }) {
+  const [aberto, setAberto] = useState(false);
+  if (!periodoNatalino()) return null;
+  const dias = diasParaNatal();
+  return (
+    <div className="natal-only flex items-center justify-center gap-2">
+      {dias !== null && (
+        <span className="rounded-full border border-border/60 bg-background/60 px-2.5 py-0.5 text-xs font-medium text-foreground backdrop-blur">
+          {dias === 0 ? "Hoje é Natal! 🎅" : dias === 1 ? "Falta 1 dia para o Natal" : `Faltam ${dias} dias para o Natal`}
+        </span>
+      )}
+      <button type="button" onClick={() => setAberto(true)} className="natal-presente rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Abrir presente" aria-label="Abrir presente com mensagem de Natal">
+        <IconePresente tamanho={30} />
+      </button>
+      <MensagemNatal aberto={aberto} onOpenChange={setAberto} nome={nome} />
+    </div>
+  );
+}
+
 /** Decoração natalina da tela de entrada: luzes, neve, trenó, Papai Noel e presente com mensagem. */
 export function NatalLogin() {
   const [aberto, setAberto] = useState(false);
@@ -52,29 +109,10 @@ export function NatalLogin() {
           title="Abrir presente"
           aria-label="Abrir presente com mensagem de Natal"
         >
-          <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden>
-            <rect x="4" y="20" width="44" height="30" rx="3" style={{ fill: V("verde") }} />
-            <rect x="2" y="13" width="48" height="10" rx="2" style={{ fill: V("verde") }} />
-            <rect x="22" y="13" width="8" height="37" style={{ fill: V("vermelho") }} />
-            <path d="M26 13 q-14 -14 -16 -2 q2 4 16 2 q14 2 16 -2 q-2 -12 -16 2" style={{ fill: V("vermelho") }} />
-          </svg>
+          <IconePresente />
         </button>
       </div>
-      <Dialog open={aberto} onOpenChange={setAberto}>
-        <DialogContent className="max-w-md text-center">
-          <DialogHeader>
-            <div className="w-full text-center text-5xl" aria-hidden>🎄</div>
-            <DialogTitle className="text-center text-2xl">Feliz Natal!</DialogTitle>
-            <DialogDescription className="text-center text-base leading-relaxed">
-              Que este Natal traga paz, saúde e alegria para você e sua família.
-              Obrigado por cada dia de dedicação ao longo deste ano. Que o novo ano venha
-              cheio de conquistas para todos nós!
-            </DialogDescription>
-          </DialogHeader>
-          <p className="text-sm font-medium text-muted-foreground">Com carinho, equipe SIGA ✨</p>
-          <Button onClick={() => setAberto(false)} className="mx-auto">Obrigado!</Button>
-        </DialogContent>
-      </Dialog>
+      <MensagemNatal aberto={aberto} onOpenChange={setAberto} />
     </>
   );
 }

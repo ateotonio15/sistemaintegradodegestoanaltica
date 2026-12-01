@@ -1018,3 +1018,8 @@ html.natal-ativo [data-natal-card]::before {
 .natal-presente:hover { transform: scale(1.12); animation-play-state: paused; }
 @keyframes natal-pulo { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-8px) rotate(-4deg); } 90% { transform: translateY(0) rotate(3deg); } }
 @media (prefers-reduced-motion: reduce) { .natal-noel, .natal-noel-braco, .natal-presente { animation: none; } }
+/* Celular: menos neve e trenó menor */
+@media (max-width: 640px) {
+  .natal-floco:nth-child(n+7) { display: none; }
+  .natal-treno svg { width: 140px; height: 37px; }
+}

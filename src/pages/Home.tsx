@@ -1,4 +1,5 @@
 import { SeloBoasFestas } from "@/components/natal/DecoracaoNatal";
+import { PresenteNatalHome } from "@/components/natal/NatalLogin";
 import { periodoNatalino } from "@/lib/natal";
 import hospitalFoto from "@/assets/hospital_samel.jpg.asset.json";
 import { SigaMotionTrail } from "@/components/SigaMotionTrail";
@@ -600,7 +601,7 @@ export default function Home() {
               <>, <span className="siga-home-name">{greetingDisplay}</span></>
             ) : ""}!
           </h1>
-          {periodoNatalino() && <div className="flex justify-center"><SeloBoasFestas /></div>}
+          {periodoNatalino() && <div className="flex flex-col items-center gap-2"><SeloBoasFestas /><PresenteNatalHome nome={greetingDisplay} /></div>}
           <p className="siga-home-subtitle text-sm md:text-base font-medium">
             O que você deseja gerenciar hoje no SIGA?
           </p>
