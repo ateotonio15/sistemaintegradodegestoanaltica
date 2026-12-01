@@ -23,7 +23,7 @@ export function PiscaPiscaNatal() {
     <div aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-[14px] h-[16px] overflow-hidden natal-fio">
       <div className="flex justify-between px-2">
         {Array.from({ length: 48 }).map((_, i) => (
-          <span key={i} className={`natal-luz ${CORES[i % 4]}`} style={{ animationDelay: `${((i * 7) % 11) * 0.37}s`, animationDuration: `${3.2 + ((i * 5) % 7) * 0.35}s` }} />
+          <span key={i} className={`natal-luz ${CORES[i % 4]}`} style={{ animationDelay: `${(i % 4) * 0.4}s` }} />
         ))}
       </div>
     </div>
@@ -126,31 +126,6 @@ export function FogosAnoNovo() {
       {fogos.map((f, i) => (
         <span key={i} className="natal-fogo" style={{ left: f.l, top: f.t, animationDelay: f.d, ["--brilho" as string]: `var(--natal-${f.c})` }} />
       ))}
-    </div>
-  );
-}
-
-/** Enfeites discretos nas extremidades do topo da Home (galho, bolas, presente, árvore desfocada). */
-export function EnfeitesTopoHome() {
-  return (
-    <div aria-hidden className="natal-only pointer-events-none absolute inset-0 z-[1] hidden md:block">
-      <svg className="natal-galho absolute left-0 top-0" width="150" height="90" viewBox="0 0 150 90">
-        <path d="M0 8 Q60 18 140 6" style={{ stroke: V("verde") }} strokeWidth="3" fill="none" strokeLinecap="round" opacity="0.7" />
-        {[16, 34, 52, 70, 88, 106, 124].map((x, i) => (
-          <path key={x} d={`M${x} ${11 - i * 0.3} l-6 ${i % 2 ? 9 : -7} M${x} ${11 - i * 0.3} l6 ${i % 2 ? 8 : -6}`} style={{ stroke: V("verde") }} strokeWidth="2" opacity="0.55" strokeLinecap="round" />
-        ))}
-        <line x1="44" y1="13" x2="44" y2="38" style={{ stroke: V("amarelo") }} strokeWidth="1" opacity="0.6" />
-        <circle cx="44" cy="44" r="7" style={{ fill: V("vermelho") }} opacity="0.85" className="natal-bola" />
-        <line x1="98" y1="10" x2="98" y2="26" style={{ stroke: V("amarelo") }} strokeWidth="1" opacity="0.6" />
-        <circle cx="98" cy="31" r="5" style={{ fill: V("amarelo") }} opacity="0.8" className="natal-bola" />
-      </svg>
-      <div className="natal-arvore-desfocada absolute -right-6 bottom-0 h-56 w-40" />
-      <svg className="absolute right-10 bottom-6" width="34" height="34" viewBox="0 0 34 34">
-        <rect x="4" y="12" width="26" height="19" rx="3" style={{ fill: V("vermelho") }} opacity="0.85" />
-        <rect x="2" y="8" width="30" height="6" rx="2" style={{ fill: V("vermelho") }} />
-        <rect x="15" y="8" width="4" height="23" style={{ fill: V("amarelo") }} />
-        <path d="M17 8 q-7 -8 -9 -2 q2 3 9 2 q7 1 9 -2 q-2 -6 -9 2" style={{ fill: V("amarelo") }} />
-      </svg>
     </div>
   );
 }

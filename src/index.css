@@ -980,16 +980,12 @@
 .natal-luz {
   width: 6px; height: 9px; margin-top: 4px;
   border-radius: 50% 50% 45% 45%;
-  animation: natal-pisca-suave 3.6s ease-in-out infinite;
+  animation: natal-pisca 1.6s ease-in-out infinite;
 }
 .natal-luz-vermelha { background: hsl(var(--natal-vermelho)); --brilho: var(--natal-vermelho); }
 .natal-luz-amarela { background: hsl(var(--natal-amarelo)); --brilho: var(--natal-amarelo); }
 .natal-luz-verde { background: hsl(var(--natal-verde)); --brilho: var(--natal-verde); }
 .natal-luz-azul { background: hsl(var(--natal-azul)); --brilho: var(--natal-azul); }
-@keyframes natal-pisca-suave {
-  0%, 100% { opacity: 1; box-shadow: 0 0 5px 1px hsl(var(--brilho) / 0.55); }
-  50% { opacity: 0.55; box-shadow: 0 0 2px 0 hsl(var(--brilho) / 0.2); }
-}
 @keyframes natal-pisca {
   0%, 100% { opacity: 1; box-shadow: 0 0 6px 1px hsl(var(--brilho) / 0.8); }
   50% { opacity: 0.35; box-shadow: none; }
@@ -1074,15 +1070,4 @@ html.natal-ativo [data-natal-card]::before {
 }
 .natal-login-card .siga-login-security::after {
   content: "🎁🎁"; position: absolute; right: -8px; bottom: -10px; font-size: 26px; pointer-events: none;
-}
-
-/* Home: módulos e painel de dados sem laço/fita individual; decoração concentrada no topo */
-html.natal-ativo .siga-home [data-natal-card]::before,
-html.natal-ativo .siga-home [data-natal-card]::after { content: none; }
-.siga-home-card, .siga-home-icon { transition-duration: .15s !important; }
-.natal-bola { filter: drop-shadow(0 0 4px hsl(var(--natal-amarelo) / 0.35)); }
-.natal-arvore-desfocada {
-  background: linear-gradient(to top, hsl(var(--natal-verde) / 0.22), transparent 85%);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  filter: blur(10px); opacity: .6;
 }

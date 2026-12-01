@@ -1,7 +1,6 @@
-import { SeloBoasFestas, EnfeitesTopoHome } from "@/components/natal/DecoracaoNatal";
+import { SeloBoasFestas } from "@/components/natal/DecoracaoNatal";
 import { PresenteNatalHome } from "@/components/natal/NatalLogin";
 import { periodoNatalino } from "@/lib/natal";
-import { VisaoContratoVidas } from "@/components/home/VisaoContratoVidas";
 import hospitalFoto from "@/assets/hospital_samel.jpg.asset.json";
 import { SigaMotionTrail } from "@/components/SigaMotionTrail";
 import { podeVerSecaoHome } from "@/lib/home-secoes";
@@ -595,7 +594,6 @@ export default function Home() {
       <section className="siga-home-hero w-full">
         <img src={hospitalFoto.url} alt="" aria-hidden="true" className="siga-home-hero-photo" />
         <SigaMotionTrail />
-        {periodoNatalino() && <EnfeitesTopoHome />}
         <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center gap-7 px-4 py-12 md:py-16">
         <div className="siga-motion-heading text-center space-y-2">
           <h1 className="siga-home-title text-3xl md:text-4xl font-semibold tracking-tight">
@@ -812,8 +810,6 @@ export default function Home() {
             })()}
           </div>
         )}
-
-        {!query && !activeGroup && !soSaude && !isExecutivoExterno && <VisaoContratoVidas />}
       </div>
     </div>
   );
