@@ -16,7 +16,7 @@ import { useUpsertCorrida, type UberCorrida } from "@/hooks/useUberCorridas";
 import { useAuth } from "@/hooks/useAuth";
 import { useUberPassageiros } from "@/hooks/useUberPassageiros";
 import { useUberFuncoes } from "@/hooks/useUberFuncoes";
-import { UBER_MOTIVOS, origemSugeridaPeloPadrao, montarCorridaVolta, encontrarPassageiroPorNome } from "@/lib/uber-passageiros";
+import { UBER_MOTIVOS, aplicarPadraoColaborador, montarCorridaVolta, encontrarPassageiroPorNome } from "@/lib/uber-passageiros";
 import { toast } from "sonner";
 import { UBER_FORMAS_PAGAMENTO } from "@/lib/uber-corrida-opcoes";
 
@@ -299,22 +299,14 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
                           key={p.id}
                           value={`${p.nome} ${p.setor} ${p.funcao_id ? nomeFuncao.get(p.funcao_id) ?? "" : ""} ${p.id}`}
                           onSelect={() => {
-                            setForm((prev) => {
-                              const next: Partial<UberCorrida> = { ...prev, colaborador: p.nome, passageiro_id: p.id };
-                              if (p.tem_corrida_padrao) {
-                                next.origem = origemSugeridaPeloPadrao(p) ?? prev.origem;
-                                next.tipo = p.tipo_padrao ?? prev.tipo;
-                                next.motivo = p.motivo_padrao ?? prev.motivo;
-                              } else {
-                                next.origem = null;
-                                next.tipo = null;
-                                next.motivo = null;
-                              }
-                              return next;
-                            });
+                            setForm((prev) => ({
+                              ...aplicarPadraoColaborador(prev, p),
+                              colaborador: p.nome,
+                              passageiro_id: p.id,
+                            }));
                             setAvisoPadrao(
                               p.tem_corrida_padrao
-                                ? `Origem, tipo e motivo preenchidos com o padrão de ${p.nome}`
+                                ? `Tipo e motivo preenchidos com o padrão de ${p.nome}`
                                 : null,
                             );
                             setColabOpen(false);

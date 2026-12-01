@@ -107,12 +107,15 @@ export function resumoCorridaPadrao(p: Pick<UberPassageiro, "tem_corrida_padrao"
   return [p.tipo_padrao, p.motivo_padrao].filter(Boolean).join(" · ") || "—";
 }
 
-/** Origem que a corrida padrão sugere para o formulário de nova corrida. */
-export function origemSugeridaPeloPadrao(
-  p: Pick<UberPassageiro, "tem_corrida_padrao" | "usar_endereco_origem" | "origem_padrao" | "endereco">,
-): string | null {
-  if (!p.tem_corrida_padrao) return null;
-  return p.usar_endereco_origem ? p.endereco : p.origem_padrao;
+/** Aplica apenas tipo e motivo padrão; origem e destino sempre permanecem como estavam. */
+export function aplicarPadraoColaborador<
+  T extends { origem?: string | null; destino?: string | null; tipo?: string | null; motivo?: string | null },
+>(atual: T, p: Pick<UberPassageiro, "tem_corrida_padrao" | "tipo_padrao" | "motivo_padrao">): T {
+  return {
+    ...atual,
+    tipo: p.tem_corrida_padrao ? p.tipo_padrao ?? atual.tipo : null,
+    motivo: p.tem_corrida_padrao ? p.motivo_padrao ?? atual.motivo : null,
+  };
 }
 
 export interface CorridaParaVolta {

@@ -3,7 +3,7 @@ import {
   validarPassageiro,
   normalizarPassageiroParaSalvar,
   resumoCorridaPadrao,
-  origemSugeridaPeloPadrao,
+  aplicarPadraoColaborador,
   montarCorridaVolta,
   encontrarPassageiroPorNome,
   UBER_MOTIVOS,
@@ -83,7 +83,7 @@ describe("normalizarPassageiroParaSalvar", () => {
   });
 });
 
-describe("resumo e origem sugerida", () => {
+describe("resumo e padrão do colaborador", () => {
   it("resumo mostra tipo e motivo ou traço", () => {
     expect(resumoCorridaPadrao(base)).toBe("—");
     expect(
@@ -91,19 +91,27 @@ describe("resumo e origem sugerida", () => {
     ).toBe("Ida · Palestra");
   });
 
-  it("origem sugerida usa o endereço cadastrado ou a origem padrão", () => {
-    expect(origemSugeridaPeloPadrao(base)).toBeNull();
-    expect(
-      origemSugeridaPeloPadrao({ ...base, tem_corrida_padrao: true, usar_endereco_origem: true }),
-    ).toBe("Rua A, 100");
-    expect(
-      origemSugeridaPeloPadrao({
-        ...base,
-        tem_corrida_padrao: true,
-        usar_endereco_origem: false,
-        origem_padrao: "Rua C, 300",
-      }),
-    ).toBe("Rua C, 300");
+  it("nunca preenche nem apaga origem e destino ao selecionar o colaborador", () => {
+    const atual = { origem: "Origem digitada", destino: "Destino importado", tipo: null, motivo: null };
+    const comPadrao = aplicarPadraoColaborador(atual, {
+      tem_corrida_padrao: true,
+      tipo_padrao: "Ida",
+      motivo_padrao: "Plantão de Atendimento",
+    });
+    expect(comPadrao).toEqual({
+      origem: "Origem digitada",
+      destino: "Destino importado",
+      tipo: "Ida",
+      motivo: "Plantão de Atendimento",
+    });
+
+    const semPadrao = aplicarPadraoColaborador(atual, {
+      tem_corrida_padrao: false,
+      tipo_padrao: null,
+      motivo_padrao: null,
+    });
+    expect(semPadrao.origem).toBe("Origem digitada");
+    expect(semPadrao.destino).toBe("Destino importado");
   });
 });
 
