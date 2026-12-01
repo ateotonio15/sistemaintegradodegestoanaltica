@@ -112,3 +112,20 @@ export function SeloBoasFestas() {
     </span>
   );
 }
+
+/** Fogos de artifício discretos para a fase de Ano Novo. */
+export function FogosAnoNovo() {
+  const fogos = [
+    { l: "18%", t: "22%", c: "amarelo", d: "0s" },
+    { l: "72%", t: "16%", c: "vermelho", d: "1.3s" },
+    { l: "45%", t: "30%", c: "azul", d: "2.6s" },
+    { l: "88%", t: "38%", c: "verde", d: "3.9s" },
+  ];
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      {fogos.map((f, i) => (
+        <span key={i} className="natal-fogo" style={{ left: f.l, top: f.t, animationDelay: f.d, ["--brilho" as string]: `var(--natal-${f.c})` }} />
+      ))}
+    </div>
+  );
+}

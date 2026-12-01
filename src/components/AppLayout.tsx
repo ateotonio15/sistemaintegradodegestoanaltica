@@ -42,7 +42,9 @@ import { FloatingFilaChat } from "@/components/atendimentos/FloatingFilaChat";
 import { AlertaGlobalMargemUea } from "@/components/dependentes-uea/AlertaGlobalMargemUea";
 import { useCirurgiaRealtime, useNotificacoesCirurgia } from "@/hooks/useNotificacoesCirurgia";
 import { CirurgiaNotificacoesLista } from "@/components/demandas/CirurgiaNotificacoesLista";
-import { useDecoracaoNatal, PiscaPiscaNatal, TrenoNatal, NeveNatal, ArvoreNatal } from "@/components/natal/DecoracaoNatal";
+import { useDecoracaoNatal, PiscaPiscaNatal, TrenoNatal, NeveNatal, ArvoreNatal, FogosAnoNovo } from "@/components/natal/DecoracaoNatal";
+import { periodoAnoNovo, NATAL_DICA_KEY } from "@/lib/natal";
+import { toast } from "sonner";
 
 
 const allNavItems = [
@@ -134,6 +136,17 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
   const cirurgias = useNotificacoesCirurgia();
   const [notificacoesOpen, setNotificacoesOpen] = useState(false);
   const natal = useDecoracaoNatal();
+  useEffect(() => {
+    if (!natal.ativo) return;
+    try {
+      if (localStorage.getItem(NATAL_DICA_KEY) === "true") return;
+      localStorage.setItem(NATAL_DICA_KEY, "true");
+    } catch { return; }
+    const t = setTimeout(() => toast("🎄 Enfeites de fim de ano ligados", {
+      description: "Se preferir, desligue clicando na arvorezinha no topo da tela.", duration: 8000,
+    }), 1500);
+    return () => clearTimeout(t);
+  }, [natal.ativo]);
 
   const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
 
@@ -1000,7 +1013,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
           </div>
           {natal.ativo && <PiscaPiscaNatal />}
         </header>
-        {natal.ativo && <><TrenoNatal /><NeveNatal /></>}
+        {natal.ativo && <>{periodoAnoNovo() ? <FogosAnoNovo /> : <TrenoNatal />}<NeveNatal /></>}
 
         {/* Main Content */}
         <main data-siga-motion={ ["/movimentacoes", "/financeiro", "/dashboard/geral", "/dashboard/financeiro"].includes(location.pathname) ? "module" : undefined } className="flex-1 min-w-0 p-4 md:p-6 lg:p-8 pr-16 md:pr-20 lg:pr-20 space-y-4">

@@ -1,8 +1,13 @@
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { periodoNatalino } from "@/lib/natal";
-import { PiscaPiscaNatal, TrenoNatal, NeveNatal } from "@/components/natal/DecoracaoNatal";
+import { periodoNatalino, periodoAnoNovo, anoNovo, MENSAGEM_NATAL_PADRAO } from "@/lib/natal";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/hooks/useAuth";
+import { toast } from "sonner";
+import { PiscaPiscaNatal, TrenoNatal, NeveNatal, FogosAnoNovo } from "@/components/natal/DecoracaoNatal";
 
 const V = (n: string) => `hsl(var(--natal-${n}))`;
 
@@ -45,21 +50,45 @@ function IconePresente({ tamanho = 52 }: { tamanho?: number }) {
   );
 }
 
-function MensagemNatal({ aberto, onOpenChange, nome }: { aberto: boolean; onOpenChange: (v: boolean) => void; nome?: string | null }) {
+function MensagemNatal({ aberto, onOpenChange, nome, texto, podeEditar, onSalvar }: {
+  aberto: boolean; onOpenChange: (v: boolean) => void; nome?: string | null;
+  texto?: string | null; podeEditar?: boolean; onSalvar?: (t: string) => Promise<void>;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [rascunho, setRascunho] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const novo = periodoAnoNovo();
+  const saud = novo ? `Feliz ${anoNovo()}` : "Feliz Natal";
+  const msg = texto?.trim() || MENSAGEM_NATAL_PADRAO;
   return (
-    <Dialog open={aberto} onOpenChange={onOpenChange}>
+    <Dialog open={aberto} onOpenChange={(v) => { onOpenChange(v); if (!v) setEditando(false); }}>
       <DialogContent className="max-w-md text-center">
         <DialogHeader>
-          <div className="w-full text-center text-5xl" aria-hidden>🎄</div>
-          <DialogTitle className="text-center text-2xl">{nome ? `Feliz Natal, ${nome}!` : "Feliz Natal!"}</DialogTitle>
-          <DialogDescription className="text-center text-base leading-relaxed">
-            Que este Natal traga paz, saúde e alegria para você e sua família.
-            Obrigado por cada dia de dedicação ao longo deste ano. Que o novo ano venha
-            cheio de conquistas para todos nós!
-          </DialogDescription>
+          <div className="w-full text-center text-5xl" aria-hidden>{novo ? "🎆" : "🎄"}</div>
+          <DialogTitle className="text-center text-2xl">{nome ? `${saud}, ${nome}!` : `${saud}!`}</DialogTitle>
+          {editando ? (
+            <Textarea value={rascunho} onChange={(e) => setRascunho(e.target.value)} rows={5} maxLength={600} aria-label="Mensagem do presente" />
+          ) : (
+            <DialogDescription className="whitespace-pre-line text-center text-base leading-relaxed">{msg}</DialogDescription>
+          )}
         </DialogHeader>
         <p className="text-sm font-medium text-muted-foreground">Com carinho, equipe SIGA ✨</p>
-        <Button onClick={() => onOpenChange(false)} className="mx-auto">Obrigado!</Button>
+        <div className="flex justify-center gap-2">
+          {editando ? (
+            <>
+              <Button variant="outline" onClick={() => setEditando(false)}>Cancelar</Button>
+              <Button disabled={salvando} onClick={async () => {
+                setSalvando(true);
+                try { await onSalvar?.(rascunho); setEditando(false); } finally { setSalvando(false); }
+              }}>Salvar mensagem</Button>
+            </>
+          ) : (
+            <>
+              {podeEditar && <Button variant="outline" onClick={() => { setRascunho(msg); setEditando(true); }}>Editar mensagem</Button>}
+              <Button onClick={() => onOpenChange(false)}>Obrigado!</Button>
+            </>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -74,6 +103,23 @@ export function diasParaNatal(hoje: Date = new Date()): number | null {
 /** Presente clicável + contagem para a tela inicial, com o nome de quem está usando. */
 export function PresenteNatalHome({ nome }: { nome?: string | null }) {
   const [aberto, setAberto] = useState(false);
+  const { isAdmin, user } = useAuth();
+  const qc = useQueryClient();
+  const { data: texto } = useQuery({
+    queryKey: ["natal-config"],
+    enabled: periodoNatalino(),
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.from("natal_config").select("mensagem").eq("id", true).maybeSingle();
+      return data?.mensagem ?? "";
+    },
+  });
+  const salvar = async (t: string) => {
+    const { error } = await supabase.from("natal_config").update({ mensagem: t.trim(), updated_at: new Date().toISOString(), updated_by: user?.id }).eq("id", true);
+    if (error) { toast.error("Não foi possível salvar a mensagem."); throw error; }
+    toast.success("Mensagem salva para todos.");
+    qc.invalidateQueries({ queryKey: ["natal-config"] });
+  };
   if (!periodoNatalino()) return null;
   const dias = diasParaNatal();
   return (
@@ -86,7 +132,7 @@ export function PresenteNatalHome({ nome }: { nome?: string | null }) {
       <button type="button" onClick={() => setAberto(true)} className="natal-presente rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Abrir presente" aria-label="Abrir presente com mensagem de Natal">
         <IconePresente tamanho={30} />
       </button>
-      <MensagemNatal aberto={aberto} onOpenChange={setAberto} nome={nome} />
+      <MensagemNatal aberto={aberto} onOpenChange={setAberto} nome={nome} texto={texto} podeEditar={isAdmin} onSalvar={salvar} />
     </div>
   );
 }
@@ -99,7 +145,7 @@ export function NatalLogin() {
     <>
       <div className="pointer-events-none fixed inset-x-0 top-0 z-30 h-0"><PiscaPiscaNatal /></div>
       <NeveNatal />
-      <TrenoNatal />
+      {periodoAnoNovo() ? <FogosAnoNovo /> : <TrenoNatal />}
       <div className="fixed bottom-4 left-[44%] z-30 hidden md:flex items-end gap-1 lg:left-[47%]">
         <PapaiNoel />
         <button

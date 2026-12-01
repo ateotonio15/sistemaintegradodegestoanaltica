@@ -1023,3 +1023,18 @@ html.natal-ativo [data-natal-card]::before {
   .natal-floco:nth-child(n+7) { display: none; }
   .natal-treno svg { width: 140px; height: 37px; }
 }
+/* Fogos de Ano Novo */
+.natal-fogo {
+  position: absolute; width: 6px; height: 6px; border-radius: 9999px; opacity: 0;
+  box-shadow:
+    0 -40px 0 hsl(var(--brilho)), 28px -28px 0 hsl(var(--brilho)), 40px 0 0 hsl(var(--brilho)), 28px 28px 0 hsl(var(--brilho)),
+    0 40px 0 hsl(var(--brilho)), -28px 28px 0 hsl(var(--brilho)), -40px 0 0 hsl(var(--brilho)), -28px -28px 0 hsl(var(--brilho));
+  animation: natal-explode 5.2s ease-out infinite;
+}
+@keyframes natal-explode {
+  0% { transform: scale(0.1); opacity: 0; }
+  8% { opacity: 1; }
+  30% { transform: scale(1.2); opacity: 0; }
+  100% { transform: scale(1.2); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .natal-fogo { display: none; } }

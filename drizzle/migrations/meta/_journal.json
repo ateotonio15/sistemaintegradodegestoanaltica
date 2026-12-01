@@ -834,6 +834,20 @@
       "when": 1796038981243,
       "tag": "0118_restringe_leitura_config_alertas_uber",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1796150373516,
+      "tag": "0119_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1796150391926,
+      "tag": "0120_migration",
+      "breakpoints": true
     }
   ]
 }
