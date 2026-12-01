@@ -1,3 +1,4 @@
+import { periodoNatalino } from "@/lib/natal";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
@@ -113,7 +114,7 @@ export default function Auth() {
           initial={reducedMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: reducedMotion ? 0 : 0.6 }}
-          className="siga-login-card relative w-full max-w-[440px] rounded-2xl px-6 py-8 lg:px-10 lg:py-11"
+          className={`siga-login-card ${periodoNatalino() ? "natal-login-card" : ""} relative w-full max-w-[440px] rounded-2xl px-6 py-8 lg:px-10 lg:py-11`}
         >
           <div className="mb-8">
             <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary">

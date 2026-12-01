@@ -1038,3 +1038,19 @@ html.natal-ativo [data-natal-card]::before {
   100% { transform: scale(1.2); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .natal-fogo { display: none; } }
+/* Cartão de entrada natalino */
+.natal-login-card::after {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 5px; border-radius: 1rem 1rem 0 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg, hsl(var(--natal-vermelho)) 0 8px, hsl(var(--natal-amarelo)) 8px 16px);
+}
+.natal-login-card::before {
+  content: "🎀"; position: absolute; top: -14px; left: -10px; font-size: 28px; line-height: 1; pointer-events: none; z-index: 2;
+  filter: drop-shadow(0 2px 3px hsl(0 0% 0% / 0.35));
+}
+.natal-login-card .siga-login-submit {
+  background: repeating-linear-gradient(135deg, hsl(var(--natal-vermelho)) 0 14px, hsl(var(--natal-vermelho) / 0.85) 14px 28px) !important;
+  color: hsl(var(--natal-branco)) !important;
+}
+.natal-login-card .siga-login-security::after {
+  content: "🎁🎁"; position: absolute; right: -8px; bottom: -10px; font-size: 26px; pointer-events: none;
+}
