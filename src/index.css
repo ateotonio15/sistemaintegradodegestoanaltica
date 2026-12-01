@@ -957,6 +957,21 @@
   --natal-marrom-escuro: 25 45% 24%;
   --natal-pele: 25 70% 82%;
   --natal-branco: 0 0% 100%;
+  /* Neve: azul-gelo no modo claro (aparece no fundo branco), branca no escuro */
+  --natal-neve: 205 55% 52%;
+  --natal-neve-opacidade: 0.85;
+  --natal-neve-sombra: 0 0 2px hsl(0 0% 100% / 0.95);
+}
+.dark {
+  --natal-neve: 0 0% 100%;
+  --natal-neve-opacidade: 0.5;
+  --natal-neve-sombra: 0 0 3px hsl(205 70% 75% / 0.55);
+}
+/* Tela de entrada: fundo misto (verde escuro + painel claro), então a neve usa o tom de gelo */
+.siga-login {
+  --natal-neve: 205 55% 52%;
+  --natal-neve-opacidade: 0.85;
+  --natal-neve-sombra: 0 0 2px hsl(0 0% 100% / 0.95);
 }
 .natal-fio {
   background: radial-gradient(ellipse at 50% -40%, transparent 60%, hsl(var(--muted-foreground) / 0.35) 61%, transparent 64%) repeat-x;
@@ -990,7 +1005,9 @@
 .natal-brilho { animation: natal-pisca 0.8s ease-in-out infinite; --brilho: var(--natal-amarelo); }
 .natal-luz-bola { animation: natal-pisca 1.4s ease-in-out infinite; --brilho: var(--natal-amarelo); }
 .natal-floco {
-  position: absolute; top: -20px; color: hsl(var(--natal-branco) / 0.35);
+  position: absolute; top: -20px;
+  color: hsl(var(--natal-neve) / var(--natal-neve-opacidade));
+  text-shadow: var(--natal-neve-sombra);
   animation-name: natal-neve; animation-timing-function: linear; animation-iteration-count: infinite;
 }
 @keyframes natal-neve { to { transform: translate(30px, 105vh) rotate(180deg); } }

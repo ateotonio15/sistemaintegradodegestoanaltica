@@ -85,7 +85,7 @@ export function NeveNatal() {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
       {Array.from({ length: 18 }).map((_, i) => (
-        <span key={i} className="natal-floco" style={{ left: `${(i * 53) % 100}%`, animationDelay: `${(i * 1.7) % 12}s`, animationDuration: `${10 + (i % 5) * 3}s`, fontSize: `${8 + (i % 4) * 3}px` }}>❄</span>
+        <span key={i} className="natal-floco" style={{ left: `${(i * 53) % 100}%`, animationDelay: `${(i * 1.7) % 12}s`, animationDuration: `${10 + (i % 5) * 3}s`, fontSize: `${11 + (i % 4) * 4}px` }}>❄</span>
       ))}
     </div>
   );
