@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { PiscaPiscaNatal, TrenoNatal, NeveNatal, FogosAnoNovo } from "@/components/natal/DecoracaoNatal";
+import { ContagemNatal } from "@/components/natal/ContagemNatal";
 
 const V = (n: string) => `hsl(var(--natal-${n}))`;
 
@@ -144,14 +145,9 @@ export function PresenteNatalHome({ nome }: { nome?: string | null }) {
     qc.invalidateQueries({ queryKey: ["natal-config"] });
   };
   if (!periodoNatalino()) return null;
-  const dias = diasParaNatal();
   return (
-    <div className="natal-only flex items-center justify-center gap-2">
-      {dias !== null && (
-        <span className="rounded-full border border-border/60 bg-background/60 px-2.5 py-0.5 text-xs font-medium text-foreground backdrop-blur">
-          {dias === 0 ? "Hoje é Natal! 🎅" : dias === 1 ? "Falta 1 dia para o Natal" : `Faltam ${dias} dias para o Natal`}
-        </span>
-      )}
+    <div className="natal-only flex flex-wrap items-center justify-center gap-3">
+      <ContagemNatal />
       <button type="button" onClick={() => setAberto(true)} className="natal-presente rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Abrir presente" aria-label="Abrir presente com mensagem de Natal">
         <IconePresente tamanho={30} />
       </button>

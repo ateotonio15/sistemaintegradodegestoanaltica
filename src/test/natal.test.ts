@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { periodoNatalino } from "@/lib/natal";
+import { periodoNatalino, contagemAteNatal } from "@/lib/natal";
 import { diasParaNatal } from "@/components/natal/NatalLogin";
 describe("tema natalino", () => {
   it("ativo de 01/12 a 06/01", () => {
@@ -25,5 +25,45 @@ describe("fase de Ano Novo", () => {
   it("ano que chega", () => {
     expect(anoNovo(new Date(2026, 11, 28))).toBe(2027);
     expect(anoNovo(new Date(2027, 0, 2))).toBe(2027);
+  });
+});
+describe("contagem até o Natal (cartão)", () => {
+  it("01/12 às 10h: faltam 24 dias, relógio marca 14h até a meia-noite", () => {
+    const c = contagemAteNatal(new Date(2026, 11, 1, 10, 0, 0));
+    expect(c?.evento).toBe("natal");
+    expect(c?.dias).toBe(24);
+    expect(c?.horas).toBe(14);
+    expect(c?.minutos).toBe(0);
+    expect(c?.segundos).toBe(0);
+    expect(c?.ehHoje).toBe(false);
+  });
+  it("25/12: é o dia do Natal", () => {
+    const c = contagemAteNatal(new Date(2026, 11, 25, 12, 0, 0));
+    expect(c?.evento).toBe("natal");
+    expect(c?.ehHoje).toBe(true);
+    expect(c?.dias).toBe(0);
+    expect(c?.horas).toBe(0);
+  });
+  it("26/12: passa a contar para o Ano Novo", () => {
+    const c = contagemAteNatal(new Date(2026, 11, 26, 10, 0, 0));
+    expect(c?.evento).toBe("ano-novo");
+    expect(c?.dias).toBe(6);
+    expect(c?.ehHoje).toBe(false);
+  });
+  it("01/01: é o dia do Ano Novo", () => {
+    const c = contagemAteNatal(new Date(2027, 0, 1, 9, 0, 0));
+    expect(c?.evento).toBe("ano-novo");
+    expect(c?.ehHoje).toBe(true);
+    expect(c?.dias).toBe(0);
+  });
+  it("02/01: recomeça a contagem para o próximo Natal", () => {
+    const c = contagemAteNatal(new Date(2027, 0, 2, 10, 0, 0));
+    expect(c?.evento).toBe("natal");
+    expect(c?.dias).toBe(357);
+    expect(c?.ehHoje).toBe(false);
+  });
+  it("fora do período natalino: sem contagem", () => {
+    expect(contagemAteNatal(new Date(2026, 10, 30))).toBeNull();
+    expect(contagemAteNatal(new Date(2027, 0, 7))).toBeNull();
   });
 });

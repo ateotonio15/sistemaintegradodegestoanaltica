@@ -1035,6 +1035,41 @@ html.natal-ativo [data-natal-card]::before {
 .natal-presente:hover { transform: scale(1.12); animation-play-state: paused; }
 @keyframes natal-pulo { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-8px) rotate(-4deg); } 90% { transform: translateY(0) rotate(3deg); } }
 @media (prefers-reduced-motion: reduce) { .natal-noel, .natal-noel-braco, .natal-presente { animation: none; } }
+/* Contagem até o Natal / Ano Novo */
+.natal-contagem {
+  display: inline-flex; align-items: center; gap: 12px;
+  padding: 10px 14px; border-radius: 1rem;
+  border: 1px solid hsl(var(--border));
+  background: linear-gradient(135deg, hsl(var(--natal-vermelho) / 0.12), hsl(var(--natal-verde) / 0.12));
+  box-shadow: 0 8px 20px hsl(0 0% 0% / 0.14);
+  backdrop-filter: blur(6px);
+}
+.natal-contagem-numero {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 56px; height: 56px; padding: 0 10px;
+  font-size: 30px; font-weight: 800; line-height: 1;
+  color: hsl(var(--natal-vermelho-foreground));
+  background: linear-gradient(160deg, hsl(var(--natal-vermelho)), hsl(var(--natal-vermelho) / 0.75));
+  border-radius: 14px;
+  box-shadow: 0 0 16px hsl(var(--natal-vermelho) / 0.45), inset 0 -3px 0 hsl(0 0% 0% / 0.18);
+  animation: natal-coracao 2.4s ease-in-out infinite;
+}
+@keyframes natal-coracao { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+.natal-contagem-titulo { font-size: 13px; font-weight: 600; line-height: 1.2; }
+.natal-contagem-luzes { display: flex; flex-wrap: wrap; gap: 4px; }
+.natal-contagem-luzes .natal-luz { margin-top: 0; }
+.natal-contagem-relogio {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: hsl(var(--muted-foreground));
+}
+.natal-contagem-barra { width: 130px; height: 6px; border-radius: 999px; background: hsl(var(--muted)); overflow: hidden; }
+.natal-contagem-barra > span {
+  display: block; height: 100%; border-radius: 999px;
+  background: repeating-linear-gradient(90deg, hsl(var(--natal-vermelho)) 0 10px, hsl(var(--natal-amarelo)) 10px 20px);
+}
+.natal-contagem-dia { display: flex; align-items: center; gap: 10px; }
+@media (prefers-reduced-motion: reduce) { .natal-contagem-numero { animation: none; } }
 /* Celular: menos neve e trenó menor */
 @media (max-width: 640px) {
   .natal-floco:nth-child(n+7) { display: none; }
