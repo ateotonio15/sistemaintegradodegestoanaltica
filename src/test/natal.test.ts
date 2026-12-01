@@ -1,7 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { periodoNatalino, contagemAteNatal } from "@/lib/natal";
+import { periodoNatalino, contagemAteNatal, diaEstouroLuzinhas } from "@/lib/natal";
 import { diasParaNatal } from "@/components/natal/NatalLogin";
 describe("tema natalino", () => {
+  it("estoura as luzinhas em 25 de dezembro", () => {
+    expect(diaEstouroLuzinhas(new Date(2026, 11, 25))).toBe(true);
+    expect(diaEstouroLuzinhas(new Date(2026, 11, 24))).toBe(false);
+  });
+  it("estoura as luzinhas em 30 de dezembro, sem mudar a data do Ano Novo", () => {
+    expect(diaEstouroLuzinhas(new Date(2026, 11, 30))).toBe(true);
+    expect(diaEstouroLuzinhas(new Date(2026, 11, 31))).toBe(false);
+    expect(diaEstouroLuzinhas(new Date(2026, 10, 30))).toBe(false);
+    expect(contagemAteNatal(new Date(2026, 11, 30))?.dias).toBe(2);
+  });
   it("ativo de 01/12 a 06/01", () => {
     expect(periodoNatalino(new Date(2026, 11, 1))).toBe(true);
     expect(periodoNatalino(new Date(2027, 0, 6))).toBe(true);

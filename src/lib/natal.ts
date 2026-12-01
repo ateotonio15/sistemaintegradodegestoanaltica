@@ -6,6 +6,11 @@ export function periodoNatalino(data: Date = new Date()): boolean {
 }
 export const NATAL_OCULTO_KEY = "siga-natal-oculto";
 
+/** Datas solicitadas para o estouro comemorativo das luzinhas. */
+export function diaEstouroLuzinhas(data: Date = new Date()): boolean {
+  return data.getMonth() === 11 && (data.getDate() === 25 || data.getDate() === 30);
+}
+
 /** Fase de Ano Novo: 26/12 a 06/01. */
 export function periodoAnoNovo(data: Date = new Date()): boolean {
   return (data.getMonth() === 11 && data.getDate() >= 26) || (data.getMonth() === 0 && data.getDate() <= 6);
