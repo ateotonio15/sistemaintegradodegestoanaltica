@@ -20,3 +20,27 @@ export function podeVerSecaoHome(secao: SecaoHome, ctx: ContextoSecaoHome): bool
   if (!ctx.isAdmin && secao.negarUsuarios?.includes(ctx.username ?? "")) return false;
   return true;
 }
+
+/**
+ * Perfil de enfermagem (`enfermeira`): a tela inicial mostra exatamente o que
+ * foi combinado — Contratos em Funções, Configurações em Utilitários e os
+ * cards Uber Corporativo + Saúde nas Empresas em Inteligência de Relacionamento.
+ * O perfil `tec_enfermagem` tem a própria regra (só Saúde) e não passa por aqui.
+ */
+export const ATALHOS_ENFERMEIRA = ["/empresas", "/configuracoes"];
+export const SECOES_ENFERMEIRA = ["Uber Corporativo", "Saúde nas Empresas"];
+
+type AtalhoHome = { to?: string; children?: { to: string }[] };
+
+/** Atalho visível na tela inicial: sem restrição fora do perfil de enfermagem. */
+export function podeVerAtalhoHomeEnfermeira(atalho: AtalhoHome, role: string | null | undefined): boolean {
+  if (role !== "enfermeira") return true;
+  if (atalho.children) return atalho.children.some((c) => ATALHOS_ENFERMEIRA.includes(c.to));
+  return !!atalho.to && ATALHOS_ENFERMEIRA.includes(atalho.to);
+}
+
+/** Seção de Inteligência de Relacionamento visível na tela inicial. */
+export function podeVerSecaoHomeEnfermeira(titulo: string, role: string | null | undefined): boolean {
+  if (role !== "enfermeira") return true;
+  return SECOES_ENFERMEIRA.includes(titulo);
+}

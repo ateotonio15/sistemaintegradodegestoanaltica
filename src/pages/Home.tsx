@@ -3,7 +3,7 @@ import { PresenteNatalHome } from "@/components/natal/NatalLogin";
 import { periodoNatalino } from "@/lib/natal";
 import hospitalFoto from "@/assets/hospital_samel.jpg.asset.json";
 import { SigaMotionTrail } from "@/components/SigaMotionTrail";
-import { podeVerSecaoHome } from "@/lib/home-secoes";
+import { podeVerSecaoHome, podeVerAtalhoHomeEnfermeira, podeVerSecaoHomeEnfermeira } from "@/lib/home-secoes";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -488,13 +488,15 @@ export default function Home() {
 
   const visible = useMemo(() => {
     if (soSaude) return [] as Shortcut[];
-    return SHORTCUTS.filter((s) => s.show(ctx)).map((s) => {
+    return SHORTCUTS.filter((s) => s.show(ctx))
+      .filter((s) => podeVerAtalhoHomeEnfermeira(s, role))
+      .map((s) => {
       if (isGroup(s)) {
         return { ...s, children: s.children.filter((c) => c.show(ctx)) };
       }
       return s;
     });
-  }, [ctx, soSaude]);
+  }, [ctx, soSaude, role]);
 
   const activeGroup = useMemo(
     () => (openGroup ? (visible.find((s) => isGroup(s) && s.groupKey === openGroup) as GroupShortcut | undefined) : null),
@@ -749,6 +751,7 @@ export default function Home() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {INTELIGENCIA_SECTIONS.filter((section) => {
                     if (!podeVerSecaoHome(section, { isAdmin, role, username: profile?.username })) return false;
+                    if (!podeVerSecaoHomeEnfermeira(section.title, role)) return false;
                     if (soSaude) return section.title === "Saúde nas Empresas";
                     if (!isExecutivoExterno) return true;
                     return ["Demandas", "Plantões", "Mailing de Brindes", "Agenda Cirúrgica"].includes(section.title);
