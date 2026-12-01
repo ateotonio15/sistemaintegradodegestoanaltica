@@ -1011,3 +1011,10 @@ html.natal-ativo [data-natal-card]::before {
   .natal-floco { display: none; }
   .natal-treno { display: none; }
 }
+.natal-noel { animation: natal-balanco 2.4s ease-in-out infinite; }
+.natal-noel-braco { transform-origin: 100px 98px; animation: natal-aceno 1.4s ease-in-out infinite; }
+@keyframes natal-aceno { 50% { transform: rotate(-14deg); } }
+.natal-presente { animation: natal-pulo 1.8s ease-in-out infinite; cursor: pointer; }
+.natal-presente:hover { transform: scale(1.12); animation-play-state: paused; }
+@keyframes natal-pulo { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-8px) rotate(-4deg); } 90% { transform: translateY(0) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .natal-noel, .natal-noel-braco, .natal-presente { animation: none; } }

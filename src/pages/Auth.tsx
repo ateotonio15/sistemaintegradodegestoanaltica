@@ -20,6 +20,7 @@ import hospitalFoto from "@/assets/hospital_samel.jpg.asset.json";
 import loginVisual from "@/assets/siga-login-visual.webp";
 import LoginAnalyticsVisual from "@/components/LoginAnalyticsVisual";
 import { SigaMotionTrail } from "@/components/SigaMotionTrail";
+import { NatalLogin } from "@/components/natal/NatalLogin";
 
 export default function Auth() {
   const [username, setUsername] = useState(() => localStorage.getItem("siga_lembrar_usuario") ?? "");
@@ -213,6 +214,7 @@ export default function Auth() {
         </motion.div>
         <p className="siga-login-footer mt-8 text-center lg:hidden">© {year} SIGA · Cadastro Samel e Gestão Empresarial</p>
       </section>
+      <NatalLogin />
     </main>
   );
 }
