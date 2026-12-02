@@ -27,10 +27,10 @@ export function ConviteConfraternizacao({menuLateral='nenhum'}:{menuLateral?:'ab
  const [frase,setFrase]=useState(0);
  useEffect(()=>{setAnchor(document.getElementById('convite-elfo-linha'));},[pathname]);
  useEffect(()=>{
-  if(anchor||fase!=='visivel')return;
+  if(fase!=='visivel')return;
   const timer=setInterval(()=>setFrase(valor=>(valor+1)%FRASES_ELFO.length),12_000);
   return ()=>clearInterval(timer);
- },[anchor,fase]);
+ },[fase]);
  useEffect(()=>{
   setExpanded(false);
   try {setFase(sessionStorage.getItem(`${key}:recolhido`)==='sim'?'oculto':'visivel');}catch {setFase('visivel');}
@@ -74,7 +74,7 @@ export function ConviteConfraternizacao({menuLateral='nenhum'}:{menuLateral?:'ab
   try {sessionStorage.setItem(`${key}:recolhido`,'sim');}catch { /* Mantém o recolhimento local. */ }
  };
  const cena=fase==='oculto'?null:<aside key={`${entrada}:${fase}`} aria-label="Convite de confraternização" data-menu-lateral={menuLateral} className={`siga-convite-elfo${anchor?' convite-elfo-na-linha':' convite-elfo-compacto'}${fase==='saindo'?' convite-elfo-saindo':entrada>0?' convite-elfo-entrando':''}`} onAnimationEnd={event=>{if(event.target===event.currentTarget&&fase==='saindo')setFase('oculto');}}>
-   {!anchor&&<p className="convite-elfo-balao">{FRASES_ELFO[frase]}</p>}
+   <p className="convite-elfo-balao">{FRASES_ELFO[frase]}</p>
    <Button variant="ghost" size="icon" className="convite-elfo-fechar convite-elfo-testar" aria-label="Testar entrada do elfo" title="Testar entrada do elfo" onClick={()=>setEntrada(valor=>valor+1)}><RotateCcw className="h-3.5 w-3.5"/></Button>
    <ElfoConvite onOpen={abrir}/>
   </aside>;

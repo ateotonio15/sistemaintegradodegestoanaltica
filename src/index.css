@@ -28,6 +28,7 @@
 .convite-elfo-compacto[data-menu-lateral="recolhido"] { left: 84px; }
 .convite-elfo-balao { position: relative; margin: 0 0 6px; padding: 9px 10px; border: 1px solid hsl(var(--convite-gold) / .6); border-radius: 8px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 12px; line-height: 1.4; min-height: 70px; box-shadow: var(--convite-shadow); }
 .convite-elfo-balao::after { content: ''; position: absolute; bottom: -6px; left: 26px; width: 10px; height: 10px; background: hsl(var(--background)); border-right: 1px solid hsl(var(--convite-gold) / .6); border-bottom: 1px solid hsl(var(--convite-gold) / .6); transform: rotate(45deg); }
+.convite-elfo-na-linha .convite-elfo-balao { position: absolute; bottom: 100%; left: 0; width: calc(100% - 30px); min-height: 70px; pointer-events: none; }
 .convite-elfo-compacto .convite-elfo-testar { top: auto; bottom: 0; }
 .convite-elfo-compacto .convite-elfo-cena { transform: scaleX(-1); }
 .convite-elfo-compacto .convite-elfo-arte { transform: none; }
