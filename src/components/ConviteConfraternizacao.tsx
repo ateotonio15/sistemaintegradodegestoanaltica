@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { ElfoConvite } from '@/components/natal/ElfoConvite';
 import { useAuth } from '@/hooks/useAuth';
-import { chaveSessaoConvite, tempoAteEntradaConvite } from '@/lib/convite-confraternizacao';
+import { chaveSessaoConvite, perfilVeConvite, tempoAteEntradaConvite } from '@/lib/convite-confraternizacao';
 import arte from '@/assets/convite-confraternizacao-2026.jpeg.asset.json';
 const FRASES_ELFO = [
  'Já conferiu o convite? O presente está no saco!',
@@ -17,8 +17,9 @@ const FRASES_ELFO = [
  'Dia 7 tem encontro marcado no Cantare Karaokê!',
 ];
 export function ConviteConfraternizacao({menuLateral='nenhum'}:{menuLateral?:'aberto'|'recolhido'|'nenhum'}){
- const {user,isCorretora,isAdminEmpresa}=useAuth();
+ const {user,role,isCorretora,isAdminEmpresa}=useAuth();
  const key=user?chaveSessaoConvite(user.id,user.last_sign_in_at):'';
+ const permitido=perfilVeConvite(role);
  const {pathname}=useLocation();
  const [anchor,setAnchor]=useState<HTMLElement|null>(null);
  const [fase,setFase]=useState<'visivel'|'saindo'|'oculto'>('visivel');
@@ -41,7 +42,7 @@ export function ConviteConfraternizacao({menuLateral='nenhum'}:{menuLateral?:'ab
   return ()=>clearTimeout(timer);
  },[fase]);
  useEffect(()=>{
-  if(!key||isCorretora||isAdminEmpresa)return;
+  if(!key||isCorretora||isAdminEmpresa||!permitido)return;
   const storageKey=`${key}:ultima-entrada`;
   let ultimaEntrada: number | null = null;
   try {
@@ -66,8 +67,8 @@ export function ConviteConfraternizacao({menuLateral='nenhum'}:{menuLateral?:'ab
   verificar();
   document.addEventListener('visibilitychange',verificar);
   return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',verificar);};
- },[key,isCorretora,isAdminEmpresa]);
- if(!user||isCorretora||isAdminEmpresa)return null;
+ },[key,isCorretora,isAdminEmpresa,permitido]);
+ if(!user||isCorretora||isAdminEmpresa||!permitido)return null;
  const abrir=()=>{
   setExpanded(true);
   setFase('saindo');

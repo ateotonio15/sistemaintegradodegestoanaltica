@@ -1,3 +1,10 @@
+export const PERFIS_COM_CONVITE = ['executivo', 'executivo_externo', 'comum'] as const;
+
+/** O elfo do convite só aparece para Executivo, Executivo externo e Cadastro. */
+export function perfilVeConvite(role: string | null | undefined) {
+  return !!role && (PERFIS_COM_CONVITE as readonly string[]).includes(role);
+}
+
 export const CONVITE_ID='confraternizacao-2026-12-07';
 export const INTERVALO_ENTRADA_CONVITE_MS = 60 * 60 * 1000;
 export function tempoAteEntradaConvite(ultimaEntrada: number | null, agora: number) {
