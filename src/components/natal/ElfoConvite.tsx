@@ -32,12 +32,14 @@ export function ElfoConvite({ onOpen }: { onOpen: () => void }) {
         <path d="M161 129 L157 148 M256 127 L258 146 M148 149 L269 149 Q285 149 284 137 Q283 132 278 132" className="elfo-patim" />
         <path d="M150 103 Q167 103 170 118 L250 118 Q265 117 271 102 L280 103 Q278 133 255 135 L174 135 Q156 131 150 103Z" className="elfo-vermelho" />
         <path d="M163 120 Q169 129 181 129 L252 129 Q267 128 273 114" className="elfo-patim" />
+        <g className="convite-saco-presente">
         <path d="M196 62 Q178 88 177 108 Q177 121 219 122 Q259 122 257 102 Q255 80 234 61Z" className="elfo-saco" />
         <path d="M199 65 L189 45 209 49 219 40 230 48 244 43 234 65Z" className="elfo-saco" />
         <path d="M198 64 Q216 69 236 63 M211 65 Q207 83 199 85 M219 66 Q231 79 238 75" className="elfo-fita" />
         <path d="M187 98 Q186 111 200 114 M242 89 Q247 102 242 111" className="elfo-saco-dobra" />
         <path d="M210 86 L216 81 222 86 229 85 230 102 209 103Z" className="elfo-dourado" />
         <path d="M219 86 L220 102 M209 92 L230 91" className="elfo-fita" />
+        </g>
         <rect x="151" y="91" width="30" height="25" rx="2" className="elfo-verde" />
         <path d="M166 91 L166 116 M151 99 L181 99 M166 91 Q150 78 153 87 Q154 92 166 91 Q183 76 180 86 Q176 91 166 91" className="elfo-fita" />
       </g>
