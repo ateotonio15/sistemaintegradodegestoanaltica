@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { Gift } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateBR } from "@/lib/date-utils";
 import { nomeArquivoRelatorio, relatorioBadgeClass, rotuloCurtoRelatorio, type RegistroRelatorio } from "@/lib/movimentacao-relatorio";
@@ -17,14 +18,15 @@ export function RelatorioStatusBadge({ registro, empresaNome, mesReferencia, dat
   rotulo?: string;
 }) {
   if (desabilitado) {
-    return <Badge variant="outline" className="rounded-md whitespace-nowrap">{rotulo ?? "—"}</Badge>;
+    return <Badge variant="outline" className="rounded-md whitespace-nowrap gap-1.5"><Gift className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />{rotulo ?? "—"}</Badge>;
   }
   const destinatarios = registro.destinatarios.split(/[\n;,]+/).map(d => d.trim()).filter(Boolean);
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button type="button" className="cursor-pointer" aria-label={`Detalhes do relatório de vidas de ${empresaNome}`}>
-          <Badge className={`${relatorioBadgeClass(registro.status)} rounded-md border whitespace-nowrap`}>
+          <Badge className={`${relatorioBadgeClass(registro.status)} rounded-md border whitespace-nowrap gap-1.5`}>
+            <Gift className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {rotuloCurtoRelatorio(registro.status)}
           </Badge>
         </button>

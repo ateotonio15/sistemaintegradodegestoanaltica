@@ -1409,7 +1409,7 @@ export default function Movimentacoes() {
 
                           <TableCell className="text-muted-foreground">{m.empresas?.codigo_contrato || "—"}</TableCell>
                           <TableCell className="text-muted-foreground">{respContratoOf(m.empresas) || "—"}</TableCell>
-                          <TableCell><Badge variant="outline" className="rounded-md h-6 px-2 text-xs whitespace-nowrap">{tipo}</Badge></TableCell>
+                          <TableCell><Badge variant="outline" className="rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5"><Gift className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />{tipo}</Badge></TableCell>
                           <TableCell>{m.periodo || formatPeriodoEmpresa(m.empresas as any)}</TableCell>
                           <TableCell>
                             {contratoSuspenso(m) ? (
@@ -1419,7 +1419,7 @@ export default function Movimentacoes() {
                                     type="button"
                                     title={`Contrato suspenso\nDesde: ${formatDateBR((m.empresas as any)?.data_suspensao) || "—"}\nMotivo: ${(m.empresas as any)?.motivo_suspensao || "—"}`}
                                   >
-                                    <Badge className="bg-destructive text-destructive-foreground rounded-md h-6 px-2 text-xs whitespace-nowrap">Contrato suspenso</Badge>
+                                    <Badge className="bg-destructive text-destructive-foreground rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5"><Snowflake className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />Contrato suspenso</Badge>
                                   </button>
                                 </PopoverTrigger>
                                 <PopoverContent className="w-64 text-sm space-y-1">
@@ -1433,6 +1433,7 @@ export default function Movimentacoes() {
                                 {status === "Aguardando envio" && <Snowflake className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                                 {status === "Enviado para empresa" && <Gift className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                                 {status === "Enviado ao financeiro" && <TreePine className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                                {status === "Fora do prazo" && <Snowflake className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                                 {status}
                               </Badge>
                             )}
@@ -1442,10 +1443,11 @@ export default function Movimentacoes() {
                           <TableCell>{formatDateBR(m.data_envio_financeiro)}</TableCell>
                           <TableCell>
                             {contratoSuspenso(m) && encSuspensosMap.has(m.empresa_id ?? "") && !finInfo ? (
-                              <Badge variant="outline" className="rounded-md h-6 px-2 text-xs whitespace-nowrap" title={`Encaminhado em ${new Date(encSuspensosMap.get(m.empresa_id ?? "")!.encaminhado_em).toLocaleString("pt-BR")} · ${encSuspensosMap.get(m.empresa_id ?? "")!.encaminhado_por_nome}`}>Encaminhado ao Financeiro</Badge>
+                              <Badge variant="outline" className="rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5" title={`Encaminhado em ${new Date(encSuspensosMap.get(m.empresa_id ?? "")!.encaminhado_em).toLocaleString("pt-BR")} · ${encSuspensosMap.get(m.empresa_id ?? "")!.encaminhado_por_nome}`}><TreePine className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />Encaminhado ao Financeiro</Badge>
                             ) : finInfo ? (
                               <div className="flex flex-col items-start gap-0.5">
                                 <Badge className={`${statusFinanceiroColor(finInfo.status)} rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1`}>
+                                  <Sparkles className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                   {finInfo.status === "Em faturamento" && (
                                     <RefreshCw className="h-3 w-3 animate-spin" />
                                   )}
@@ -1463,7 +1465,8 @@ export default function Movimentacoes() {
                           </TableCell>
                           <TableCell>
                             {dataNota ? (
-                              <Badge className="rounded-md h-6 px-2 text-xs whitespace-nowrap bg-primary/15 text-primary border border-primary/30 hover:bg-primary/20">
+                              <Badge className="rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5 bg-primary/15 text-primary border border-primary/30 hover:bg-primary/20">
+                                <Gift className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 {formatDateBR(dataNota)}
                               </Badge>
                             ) : (
@@ -1472,7 +1475,7 @@ export default function Movimentacoes() {
                           </TableCell>
                           <TableCell>
                             {contratoSuspenso(m) ? (
-                              <Badge variant="outline" className="rounded-md h-6 px-2 text-xs whitespace-nowrap text-muted-foreground" title="Não aplicável: contrato suspenso">Suspenso</Badge>
+                              <Badge variant="outline" className="rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5 text-muted-foreground" title="Não aplicável: contrato suspenso"><Snowflake className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />Suspenso</Badge>
                             ) : <RelatorioStatusBadge
                               registro={relatorio}
                               empresaNome={m.empresas?.nome ?? "empresa"}
