@@ -1275,3 +1275,18 @@ html.natal-ativo [data-natal-card].natal-empresas::after { content: none; }
 .natal-login-card .siga-login-security::after {
   content: "🎁🎁"; position: absolute; right: -8px; bottom: -10px; font-size: 26px; pointer-events: none;
 }
+
+/* Financeiro: pausa somente animações contínuas do tema natalino enquanto a tela está aberta.
+   Elementos estáticos (enfeites, luzes, ícones) permanecem visíveis. Ver src/lib/financeiro-desempenho.ts */
+html.financeiro-sem-animacoes .natal-luz,
+html.financeiro-sem-animacoes .natal-floco,
+html.financeiro-sem-animacoes .natal-treno-balanco,
+html.financeiro-sem-animacoes .natal-rena,
+html.financeiro-sem-animacoes .natal-pata-a,
+html.financeiro-sem-animacoes .natal-pata-b,
+html.financeiro-sem-animacoes .natal-brilho,
+html.financeiro-sem-animacoes .natal-luz-bola,
+html.financeiro-sem-animacoes .natal-empresas-treno { animation: none !important; }
+html.financeiro-sem-animacoes .natal-treno { animation: none !important; display: none; }
+html.financeiro-sem-animacoes .natal-floco { display: none; }
+html.financeiro-sem-animacoes .natal-empresas-treno { left: calc(50% - 41px); }

@@ -47,6 +47,7 @@ import { FormatarFaturamentoCard } from "@/components/financeiro/FormatarFaturam
 import { StatusChart } from "@/components/financeiro/StatusChart";
 import { PeriodSummary } from "@/components/financeiro/PeriodSummary";
 import { FinanceiroTable, type FinanceiroRow } from "@/components/financeiro/FinanceiroTable";
+import { CLASSE_SEM_ANIMACOES, devePausarAnimacoesFinanceiro } from "@/lib/financeiro-desempenho";
 import { useEmpresaGrupoMap, useGruposFinanceirosAtivos } from "@/hooks/useGrupoFinanceiro";
 import { EditarMovimentacaoDialog } from "@/components/financeiro/EditarMovimentacaoDialog";
 import { CobrancaDialog } from "@/components/financeiro/CobrancaDialog";
@@ -82,6 +83,14 @@ const STATUS_OPTIONS: StatusFinanceiro[] = [
 
 
 export default function Financeiro() {
+  // Pausa animações contínuas do tema natalino apenas enquanto o Financeiro está aberto.
+  useEffect(() => {
+    if (!devePausarAnimacoesFinanceiro()) return;
+    const raiz = document.documentElement;
+    raiz.classList.add(CLASSE_SEM_ANIMACOES);
+    return () => raiz.classList.remove(CLASSE_SEM_ANIMACOES);
+  }, []);
+
   const { user, loading, isAdmin, isFinanceiro, isComum, isViewOnly } = useAuth();
   const canManageFinanceiro = isAdmin || isFinanceiro;
   const canViewFinanceiro = canManageFinanceiro || isComum || isViewOnly;

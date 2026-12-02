@@ -1,5 +1,11 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Financeiro — otimização cenário 4 — 02/12
+- [x] Etapa 1: animações contínuas do Natal pausadas só no Financeiro; enfeites estáticos mantidos; outras telas inalteradas.
+- [x] Etapa 2: tabela exibe só linhas próximas da tela, sobre todos os registros; barra horizontal, busca, análise expandida, anexos e edição conferidos com conta de teste (sem salvar).
+- [x] Reversão: constantes em financeiro-desempenho ou chave local no navegador.
+- [ ] Publicação: aguarda autorização expressa do usuário.
+
 ## Financeiro — barra horizontal acessível — 02/12
 - [x] Otimizar fluidez: movimentos agrupados por quadro, deslocamento por transform e sem renderização React durante arraste. Mesma sequência em 352 linhas: medições geométricas 90→0, tempo de scripts 0,132→0,062s; arraste/touchpad início/meio/fim aprovados, 2 testes e build OK. Ainda há tarefas longas da tela na medição global; não declarar eliminação de toda lentidão do sistema. Acesso temporário removido.
 - [x] Corrigir alvo e posição da barra, sincronizar arraste/rolagem e reservar espaço sem encobrir ações; controle acessível por teclado e faixa inferior protegida.

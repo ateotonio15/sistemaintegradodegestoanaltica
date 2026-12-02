@@ -45,6 +45,9 @@ export interface ContextoAnalise {
 
 interface Props {
   colSpan: number;
+  /** Medição da linha virtual (somente Financeiro). */
+  rowRef?: (el: HTMLTableRowElement | null) => void;
+  dataIndex?: number;
   isLoading: boolean;
   resultados: AnaliseResultado[] | null;
   comparacoes?: ComparacaoQualquer[] | null;
@@ -98,7 +101,7 @@ function ValorComCheck({
   );
 }
 
-export function AnaliseExcelRow({ colSpan, isLoading, resultados, comparacoes, onReanalisar, onGerarHistorico, onGerarHistoricoCoparticipacao, onGerarHistoricoComplemento, onGerarHistoricoRetroativo, onGerarHistoricoAporte, aporte, contexto }: Props) {
+export function AnaliseExcelRow({ colSpan, rowRef, dataIndex, isLoading, resultados, comparacoes, onReanalisar, onGerarHistorico, onGerarHistoricoCoparticipacao, onGerarHistoricoComplemento, onGerarHistoricoRetroativo, onGerarHistoricoAporte, aporte, contexto }: Props) {
   const { toast } = useToast();
   const [analiseCompletaOpen, setAnaliseCompletaOpen] = useState(false);
 
@@ -154,7 +157,7 @@ export function AnaliseExcelRow({ colSpan, isLoading, resultados, comparacoes, o
   ) : null;
 
   return (
-    <TableRow className="bg-muted/30 border-l-2 border-l-primary hover:bg-muted/30">
+    <TableRow ref={rowRef} data-index={dataIndex} className="bg-muted/30 border-l-2 border-l-primary hover:bg-muted/30">
       <TableCell colSpan={colSpan} className="p-0">
         <div className="px-6 py-4">
           {isLoading ? (

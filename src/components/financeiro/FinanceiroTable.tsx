@@ -1,4 +1,6 @@
-import { Fragment, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useWindowVirtualizer } from "@tanstack/react-virtual";
+import { deveVirtualizarFinanceiro, montarItensFinanceiro } from "@/lib/financeiro-desempenho";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AnexosViewerDialog } from "@/components/dashboard/AnexosViewerDialog";
 import { Badge } from "@/components/ui/badge";
@@ -83,130 +85,45 @@ interface Props {
 
 const COL_COUNT = 14;
 
-export function FinanceiroTable({
-  rows,
-  onEdit,
-  onCobranca,
-  isLoading,
-  expandedRowId,
-  onToggleExpand,
-  onReanalisar,
-  onGerarHistorico,
-  onGerarHistoricoCoparticipacao,
-  onGerarHistoricoComplemento,
-  onGerarHistoricoRetroativo,
-  onGerarHistoricoAporte,
-  analiseResultados,
-  analiseLoading,
-  analiseComparacoes,
-  analiseNotasOrfas,
-  readOnly = false,
-  onVisualizarGrupo,
-}: Props) {
-  const navigate = useNavigate();
-  const abrirEditarEmpresa = (empresaId?: string | null) => {
-    if (!empresaId || readOnly) return;
-    navigate(`/empresas?editar=${empresaId}`);
-  };
-  const [anexosDialog, setAnexosDialog] = useState<{
-    empresaId: string;
-    empresaNome: string;
-    mesReferencia: string;
-    periodo: string;
-    movimentacaoId: string;
-    faturamentoIniciadoEm: string | null;
-    faturamentoIniciadoPorNome: string | null;
-    faturamentoIniciadoPorId: string | null;
-    permitirAnexosContrato: boolean;
-  } | null>(null);
+type AnexosDialogState = {
+  empresaId: string;
+  empresaNome: string;
+  mesReferencia: string;
+  periodo: string;
+  movimentacaoId: string;
+  faturamentoIniciadoEm: string | null;
+  faturamentoIniciadoPorNome: string | null;
+  faturamentoIniciadoPorId: string | null;
+  permitirAnexosContrato: boolean;
+};
 
-  // Empresas/competências que possuem linha de "Primeira mensalidade":
-  // nesses casos os anexos de implantação (Contrato) aparecem SÓ nessa linha.
-  const empresasComPrimeiraMensalidade = new Set(
-    rows
-      .filter((r: any) => r.tipo_lancamento === "primeira_mensalidade")
-      .map((r: any) => `${r.empresa_id}|${r.mes_referencia}`),
-  );
+type AcoesLinha = {
+  abrirEditarEmpresa: (empresaId?: string | null) => void;
+  onVisualizarGrupo?: (grupoId: string) => void;
+  abrirAnexos: (dados: AnexosDialogState) => void;
+  onEdit: (row: FinanceiroRow) => void;
+  onToggleExpand: (row: FinanceiroRow) => void;
+  onCobranca: (row: FinanceiroRow) => void;
+};
 
-  const { data: orbitMap } = useOrbitEnvios();
-  useOrbitEnviosRefresh();
+type LinhaProps = {
+  medir?: (el: HTMLTableRowElement | null) => void;
+  index: number;
+  row: FinanceiroRow;
+  isOverdue: boolean;
+  isExpanded: boolean;
+  orbit: any;
+  readOnly: boolean;
+  primeiraMovimentacao: boolean;
+  acoes: AcoesLinha;
+};
 
-
-
-
-
-  const tableCardRef = useRef<HTMLDivElement>(null);
-
+/** Linha memorizada: na rolagem só as linhas que entram na tela são renderizadas. */
+const LinhaFinanceiro = memo(function LinhaFinanceiro({ medir, index, row, isOverdue, isExpanded, orbit, readOnly, primeiraMovimentacao, acoes }: LinhaProps) {
   return (
-    <>
-      <div ref={tableCardRef} className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-        <div className="natal-only natal-empresas-faixa" aria-hidden="true">
-          {(["esquerda", "direita"] as const).map((canto) => (
-            <svg key={canto} className={`natal-empresas-ramo natal-empresas-ramo-${canto}`} viewBox="0 0 100 32" focusable="false">
-              <path className="natal-periodo-fio" d="M3 24Q48 4 97 17" />
-              <path className="natal-periodo-ramo" d="m13 20-7-10m16 7-4-11m14 8-1-11m12 9 3-10m8 10 7-9m4 10 10-8m1 11 11-7M18 18l-5 10m15-13-1 12m12-14 5 12m7-13 7 10m6-9 9 10m4-8 11 8" />
-              <path className="natal-periodo-laco" d="M45 17Q26 4 29 21Q33 31 45 17Q63 3 62 20Q60 29 45 17M43 19l-5 11 8-4 7 4-6-11Z" />
-              <circle className="natal-periodo-bola" cx="73" cy="21" r="4" />
-              <circle className="natal-periodo-bola" cx="79" cy="16" r="3" />
-            </svg>
-          ))}
-          <span className="natal-empresas-trilha" />
-          <svg className="natal-empresas-treno" viewBox="0 0 82 36" focusable="false">
-            <path className="natal-empresas-patim" d="M9 31h58q10 0 11-8M20 26v5M57 26v5" />
-            <path className="natal-periodo-laco" d="M8 17h43q10 0 14-9h7q-2 19-19 19H24Q12 27 8 17Z" />
-            <rect className="natal-periodo-bola-dourada" x="17" y="6" width="18" height="14" rx="1" />
-            <path className="natal-empresas-fita" d="M25 6v14M17 12h18" />
-            <rect className="natal-empresas-presente" x="36" y="10" width="16" height="11" rx="1" />
-            <path className="natal-empresas-fita" d="M44 10v11M36 15h16" />
-            <path className="natal-periodo-laco" d="M25 6Q12-3 17 5h16Q35-3 25 6Z" />
-            <path className="natal-periodo-estrela" d="m73 0 1 4 4 1-4 1-1 4-1-4-4-1 4-1Z" />
-          </svg>
-        </div>
-        <Table>
-        <TableHeader>
-          <TableRow className="bg-accent/20 hover:bg-accent/20">
-            <TableHead className="font-semibold">Empresa</TableHead>
-            
-            <TableHead className="font-semibold">Contrato</TableHead>
-            <TableHead className="font-semibold">CNPJ</TableHead>
-            <TableHead className="font-semibold">Número de vidas</TableHead>
-            <TableHead className="font-semibold">PERÍODO DE MOVIMENTAÇÃO</TableHead>
-            <TableHead className="font-semibold">Responsável</TableHead>
-            <TableHead className="font-semibold">TIPO DE MOVIMENTAÇÃO</TableHead>
-            <TableHead className="font-semibold">Emissão</TableHead>
-            <TableHead className="font-semibold">Status</TableHead>
-            <TableHead className="font-semibold">Usuário</TableHead>
-            <TableHead className="font-semibold">Envio nota</TableHead>
-            <TableHead className="font-semibold">Vencimento</TableHead>
-            <TableHead className="font-semibold">Anexos</TableHead>
-            <TableHead className="font-semibold">Ações</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {isLoading ? (
-            <TableRow>
-              <TableCell colSpan={COL_COUNT} className="text-center text-muted-foreground py-12">
-                Carregando...
-              </TableCell>
-            </TableRow>
-          ) : rows.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={COL_COUNT} className="text-center text-muted-foreground py-12">
-                Nenhuma movimentação encontrada para os filtros atuais.
-              </TableCell>
-            </TableRow>
-          ) : (
-            rows.map((row) => {
-              const isOverdue = !row.dentro_prazo && !row.data_envio_nota;
-              const rowKey = row.rowKey ?? row.id;
-              const isExpanded = expandedRowId === rowKey;
-              const orbitComp = String(row.mes_referencia ?? "").slice(0, 7);
-              const orbit =
-                orbitMap?.get(orbitEnvioKey(orbitComp, row.empresa_nome, row.empresa_codigo)) ??
-                orbitMap?.get(orbitEnvioKey(orbitComp, row.empresa_nome, null));
-              return (
-                <Fragment key={rowKey}>
                   <TableRow
+                    ref={medir}
+                    data-index={index}
                     className={cn(
                       isOverdue && "bg-destructive/5 border-l-2 border-l-destructive",
                       row.status === "Em faturamento" &&
@@ -218,7 +135,7 @@ export function FinanceiroTable({
 
                     <TableCell
                       className={cn("font-medium", !readOnly && "cursor-pointer select-none")}
-                      onDoubleClick={() => abrirEditarEmpresa(row.empresa_id)}
+                      onDoubleClick={() => acoes.abrirEditarEmpresa(row.empresa_id)}
                       title={!readOnly ? "Clique duas vezes para editar a empresa" : undefined}
                     >
                       <div className="flex flex-col gap-0.5">
@@ -278,7 +195,7 @@ export function FinanceiroTable({
                             </Badge>
                           )}
                           {((row as any).tipo_lancamento === "normal" || !(row as any).tipo_lancamento) &&
-                            empresasComPrimeiraMensalidade.has(`${row.empresa_id}|${row.mes_referencia}`) && (
+                            primeiraMovimentacao && (
                               <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 border-info/50 text-info">
                                 Primeira Movimentação
                               </Badge>
@@ -292,7 +209,7 @@ export function FinanceiroTable({
                         {(row.grupo_nome || orbit) && (
                           <div className="flex items-center gap-2 flex-wrap">
                             {row.grupo_nome && (
-                              <GrupoTag empresaId={row.empresa_id} grupoNome={row.grupo_nome} onVisualizarGrupo={onVisualizarGrupo} />
+                              <GrupoTag empresaId={row.empresa_id} grupoNome={row.grupo_nome} onVisualizarGrupo={acoes.onVisualizarGrupo} />
                             )}
                             {orbit && (
                               <span
@@ -367,7 +284,7 @@ export function FinanceiroTable({
                         size="sm"
                         className="h-7 px-2 gap-1 text-sm text-muted-foreground hover:text-foreground"
                         onClick={() =>
-                          setAnexosDialog({
+                          acoes.abrirAnexos({
                             empresaId: row.empresa_id,
                             empresaNome: row.empresa_nome,
                             mesReferencia: row.mes_referencia,
@@ -378,9 +295,7 @@ export function FinanceiroTable({
                             faturamentoIniciadoPorId: row.faturamento_iniciado_por ?? null,
                             permitirAnexosContrato:
                               (row as any).tipo_lancamento === "primeira_mensalidade" ||
-                              !empresasComPrimeiraMensalidade.has(
-                                `${row.empresa_id}|${row.mes_referencia}`,
-                              ),
+                              !primeiraMovimentacao,
                           })
                         }
 
@@ -397,7 +312,7 @@ export function FinanceiroTable({
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8"
-                            onClick={() => onEdit(row)}
+                            onClick={() => acoes.onEdit(row)}
                             title="Editar"
                           >
                             <Pencil className="h-3.5 w-3.5" />
@@ -407,7 +322,7 @@ export function FinanceiroTable({
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"
-                          onClick={() => onToggleExpand(row)}
+                          onClick={() => acoes.onToggleExpand(row)}
                           title="Analisar Excel"
                         >
                           {isExpanded ? (
@@ -421,7 +336,7 @@ export function FinanceiroTable({
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-warning hover:text-warning"
-                            onClick={() => onCobranca(row)}
+                            onClick={() => acoes.onCobranca(row)}
                             title="Registrar cobrança"
                           >
                             <Bell className="h-3.5 w-3.5" />
@@ -430,8 +345,191 @@ export function FinanceiroTable({
                       </div>
                     </TableCell>
                   </TableRow>
-                  {isExpanded && (
+  );
+});
+
+
+export function FinanceiroTable({
+  rows,
+  onEdit,
+  onCobranca,
+  isLoading,
+  expandedRowId,
+  onToggleExpand,
+  onReanalisar,
+  onGerarHistorico,
+  onGerarHistoricoCoparticipacao,
+  onGerarHistoricoComplemento,
+  onGerarHistoricoRetroativo,
+  onGerarHistoricoAporte,
+  analiseResultados,
+  analiseLoading,
+  analiseComparacoes,
+  analiseNotasOrfas,
+  readOnly = false,
+  onVisualizarGrupo,
+}: Props) {
+  const navigate = useNavigate();
+  const abrirEditarEmpresa = (empresaId?: string | null) => {
+    if (!empresaId || readOnly) return;
+    navigate(`/empresas?editar=${empresaId}`);
+  };
+  const [anexosDialog, setAnexosDialog] = useState<{
+    empresaId: string;
+    empresaNome: string;
+    mesReferencia: string;
+    periodo: string;
+    movimentacaoId: string;
+    faturamentoIniciadoEm: string | null;
+    faturamentoIniciadoPorNome: string | null;
+    faturamentoIniciadoPorId: string | null;
+    permitirAnexosContrato: boolean;
+  } | null>(null);
+
+  // Empresas/competências que possuem linha de "Primeira mensalidade":
+  // nesses casos os anexos de implantação (Contrato) aparecem SÓ nessa linha.
+  const empresasComPrimeiraMensalidade = new Set(
+    rows
+      .filter((r: any) => r.tipo_lancamento === "primeira_mensalidade")
+      .map((r: any) => `${r.empresa_id}|${r.mes_referencia}`),
+  );
+
+  const { data: orbitMap } = useOrbitEnvios();
+  useOrbitEnviosRefresh();
+
+
+
+
+
+  const tableCardRef = useRef<HTMLDivElement>(null);
+  // Ações estáveis que sempre chamam os manipuladores mais recentes (evita re-render de todas as linhas).
+  const ultimos = useRef({ abrirEditarEmpresa, onVisualizarGrupo, onEdit, onToggleExpand, onCobranca });
+  ultimos.current = { abrirEditarEmpresa, onVisualizarGrupo, onEdit, onToggleExpand, onCobranca };
+  const temGrupo = !!onVisualizarGrupo;
+  const acoes = useMemo<AcoesLinha>(() => ({
+    abrirEditarEmpresa: (id) => ultimos.current.abrirEditarEmpresa(id),
+    onVisualizarGrupo: temGrupo ? (g) => ultimos.current.onVisualizarGrupo?.(g) : undefined,
+    abrirAnexos: (dados) => setAnexosDialog(dados),
+    onEdit: (r) => ultimos.current.onEdit(r),
+    onToggleExpand: (r) => ultimos.current.onToggleExpand(r),
+    onCobranca: (r) => ultimos.current.onCobranca(r),
+  }), [temGrupo]);
+  const tbodyRef = useRef<HTMLTableSectionElement>(null);
+
+  // Itens sempre derivados da totalidade das linhas recebidas (filtros/ordenação já aplicados).
+  const itens = montarItensFinanceiro(rows, expandedRowId);
+  const virtualizar = !isLoading && deveVirtualizarFinanceiro(rows.length);
+  const [scrollMargin, setScrollMargin] = useState(0);
+  useLayoutEffect(() => {
+    if (!virtualizar) return;
+    const atualizar = () => {
+      const el = tbodyRef.current;
+      if (!el) return;
+      const topo = Math.round(el.getBoundingClientRect().top + window.scrollY);
+      setScrollMargin((anterior) => (Math.abs(anterior - topo) > 1 ? topo : anterior));
+    };
+    atualizar();
+    const observer = new ResizeObserver(atualizar);
+    observer.observe(document.body);
+    window.addEventListener("resize", atualizar);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", atualizar);
+    };
+  }, [virtualizar]);
+  const virtualizer = useWindowVirtualizer({
+    count: virtualizar ? itens.length : 0,
+    estimateSize: (i) => (itens[i]?.tipo === "analise" ? 420 : 58),
+    overscan: 12,
+    scrollMargin,
+    getItemKey: (i) => itens[i]?.chave ?? i,
+  });
+  const virtuais = virtualizar ? virtualizer.getVirtualItems() : [];
+  const itensVisiveis = virtualizar
+    ? virtuais.map((v) => ({ item: itens[v.index], index: v.index })).filter((v) => !!v.item)
+    : itens.map((item, index) => ({ item, index }));
+  const paddingTop = virtuais.length ? virtuais[0].start - scrollMargin : 0;
+  const paddingBottom = virtuais.length ? virtualizer.getTotalSize() - (virtuais[virtuais.length - 1].end - scrollMargin) : 0;
+
+  return (
+    <>
+      <div ref={tableCardRef} className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div className="natal-only natal-empresas-faixa" aria-hidden="true">
+          {(["esquerda", "direita"] as const).map((canto) => (
+            <svg key={canto} className={`natal-empresas-ramo natal-empresas-ramo-${canto}`} viewBox="0 0 100 32" focusable="false">
+              <path className="natal-periodo-fio" d="M3 24Q48 4 97 17" />
+              <path className="natal-periodo-ramo" d="m13 20-7-10m16 7-4-11m14 8-1-11m12 9 3-10m8 10 7-9m4 10 10-8m1 11 11-7M18 18l-5 10m15-13-1 12m12-14 5 12m7-13 7 10m6-9 9 10m4-8 11 8" />
+              <path className="natal-periodo-laco" d="M45 17Q26 4 29 21Q33 31 45 17Q63 3 62 20Q60 29 45 17M43 19l-5 11 8-4 7 4-6-11Z" />
+              <circle className="natal-periodo-bola" cx="73" cy="21" r="4" />
+              <circle className="natal-periodo-bola" cx="79" cy="16" r="3" />
+            </svg>
+          ))}
+          <span className="natal-empresas-trilha" />
+          <svg className="natal-empresas-treno" viewBox="0 0 82 36" focusable="false">
+            <path className="natal-empresas-patim" d="M9 31h58q10 0 11-8M20 26v5M57 26v5" />
+            <path className="natal-periodo-laco" d="M8 17h43q10 0 14-9h7q-2 19-19 19H24Q12 27 8 17Z" />
+            <rect className="natal-periodo-bola-dourada" x="17" y="6" width="18" height="14" rx="1" />
+            <path className="natal-empresas-fita" d="M25 6v14M17 12h18" />
+            <rect className="natal-empresas-presente" x="36" y="10" width="16" height="11" rx="1" />
+            <path className="natal-empresas-fita" d="M44 10v11M36 15h16" />
+            <path className="natal-periodo-laco" d="M25 6Q12-3 17 5h16Q35-3 25 6Z" />
+            <path className="natal-periodo-estrela" d="m73 0 1 4 4 1-4 1-1 4-1-4-4-1 4-1Z" />
+          </svg>
+        </div>
+        <Table>
+        <TableHeader>
+          <TableRow className="bg-accent/20 hover:bg-accent/20">
+            <TableHead className="font-semibold">Empresa</TableHead>
+            
+            <TableHead className="font-semibold">Contrato</TableHead>
+            <TableHead className="font-semibold">CNPJ</TableHead>
+            <TableHead className="font-semibold">Número de vidas</TableHead>
+            <TableHead className="font-semibold">PERÍODO DE MOVIMENTAÇÃO</TableHead>
+            <TableHead className="font-semibold">Responsável</TableHead>
+            <TableHead className="font-semibold">TIPO DE MOVIMENTAÇÃO</TableHead>
+            <TableHead className="font-semibold">Emissão</TableHead>
+            <TableHead className="font-semibold">Status</TableHead>
+            <TableHead className="font-semibold">Usuário</TableHead>
+            <TableHead className="font-semibold">Envio nota</TableHead>
+            <TableHead className="font-semibold">Vencimento</TableHead>
+            <TableHead className="font-semibold">Anexos</TableHead>
+            <TableHead className="font-semibold">Ações</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody ref={tbodyRef} data-virtualizada={virtualizar ? "sim" : "nao"}>
+          {isLoading ? (
+            <TableRow>
+              <TableCell colSpan={COL_COUNT} className="text-center text-muted-foreground py-12">
+                Carregando...
+              </TableCell>
+            </TableRow>
+          ) : rows.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={COL_COUNT} className="text-center text-muted-foreground py-12">
+                Nenhuma movimentação encontrada para os filtros atuais.
+              </TableCell>
+            </TableRow>
+          ) : (
+            <>
+            {virtualizar && paddingTop > 0 && (
+              <tr aria-hidden="true" data-espaco-virtual="topo"><td colSpan={COL_COUNT} style={{ height: paddingTop, padding: 0, border: 0 }} /></tr>
+            )}
+            {itensVisiveis.map(({ item, index }) => {
+              const row = item.row;
+              const medir = virtualizar ? virtualizer.measureElement : undefined;
+              const isOverdue = !row.dentro_prazo && !row.data_envio_nota;
+              const rowKey = row.rowKey ?? row.id;
+              const isExpanded = expandedRowId === rowKey;
+              const orbitComp = String(row.mes_referencia ?? "").slice(0, 7);
+              const orbit =
+                orbitMap?.get(orbitEnvioKey(orbitComp, row.empresa_nome, row.empresa_codigo)) ??
+                orbitMap?.get(orbitEnvioKey(orbitComp, row.empresa_nome, null));
+              if (item.tipo === "analise") {
+                return (
                     <AnaliseExcelRow
+                      key={item.chave}
+                      rowRef={medir}
+                      dataIndex={index}
                       colSpan={COL_COUNT}
                       isLoading={!!(analiseLoading[rowKey] || analiseLoading[row.id])}
                       resultados={analiseResultados[rowKey] ?? analiseResultados[row.id] ?? null}
@@ -453,10 +551,27 @@ export function FinanceiroTable({
                         tipoAnalise: (row as any).tipo_analise ?? "normal",
                       }}
                     />
-                  )}
-                </Fragment>
+                );
+              }
+              return (
+                <LinhaFinanceiro
+                  key={item.chave}
+                  medir={medir}
+                  index={index}
+                  row={row}
+                  isOverdue={isOverdue}
+                  isExpanded={isExpanded}
+                  orbit={orbit}
+                  readOnly={readOnly}
+                  primeiraMovimentacao={empresasComPrimeiraMensalidade.has(`${row.empresa_id}|${row.mes_referencia}`)}
+                  acoes={acoes}
+                />
               );
-            })
+            })}
+            {virtualizar && paddingBottom > 0 && (
+              <tr aria-hidden="true" data-espaco-virtual="fim"><td colSpan={COL_COUNT} style={{ height: paddingBottom, padding: 0, border: 0 }} /></tr>
+            )}
+            </>
           )}
         </TableBody>
       </Table>
