@@ -9,6 +9,7 @@
 - [x] Aviso nas páginas internas para colaboradores, canto inferior direito, compacto no celular; fechamento persiste ao navegar/recarregar e nova sessão tem chave independente. Portais externos não recebem aviso interno.
 - [x] Arte oficial intacta, moldura vermelho escuro/dourado, entrada discreta e informações de 07/12/2026 às 19h30, Cantare Karaokê; separado dos outros avisos.
 - [x] Imagem oficial localizada conforme resposta da Jaina e conferida no computador/celular; dois testes de sessão aprovados.
+- [x] Elfo visível somente para Executivo, Executivo externo e Cadastro: demais perfis (Admin, Financeiro, Enfermeira, Visualização, Administradoras e outros) não recebem o aviso. Três testes aprovados e conferido no navegador com o modo de teste por perfil.
 
 ## BI de Plantões — 02/12
 - [x] Erro estrutural reproduzido contra XSD ECMA-376: drawing depois de tableParts e cores ARGB com 6 caracteres. Corrigidos; planilhas, tabelas, gráficos, workbook e estilos finais validam sem esses erros. Microsoft Excel não disponível neste ambiente para confirmação presencial.
