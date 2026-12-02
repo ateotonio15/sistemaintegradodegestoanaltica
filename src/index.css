@@ -1058,6 +1058,34 @@ html.natal-ativo [data-natal-card].natal-movimentacoes::after { content: none; }
 .natal-periodo-bola-dourada { fill: hsl(var(--natal-amarelo) / 0.85); }
 .natal-periodo-reflexo { fill: none; stroke: hsl(var(--natal-branco) / 0.65); stroke-width: 1.5; stroke-linecap: round; }
 .natal-periodo:nth-child(even) .natal-periodo-ornamento svg { transform: scaleX(-1); }
+html.natal-ativo [data-natal-card].natal-empresas::before,
+html.natal-ativo [data-natal-card].natal-empresas::after { content: none; }
+.natal-empresas-faixa {
+  position: relative; height: 38px; overflow: hidden; pointer-events: none;
+  border-bottom: 1px solid hsl(var(--natal-amarelo) / 0.2); background: hsl(var(--card));
+}
+.natal-empresas-ramo { position: absolute; top: 2px; width: 100px; height: 32px; z-index: 1; background: hsl(var(--card)); }
+.natal-empresas-ramo-esquerda { left: 8px; }
+.natal-empresas-ramo-direita { right: 8px; transform: scaleX(-1); }
+.natal-empresas-trilha { position: absolute; left: 115px; right: 115px; top: 32px; height: 1px; background: hsl(var(--natal-amarelo) / 0.25); }
+.natal-empresas-treno { position: absolute; top: 1px; width: 82px; height: 36px; left: 15%; animation: natal-entrega 26s linear infinite; }
+.natal-empresas-patim { fill: none; stroke: hsl(var(--natal-amarelo)); stroke-width: 1.6; stroke-linecap: round; }
+.natal-empresas-fita { fill: none; stroke: hsl(var(--natal-branco) / 0.85); stroke-width: 2; }
+.natal-empresas-presente { fill: hsl(var(--natal-verde)); }
+@keyframes natal-entrega {
+  0% { left: 12%; opacity: 0; }
+  5% { opacity: 1; }
+  85% { opacity: 1; }
+  95%, 100% { left: 100%; opacity: 0; }
+}
+@media (max-width: 640px) {
+  .natal-empresas-ramo { width: 64px; }
+  .natal-empresas-trilha { left: 78px; right: 78px; }
+  .natal-empresas-treno { animation-duration: 36s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .natal-empresas-treno { animation: none; left: calc(50% - 41px); }
+}
 @media (max-width: 640px) {
   .natal-raminho { width: 90px; }
   .natal-movimentacoes-fio { left: 105px; right: 105px; }
