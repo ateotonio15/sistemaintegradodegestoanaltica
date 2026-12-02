@@ -1271,12 +1271,23 @@ export default function Movimentacoes() {
                 const progresso = resumoEnvioRelatorios(items.map(m => m.id), relatoriosMap);
                 const isActiveP = p === filterPeriodo;
                 return (
-                  <button
+                  <Button
                     key={p}
-                    type="button"
+                    variant="outline"
+                    aria-pressed={isActiveP}
                     onClick={() => setFilterPeriodo(isActiveP ? "all" : p)}
-                    className={`rounded-xl border p-4 text-center space-y-1.5 transition-all duration-200 ${isActiveP ? "border-primary bg-primary/10 shadow-sm ring-1 ring-primary/20" : "bg-surface-2 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-accent hover:shadow-md border-border/60 motion-reduce:hover:translate-y-0"}`}
+                    className={`natal-periodo block h-auto whitespace-normal rounded-xl border p-4 text-center space-y-1.5 transition-all duration-200 ${isActiveP ? "border-primary bg-primary/10 shadow-sm ring-1 ring-primary/20" : "bg-surface-2 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-accent hover:shadow-md border-border/60 motion-reduce:hover:translate-y-0"}`}
                   >
+                    <span className="natal-only natal-periodo-ornamento" aria-hidden="true">
+                      <svg className="!h-8 !w-[100px]" viewBox="0 0 100 32" focusable="false">
+                        <path className="natal-periodo-fio" d="M0 3Q50 10 100 3M28 6V12M72 6V12" />
+                        <path className="natal-periodo-capinha" d="M25 12h6v3h-6zM69 12h6v3h-6z" />
+                        <circle className="natal-periodo-bola" cx="28" cy="22" r="8" />
+                        <circle className="natal-periodo-bola-dourada" cx="72" cy="22" r="8" />
+                        <path className="natal-periodo-reflexo" d="M23 20q1-3 4-3M67 20q1-3 4-3" />
+                        <path className="natal-periodo-estrela" d="m50 10 2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" />
+                      </svg>
+                    </span>
                     <div className="font-semibold text-sm">{p}</div>
                     <div className="text-xs text-muted-foreground">{items.length} total</div>
                     {done > 0 && <div className="text-xs text-success font-medium">{done} concluída(s)</div>}
@@ -1284,7 +1295,7 @@ export default function Movimentacoes() {
                     <div className="text-xs text-muted-foreground border-t border-border pt-1.5">
                       {carregandoRelatorios ? "Relatórios: carregando..." : erroRelatorios ? "Relatórios indisponíveis" : `${progresso.enviados} enviados · ${progresso.pendentes} pendentes`}
                     </div>
-                  </button>
+                  </Button>
                 );
               })}
             </div>
