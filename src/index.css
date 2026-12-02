@@ -15,15 +15,20 @@
 }
 .siga-convite-elfo { position: fixed; right: 16px; bottom: 126px; width: 264px; z-index: 39; }
 .convite-elfo-entrando { animation: convite-enter 4s ease-out both; }
+.convite-elfo-linha { position: relative; height: 132px; width: 100%; z-index: 11; pointer-events: none; }
+.convite-elfo-na-linha { position: absolute; bottom: -12px; pointer-events: auto; }
+.convite-elfo-saindo { animation: convite-enter 4s ease-in reverse both; pointer-events: none; }
+.convite-elfo-saindo .convite-elfo-arte { transform: scaleX(-1); }
 .convite-elfo-cena { position: relative; width: 100%; aspect-ratio: 300 / 170; }
 .convite-elfo-arte { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 3px hsl(var(--convite-background) / .25)); }
 .convite-elfo-fechar { position: absolute; right: 0; top: 0; width: 24px; height: 24px; z-index: 2; border-radius: 50%; background: hsl(var(--background) / .9); color: hsl(var(--muted-foreground)); border: 1px solid hsl(var(--border)); }
-.convite-elfo-testar { right: 30px; color: hsl(var(--primary)); }
+.convite-elfo-testar { color: hsl(var(--primary)); }
 .convite-saco-botao { position: absolute; left: 59%; top: 23%; width: 28%; height: 49%; padding: 0; border-radius: 45%; background: transparent; }
 .convite-saco-botao:hover { background: hsl(var(--natal-amarelo) / .12); box-shadow: 0 0 14px hsl(var(--natal-amarelo) / .45); }
 .convite-saco-botao:focus-visible { outline: 2px solid hsl(var(--natal-amarelo)); outline-offset: 4px; }
 .convite-elfo-personagem { transform-origin: 55px 140px; }
 .convite-elfo-entrando .convite-elfo-personagem { animation: convite-elfo-passo 500ms ease-in-out 8; }
+.convite-elfo-saindo .convite-elfo-personagem { animation: convite-elfo-passo 500ms ease-in-out 8; }
 .elfo-verde { fill: hsl(var(--natal-verde)); stroke: hsl(var(--natal-marrom-escuro)); stroke-width: 1.2; stroke-linejoin: round; }
 .elfo-vermelho { fill: hsl(var(--natal-vermelho)); stroke: hsl(var(--natal-marrom-escuro)); stroke-width: 1; }
 .elfo-pele { fill: hsl(var(--natal-pele)); stroke: hsl(var(--natal-marrom)); stroke-width: .8; }
@@ -50,10 +55,12 @@
 @keyframes convite-elfo-passo { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg) translateY(-1px); } }
 @media (max-width: 640px) {
   .siga-convite-elfo { width: 192px; right: 12px; bottom: 122px; }
-  .convite-elfo-entrando { animation-duration: 2s; }
-  .convite-elfo-entrando .convite-elfo-personagem { animation-iteration-count: 4; }
+  .convite-elfo-na-linha { bottom: -8px; }
+  .convite-elfo-linha { height: 104px; }
+  .convite-elfo-entrando, .convite-elfo-saindo { animation-duration: 2s; }
+  .convite-elfo-entrando .convite-elfo-personagem, .convite-elfo-saindo .convite-elfo-personagem { animation-iteration-count: 4; }
 }
-@media (prefers-reduced-motion: reduce) { .siga-convite-elfo, .convite-elfo-entrando .convite-elfo-personagem { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .siga-convite-elfo, .convite-elfo-entrando .convite-elfo-personagem, .convite-elfo-saindo .convite-elfo-personagem { animation: none; } }
 
 /* Login-only palette: the access form remains light without changing the app theme. */
 .siga-login {

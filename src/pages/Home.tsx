@@ -622,6 +622,7 @@ export default function Home() {
           />
         </div>
         </div>
+        <div id="convite-elfo-linha" className="convite-elfo-linha" />
       </section>
       <div className="siga-motion-content w-full max-w-5xl flex flex-col items-center gap-8 pt-8">
 

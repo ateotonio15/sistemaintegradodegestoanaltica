@@ -1,20 +1,33 @@
 import { useEffect, useState } from 'react';
-import { X, CalendarDays, MapPin, RotateCcw } from 'lucide-react';
+import { CalendarDays, MapPin, RotateCcw } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { ElfoConvite } from '@/components/natal/ElfoConvite';
 import { useAuth } from '@/hooks/useAuth';
-import { chaveSessaoConvite, conviteFechadoNaSessao, fecharConviteNaSessao, tempoAteEntradaConvite } from '@/lib/convite-confraternizacao';
+import { chaveSessaoConvite, tempoAteEntradaConvite } from '@/lib/convite-confraternizacao';
 import arte from '@/assets/convite-confraternizacao-2026.jpeg.asset.json';
 export function ConviteConfraternizacao(){
  const {user,isCorretora,isAdminEmpresa}=useAuth();
  const key=user?chaveSessaoConvite(user.id,user.last_sign_in_at):'';
- const [closed,setClosed]=useState(()=>key?conviteFechadoNaSessao(sessionStorage,key):false);
+ const {pathname}=useLocation();
+ const [anchor,setAnchor]=useState<HTMLElement|null>(null);
+ const [fase,setFase]=useState<'visivel'|'saindo'|'oculto'>('visivel');
  const [expanded,setExpanded]=useState(false);
  const [entrada,setEntrada]=useState(0);
- useEffect(()=>{setClosed(key?conviteFechadoNaSessao(sessionStorage,key):false);setExpanded(false);},[key]);
+ useEffect(()=>{setAnchor(document.getElementById('convite-elfo-linha'));},[pathname]);
  useEffect(()=>{
-  if(!key||isCorretora||isAdminEmpresa||closed)return;
+  setExpanded(false);
+  try {setFase(sessionStorage.getItem(`${key}:recolhido`)==='sim'?'oculto':'visivel');}catch {setFase('visivel');}
+ },[key]);
+ useEffect(()=>{
+  if(fase!=='saindo')return;
+  const timer=setTimeout(()=>setFase('oculto'),window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:4100);
+  return ()=>clearTimeout(timer);
+ },[fase]);
+ useEffect(()=>{
+  if(!key||isCorretora||isAdminEmpresa)return;
   const storageKey=`${key}:ultima-entrada`;
   let ultimaEntrada: number | null = null;
   try {
@@ -31,21 +44,27 @@ export function ConviteConfraternizacao(){
     ultimaEntrada=agora;
     try {sessionStorage.setItem(storageKey,String(agora));}catch { /* Mantém o intervalo local. */ }
     setEntrada(valor=>valor+1);
+    setFase('visivel');
+    try {sessionStorage.removeItem(`${key}:recolhido`);}catch { /* Mantém a apresentação local. */ }
    }
    timer=setTimeout(verificar,tempoAteEntradaConvite(ultimaEntrada,agora)||60_000);
   };
   verificar();
   document.addEventListener('visibilitychange',verificar);
   return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',verificar);};
- },[key,isCorretora,isAdminEmpresa,closed]);
- if(!user||isCorretora||isAdminEmpresa||closed)return null;
- const close=()=>{fecharConviteNaSessao(sessionStorage,key);setClosed(true);};
- return <>
-  <aside key={entrada} aria-label="Convite de confraternização" className={`siga-convite-elfo${entrada>0?' convite-elfo-entrando':''}`}>
+ },[key,isCorretora,isAdminEmpresa]);
+ if(!user||isCorretora||isAdminEmpresa)return null;
+ const abrir=()=>{
+  setExpanded(true);
+  setFase('saindo');
+  try {sessionStorage.setItem(`${key}:recolhido`,'sim');}catch { /* Mantém o recolhimento local. */ }
+ };
+ const cena=fase==='oculto'?null:<aside key={`${entrada}:${fase}`} aria-label="Convite de confraternização" className={`siga-convite-elfo${anchor?' convite-elfo-na-linha':''}${fase==='saindo'?' convite-elfo-saindo':entrada>0?' convite-elfo-entrando':''}`} onAnimationEnd={event=>{if(event.target===event.currentTarget&&fase==='saindo')setFase('oculto');}}>
    <Button variant="ghost" size="icon" className="convite-elfo-fechar convite-elfo-testar" aria-label="Testar entrada do elfo" title="Testar entrada do elfo" onClick={()=>setEntrada(valor=>valor+1)}><RotateCcw className="h-3.5 w-3.5"/></Button>
-   <Button variant="ghost" size="icon" className="convite-elfo-fechar" aria-label="Fechar convite nesta sessão" title="Fechar nesta sessão" onClick={close}><X className="h-3.5 w-3.5"/></Button>
-   <ElfoConvite onOpen={()=>setExpanded(true)}/>
-  </aside>
+   <ElfoConvite onOpen={abrir}/>
+  </aside>;
+ return <>
+  {anchor?createPortal(cena,anchor):cena}
   <Dialog open={expanded} onOpenChange={setExpanded}>
    <DialogContent className="siga-convite-modal">
     <DialogTitle className="sr-only">Confraternização de Final de Ano</DialogTitle>
