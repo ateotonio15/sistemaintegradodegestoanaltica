@@ -88,7 +88,7 @@ export default function CalendarioPalestras() {
   const { data: bloqueios = [] } = useBloqueios(isoDate(monthStart), isoDate(monthEnd));
   const { data: empresas = [] } = useEmpresasAtivas();
   const { data: executivas = [] } = useExecutivas();
-  const { data: programacaoAnual = [] } = useProgramacaoAnual(2026, false);
+  const { data: programacaoAnual = [] } = useProgramacaoAnual(cursor.getFullYear(), false);
   const campanhaDoCursor = programacaoAnual.find((item) =>
     item.secao === "campanhas" && item.mes === cursor.getMonth() + 1
   );
@@ -300,7 +300,7 @@ export default function CalendarioPalestras() {
 
         <TabsContent value="programacao" className="space-y-6">
           <ProgramacaoAnual
-            ano={2026}
+            ano={new Date().getFullYear()}
             podeEditar={role === "enfermeira"}
             onDirtyChange={setProgramacaoDirty}
           />

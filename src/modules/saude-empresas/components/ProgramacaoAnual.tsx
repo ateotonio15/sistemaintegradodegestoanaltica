@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
-  AlertCircle, Check, Clock3, History, Loader2, Pencil, RotateCcw, Save, X,
+  AlertCircle, CalendarPlus, Check, Clock3, Download, History, Loader2, Pencil, RotateCcw, Save, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,8 +19,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ExportarProgramacaoDialog } from "./ExportarProgramacaoDialog";
 import {
-  useHistoricoProgramacaoAnual, useProgramacaoAnual, useSalvarProgramacaoAnual,
+  useAnosProgramacaoAnual, useCriarProgramacaoAnual, useHistoricoProgramacaoAnual, useProgramacaoAnual, useSalvarProgramacaoAnual,
 } from "../hooks/useProgramacaoAnual";
 import { MESES_PT } from "../lib/palestras-calendario";
 import {
@@ -38,7 +41,29 @@ interface Props {
 const rotuloSecao = (secao: SecaoProgramacaoAnual) =>
   secao === "gestantes" ? "Palestras para Gestantes" : "Campanhas Mensais";
 
-export function ProgramacaoAnual({ ano, podeEditar, onDirtyChange }: Props) {
+export function ProgramacaoAnual({ ano: anoInicial, podeEditar, onDirtyChange }: Props) {
+  const [ano, setAno] = useState(anoInicial);
+  const { data: anosExistentes = [] } = useAnosProgramacaoAnual();
+  const criar = useCriarProgramacaoAnual();
+  const [novoAberto, setNovoAberto] = useState(false);
+  const [novoAno, setNovoAno] = useState("");
+  const [aproveitar, setAproveitar] = useState(true);
+  const [exportando, setExportando] = useState<SecaoProgramacaoAnual | null>(null);
+  const anosOpcoes = useMemo(() => Array.from(new Set([...anosExistentes, ano])).sort((a, b) => a - b), [anosExistentes, ano]);
+  const abrirNovo = () => {
+    const maior = anosOpcoes.length ? Math.max(...anosOpcoes) : new Date().getFullYear();
+    setNovoAno(String(maior + 1)); setAproveitar(true); setNovoAberto(true);
+  };
+  const criarNovo = async () => {
+    const n = Number(novoAno);
+    if (!Number.isInteger(n) || n < 2000 || n > 2200) { toast.error("Informe um ano válido."); return; }
+    if (anosExistentes.includes(n)) { toast.error(`Já existe uma programação para ${n}. Selecione o ano na lista para editá-lo.`); return; }
+    try {
+      await criar.mutateAsync({ ano: n, copiarDe: aproveitar ? ano : null });
+      toast.success(`Programação de ${n} criada. Os anos anteriores foram preservados.`);
+      setNovoAberto(false); setAno(n);
+    } catch (e) { toast.error(mensagemErroProgramacao(e)); }
+  };
   const { data: dados = [], isLoading, isError, error, refetch, isFetching } = useProgramacaoAnual(ano);
   const salvar = useSalvarProgramacaoAnual(ano);
   const [editando, setEditando] = useState(false);
@@ -165,7 +190,11 @@ export function ProgramacaoAnual({ ano, podeEditar, onDirtyChange }: Props) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold text-base">Programação Anual — {ano}</h2>
+              <h2 className="font-semibold text-base">Programação Anual</h2>
+              <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))} disabled={editando}>
+                <SelectTrigger className="h-8 w-[100px]" aria-label="Ano da programação"><SelectValue /></SelectTrigger>
+                <SelectContent>{anosOpcoes.map((a) => <SelectItem key={a} value={String(a)}>{a}</SelectItem>)}</SelectContent>
+              </Select>
               {!podeEditar && <Badge variant="outline">Somente visualização</Badge>}
               {editando && <Badge variant="secondary">Modo de edição</Badge>}
             </div>
@@ -174,7 +203,7 @@ export function ProgramacaoAnual({ ano, podeEditar, onDirtyChange }: Props) {
                 ? "Como Enfermeira, você pode atualizar os meses e compartilhar as alterações com todos os perfis autorizados."
                 : "Consulte os temas, campanhas, descrições e cores definidos pela enfermagem."}
             </p>
-            {ultimaAtualizacao && (
+            {ultimaAtualizacao && ultimaAtualizacao.ano === ano && (
               <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                 <Clock3 className="h-3.5 w-3.5" />
                 Última atualização: {format(new Date(ultimaAtualizacao.updated_at), "dd/MM/yyyy 'às' HH:mm")}
@@ -186,6 +215,21 @@ export function ProgramacaoAnual({ ano, podeEditar, onDirtyChange }: Props) {
             <Button variant="outline" onClick={() => setHistoricoAberto(true)}>
               <History className="mr-2 h-4 w-4" /> Histórico
             </Button>
+            {!editando && dados.length > 0 && (
+              <>
+                <Button variant="outline" onClick={() => setExportando("gestantes")}>
+                  <Download className="mr-2 h-4 w-4" /> Exportar Palestras para Gestantes
+                </Button>
+                <Button variant="outline" onClick={() => setExportando("campanhas")}>
+                  <Download className="mr-2 h-4 w-4" /> Exportar Campanhas Mensais
+                </Button>
+              </>
+            )}
+            {podeEditar && !editando && (
+              <Button variant="outline" onClick={abrirNovo}>
+                <CalendarPlus className="mr-2 h-4 w-4" /> Nova programação anual
+              </Button>
+            )}
             {podeEditar && !editando && (
               <Button onClick={iniciarEdicao} disabled={dados.length === 0}>
                 <Pencil className="mr-2 h-4 w-4" /> Editar programação
@@ -326,6 +370,35 @@ export function ProgramacaoAnual({ ano, podeEditar, onDirtyChange }: Props) {
       {isFetching && !isLoading && (
         <p className="text-xs text-muted-foreground flex items-center gap-1.5"><Loader2 className="h-3 w-3 animate-spin" /> Verificando atualizações…</p>
       )}
+
+      <ExportarProgramacaoDialog secao={exportando} ano={ano} dados={dados} onClose={() => setExportando(null)} />
+
+      <Dialog open={novoAberto} onOpenChange={(o) => !criar.isPending && setNovoAberto(o)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nova programação anual</DialogTitle>
+            <DialogDescription>Cria Palestras para Gestantes e Campanhas Mensais do novo ano. Os anos já cadastrados não são alterados.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="novo-ano">Ano</Label>
+              <Input id="novo-ano" type="number" min={2000} max={2200} value={novoAno} onChange={(e) => setNovoAno(e.target.value)} />
+            </div>
+            {dados.length > 0 && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={aproveitar} onCheckedChange={(v) => setAproveitar(v === true)} />
+                Aproveitar temas, descrições e cores de {ano} como ponto de partida
+              </label>
+            )}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setNovoAberto(false)} disabled={criar.isPending}>Cancelar</Button>
+            <Button onClick={() => void criarNovo()} disabled={criar.isPending}>
+              {criar.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Criar programação
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={confirmarCancelamento} onOpenChange={setConfirmarCancelamento}>
         <AlertDialogContent>

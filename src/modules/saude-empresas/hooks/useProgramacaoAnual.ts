@@ -72,3 +72,37 @@ export function useSalvarProgramacaoAnual(ano: number) {
     },
   });
 }
+
+export function useAnosProgramacaoAnual() {
+  const { user, loading } = useAuth();
+  return useQuery({
+    queryKey: ["palestras_programacao_anos"],
+    enabled: !loading && !!user,
+    queryFn: async () => {
+      const { data, error } = await sb
+        .from("palestras_programacao_anual")
+        .select("ano")
+        .eq("secao", "campanhas")
+        .eq("mes", 1)
+        .order("ano", { ascending: true });
+      if (error) throw error;
+      return Array.from(new Set(((data ?? []) as { ano: number }[]).map((r) => r.ano)));
+    },
+  });
+}
+
+export function useCriarProgramacaoAnual() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ano, copiarDe }: { ano: number; copiarDe: number | null }) => {
+      const { error } = await sb.rpc("criar_programacao_anual", { p_ano: ano, p_copiar_de: copiarDe });
+      if (error) throw error;
+    },
+    onSuccess: async (_d, { ano }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["palestras_programacao_anos"] }),
+        queryClient.invalidateQueries({ queryKey: ["palestras_programacao_anual", ano] }),
+      ]);
+    },
+  });
+}

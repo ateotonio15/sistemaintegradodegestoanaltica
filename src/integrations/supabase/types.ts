@@ -8004,6 +8004,10 @@ export type Database = {
         }
         Returns: string
       }
+      criar_programacao_anual: {
+        Args: { p_ano: number; p_copiar_de?: number }
+        Returns: number
+      }
       dashboard_movimentacoes: {
         Args: { p_mes_fim?: string; p_mes_ini: string }
         Returns: {

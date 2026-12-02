@@ -110,6 +110,7 @@ export function mensagemErroProgramacao(error: unknown) {
   if (message.includes("CONFLITO_VERSAO")) {
     return "Esta programação foi alterada em outra tela. Carregue a versão atual antes de salvar novamente.";
   }
+  if (message.includes("ANO_EXISTENTE")) return "Já existe uma programação para esse ano. Selecione-o na lista para editar.";
   if (message.includes("Somente o perfil Enfermeira") || message.includes("permission denied")) {
     return "Seu perfil não tem permissão para editar a Programação Anual.";
   }

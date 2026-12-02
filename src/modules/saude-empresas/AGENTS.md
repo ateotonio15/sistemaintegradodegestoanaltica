@@ -1,2 +1,3 @@
 - The health-action report button opens an interactive fullscreen presentation built from the same aggregated counts as the static export; group filters hide groups below the anonymity minimum and nothing individual is ever rendered.
 - Annual lecture programming is shared by year/section/month; only the enfermeira role saves through the version-checked server function, and its audit history is read-only.
+- New annual programming years are created only via the enfermeira-only `criar_programacao_anual` RPC (optionally copying another year); existing years are never overwritten. Exports (Word/PDF) are built client-side per section and year in `lib/programacao-exportacao.ts`; export customizations stay in the file and never change saved data.
