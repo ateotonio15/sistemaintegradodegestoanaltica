@@ -1,6 +1,7 @@
 # Roadmap — Primeiro pacote financeiro
 
 ## Financeiro — barra horizontal acessível — 02/12
+- [x] Otimizar fluidez: movimentos agrupados por quadro, deslocamento por transform e sem renderização React durante arraste. Mesma sequência em 352 linhas: medições geométricas 90→0, tempo de scripts 0,132→0,062s; arraste/touchpad início/meio/fim aprovados, 2 testes e build OK. Ainda há tarefas longas da tela na medição global; não declarar eliminação de toda lentidão do sistema. Acesso temporário removido.
 - [x] Corrigir alvo e posição da barra, sincronizar arraste/rolagem e reservar espaço sem encobrir ações; controle acessível por teclado e faixa inferior protegida.
 - [x] Conta temporária conferiu 352 linhas reais em 1000×800: arraste até últimas colunas no início/meio/fim, touchpad e sincronização inversa; barra oculta em 2800px sem excesso de colunas. Teste de regressão aprovado, build OK e acesso temporário removido.
 

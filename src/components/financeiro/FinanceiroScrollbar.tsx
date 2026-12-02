@@ -1,114 +1,158 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 const HEIGHT = 24;
+const PAD = 8;
 
-/** Uses the actual scroll container, not the wider table inside it. */
+/** Geometry is measured only on resize/vertical scroll; horizontal motion stays outside React. */
 export function FinanceiroScrollbar({ alvo }: { alvo: RefObject<HTMLDivElement> }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const grabRef = useRef<number | null>(null);
-  const [layout, setLayout] = useState({ visible: false, left: 0, top: 0, width: 0, thumb: 0, x: 0, max: 0, value: 0 });
+  const barRef = useRef<HTMLDivElement>(null);
+  const thumbRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const target = alvo.current?.querySelector<HTMLElement>("[data-rolagem-horizontal]");
-    if (!target) return;
+    const bar = barRef.current;
+    const thumb = thumbRef.current;
+    if (!target || !bar || !thumb) return;
     const originalClip = target.style.clipPath;
     let frame = 0;
+    let geometryDirty = true;
+    let pending: number | null = null;
+    let grab: number | null = null;
+    let left = 0;
+    let max = 0;
+    let thumbWidth = 0;
+    let travel = 0;
+    let lastValue = -1;
+
+    const paint = () => {
+      const value = target.scrollLeft;
+      if (value === lastValue) return;
+      lastValue = value;
+      thumb.style.transform = `translate3d(${max > 0 ? value / max * travel : 0}px,0,0)`;
+      bar.setAttribute("aria-valuenow", String(Math.round(value)));
+    };
     const measure = () => {
       const rect = target.getBoundingClientRect();
-      const left = Math.max(0, rect.left);
+      left = Math.max(0, rect.left);
       const width = Math.max(0, Math.min(window.innerWidth, rect.right) - left);
-      const max = Math.max(0, target.scrollWidth - target.clientWidth);
+      const clientWidth = target.clientWidth;
+      const scrollWidth = target.scrollWidth;
+      max = Math.max(0, scrollWidth - clientWidth);
       const top = window.innerHeight - HEIGHT;
-      const visible = max > 1 && width > 0 && rect.top < window.innerHeight - HEIGHT && rect.bottom > 0;
-      const trackWidth = Math.max(0, width - 16);
-      const thumb = Math.min(trackWidth, Math.max(36, trackWidth * target.clientWidth / Math.max(1, target.scrollWidth)));
-      // Reserve the bar's strip: rows/actions never paint beneath the floating control.
-      target.style.clipPath = visible && rect.bottom > top
-        ? `inset(0 0 ${rect.bottom - top}px 0)` : originalClip;
-      setLayout({ visible, left, top, width, thumb, max, value: target.scrollLeft,
-        x: max > 0 ? target.scrollLeft / max * (trackWidth - thumb) : 0 });
+      const visible = max > 1 && width > 0 && rect.top < top && rect.bottom > 0;
+      const trackWidth = Math.max(0, width - PAD * 2);
+      thumbWidth = Math.min(trackWidth, Math.max(36, trackWidth * clientWidth / Math.max(1, scrollWidth)));
+      travel = Math.max(0, trackWidth - thumbWidth);
+      // Change clipping only when geometry actually changes, never during horizontal drag.
+      const clip = visible && rect.bottom > top ? `inset(0 0 ${rect.bottom - top}px 0)` : originalClip;
+      if (target.style.clipPath !== clip) target.style.clipPath = clip;
+      bar.hidden = !visible;
+      bar.style.left = `${left}px`;
+      bar.style.top = `${top}px`;
+      bar.style.width = `${width}px`;
+      thumb.style.width = `${thumbWidth}px`;
+      bar.setAttribute("aria-valuemax", String(Math.round(max)));
+      lastValue = -1;
+    };
+    const flush = () => {
+      frame = 0;
+      if (geometryDirty) { geometryDirty = false; measure(); }
+      if (pending !== null) {
+        target.scrollLeft = pending;
+        pending = null;
+      }
+      paint();
     };
     const schedule = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
+      if (!frame) frame = requestAnimationFrame(flush);
     };
-    measure();
-    const observer = new ResizeObserver(schedule);
+    const geometry = () => { geometryDirty = true; schedule(); };
+    const onScroll = (event: Event) => {
+      // Captured horizontal events must not remeasure the entire long table.
+      if (event.target === target) schedule();
+      else geometry();
+    };
+    const move = (x: number) => {
+      if (grab === null) return;
+      pending = Math.min(1, Math.max(0, (x - left - PAD - grab) / Math.max(1, travel))) * max;
+      schedule();
+    };
+    const down = (event: PointerEvent) => {
+      event.preventDefault();
+      bar.focus({ preventScroll: true });
+      bar.setPointerCapture(event.pointerId);
+      const thumbLeft = left + PAD + (max > 0 ? target.scrollLeft / max * travel : 0);
+      grab = event.clientX >= thumbLeft && event.clientX <= thumbLeft + thumbWidth
+        ? event.clientX - thumbLeft : thumbWidth / 2;
+      move(event.clientX);
+    };
+    const pointerMove = (event: PointerEvent) => {
+      if (bar.hasPointerCapture(event.pointerId)) move(event.clientX);
+    };
+    const release = () => {
+      // Preserve the final pointer position, even when release precedes the next frame.
+      if (pending !== null) { target.scrollLeft = pending; pending = null; paint(); }
+      grab = null;
+    };
+    const wheel = (event: WheelEvent) => {
+      const delta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+      if (!delta) return;
+      event.preventDefault();
+      const pixels = delta * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? target.clientWidth : 1);
+      pending = Math.min(max, Math.max(0, (pending ?? target.scrollLeft) + pixels));
+      schedule();
+    };
+    const keyDown = (event: KeyboardEvent) => {
+      const positions: Record<string, number> = {
+        ArrowLeft: target.scrollLeft - 60, ArrowRight: target.scrollLeft + 60,
+        Home: 0, End: max, PageUp: target.scrollLeft - target.clientWidth,
+        PageDown: target.scrollLeft + target.clientWidth,
+      };
+      if (positions[event.key] === undefined) return;
+      event.preventDefault();
+      pending = null;
+      target.scrollLeft = positions[event.key];
+      paint();
+    };
+
+    flush();
+    const observer = new ResizeObserver(geometry);
     observer.observe(target);
     if (target.firstElementChild) observer.observe(target.firstElementChild);
-    target.addEventListener("scroll", schedule, { passive: true });
-    // Capture also supports layouts with a vertically scrolling ancestor.
-    window.addEventListener("scroll", schedule, true);
-    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", geometry);
+    bar.addEventListener("pointerdown", down);
+    bar.addEventListener("pointermove", pointerMove);
+    bar.addEventListener("pointerup", release);
+    bar.addEventListener("pointercancel", release);
+    bar.addEventListener("lostpointercapture", release);
+    bar.addEventListener("wheel", wheel, { passive: false });
+    bar.addEventListener("keydown", keyDown);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       target.style.clipPath = originalClip;
-      target.removeEventListener("scroll", schedule);
-      window.removeEventListener("scroll", schedule, true);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", geometry);
+      bar.removeEventListener("pointerdown", down);
+      bar.removeEventListener("pointermove", pointerMove);
+      bar.removeEventListener("pointerup", release);
+      bar.removeEventListener("pointercancel", release);
+      bar.removeEventListener("lostpointercapture", release);
+      bar.removeEventListener("wheel", wheel);
+      bar.removeEventListener("keydown", keyDown);
     };
   }, [alvo]);
 
-  const target = () => alvo.current?.querySelector<HTMLElement>("[data-rolagem-horizontal]");
-  const move = (clientX: number, grab: number) => {
-    const box = trackRef.current?.getBoundingClientRect();
-    const scroll = target();
-    if (!box || !scroll) return;
-    const travel = Math.max(1, box.width - 16 - layout.thumb);
-    scroll.scrollLeft = Math.min(1, Math.max(0, (clientX - box.left - 8 - grab) / travel)) * layout.max;
-  };
-
   return <>
     <div className="h-6" aria-hidden="true" />
-    {layout.visible && createPortal(
-      <div
-        ref={trackRef}
-        role="scrollbar"
-        aria-label="Rolagem horizontal da tabela Financeiro"
-        aria-orientation="horizontal"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(layout.max)}
-        aria-valuenow={Math.round(layout.value)}
-        tabIndex={0}
-        className="fixed z-30 h-6 px-2 border-t border-border/60 bg-card cursor-pointer touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        style={{ left: layout.left, top: layout.top, width: layout.width }}
-        onPointerDown={(event) => {
-          event.preventDefault();
-          event.currentTarget.focus({ preventScroll: true });
-          event.currentTarget.setPointerCapture(event.pointerId);
-          const thumbLeft = event.currentTarget.getBoundingClientRect().left + 8 + layout.x;
-          grabRef.current = event.clientX >= thumbLeft && event.clientX <= thumbLeft + layout.thumb
-            ? event.clientX - thumbLeft : layout.thumb / 2;
-          move(event.clientX, grabRef.current);
-        }}
-        onPointerMove={(event) => {
-          if (grabRef.current !== null && event.currentTarget.hasPointerCapture(event.pointerId)) move(event.clientX, grabRef.current);
-        }}
-        onPointerUp={() => { grabRef.current = null; }}
-        onPointerCancel={() => { grabRef.current = null; }}
-        onLostPointerCapture={() => { grabRef.current = null; }}
-        onWheel={(event) => {
-          const scroll = target();
-          if (scroll) scroll.scrollLeft += event.deltaX || (event.shiftKey ? event.deltaY : 0);
-        }}
-        onKeyDown={(event) => {
-          const scroll = target();
-          if (!scroll) return;
-          const positions: Record<string, number> = {
-            ArrowLeft: scroll.scrollLeft - 60, ArrowRight: scroll.scrollLeft + 60,
-            Home: 0, End: layout.max, PageUp: scroll.scrollLeft - scroll.clientWidth,
-            PageDown: scroll.scrollLeft + scroll.clientWidth,
-          };
-          if (positions[event.key] !== undefined) {
-            event.preventDefault();
-            scroll.scrollLeft = positions[event.key];
-          }
-        }}
-      >
+    {createPortal(
+      <div ref={barRef} hidden role="scrollbar" aria-label="Rolagem horizontal da tabela Financeiro"
+        aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={0} aria-valuenow={0} tabIndex={0}
+        className="fixed z-30 h-6 px-2 border-t border-border/60 bg-card cursor-pointer touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <div className="relative mt-2 h-2 rounded-full bg-muted/80">
-          <div className="absolute inset-y-0 rounded-full bg-primary/70 hover:bg-primary" style={{ width: layout.thumb, left: layout.x }} />
+          <div ref={thumbRef} className="absolute inset-y-0 left-0 rounded-full bg-primary/70 hover:bg-primary will-change-transform" />
         </div>
       </div>, document.body)}
   </>;
