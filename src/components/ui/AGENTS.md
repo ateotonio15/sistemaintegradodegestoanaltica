@@ -1,0 +1,2 @@
+- AgendaCalendar uses one status presentation for month cells and day details; callers opt out of cancelled items only in the month grid so history remains readable.
+- Card owns its default relative position through the merged class list, never a seasonal CSS selector, so sticky and other positioning remain overridable.

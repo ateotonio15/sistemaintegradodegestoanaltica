@@ -246,6 +246,10 @@ export default function CalendarioPalestras() {
           <AgendaCalendar
             month={cursor} onMonthChange={setCursor} selected={selectedDay} onSelect={setSelectedDay}
             holiday={(date) => feriadoEm(date)?.nome}
+            dayMarker={(date) => {
+              const block = bloqByDate.get(isoDate(date));
+              return block ? `${block.periodo === "dia_todo" ? "Dia bloqueado" : "Bloqueio parcial"}: ${block.motivo}` : undefined;
+            }}
             items={filtradas.map((ev) => ({ id: ev.id, date: ev.data, title: ev.empresa,
               time: `${ev.horario_inicio?.slice(0, 5) ?? "--:--"} – ${ev.horario_fim?.slice(0, 5) ?? "--:--"}`,
               status: STATUS_LABEL[ev.status], onOpen: () => openEdit(ev),
@@ -262,7 +266,7 @@ export default function CalendarioPalestras() {
             <span className="font-semibold uppercase tracking-wider text-[10px]">Legenda:</span>
             {(["a_confirmar", "confirmado", "concluido", "cancelado"] as PalestraStatus[]).map((s) => (
               <span key={s} className="inline-flex items-center gap-1.5">
-                <span className={`w-2.5 h-2.5 rounded-full ${STATUS_LEGEND[s]}`} />
+                <span className={`w-2.5 h-2.5 rounded-full ${s === "a_confirmar" ? "bg-warning" : s === "confirmado" ? "bg-info" : s === "concluido" ? "bg-success" : "bg-destructive"}`} />
                 <span className="text-[10px] uppercase tracking-wider font-medium">{STATUS_LABEL[s]}</span>
               </span>
             ))}

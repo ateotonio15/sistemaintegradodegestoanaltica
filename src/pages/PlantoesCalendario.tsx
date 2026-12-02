@@ -157,6 +157,7 @@ export default function PlantoesCalendario() {
       </div>
 
       <AgendaCalendar
+        ocultarCanceladosNaGrade
         month={cursor} onMonthChange={setCursor}
         selected={new Date((selecionado ?? today) + "T00:00:00")}
         onSelect={(date) => setSelecionado(toISO(date))}

@@ -855,6 +855,13 @@
       "when": 1796150734370,
       "tag": "0121_natal_config_leitura_autenticada",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1796211179609,
+      "tag": "0122_administradoras_leitura_modelos_ativos",
+      "breakpoints": true
     }
   ]
 }

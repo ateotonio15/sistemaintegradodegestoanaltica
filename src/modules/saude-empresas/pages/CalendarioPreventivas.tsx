@@ -345,7 +345,7 @@ function CalendarioTipo({ tipo, onBack }: { tipo: AcaoPreventivaTipo; onBack: ()
         <span className="font-semibold uppercase tracking-wider text-[10px]">Legenda:</span>
         {(["a_confirmar", "confirmado", "concluido", "cancelado"] as AcaoPreventivaStatus[]).map((s) => (
           <span key={s} className="inline-flex items-center gap-1.5">
-            <span className={`w-2.5 h-2.5 rounded-full ${STATUS_LEGEND[s]}`} />
+            <span className={`w-2.5 h-2.5 rounded-full ${s === "a_confirmar" ? "bg-warning" : s === "confirmado" ? "bg-info" : s === "concluido" ? "bg-success" : "bg-destructive"}`} />
             <span className="text-[10px] uppercase tracking-wider font-medium">{STATUS_LABEL[s]}</span>
           </span>
         ))}

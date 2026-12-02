@@ -1,5 +1,12 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Monitoramento — cinco apontamentos — 02/12
+- [ ] Restaurar leitura dos modelos ativos para Administradoras sem liberar edição; modelos dos três cenários já existem.
+- [ ] Preservar posição dos filtros e quadros com tema natalino.
+- [ ] Restaurar distinção de status nos calendários, cancelados fora da grade de Plantões e bloqueios visíveis nas Palestras.
+- [x] Procedimentos anteriores à reclamação: evidência desatualizada, lista já compara a data como formulário e servidor.
+- [x] Executivo Jr: opção já presente no catálogo atual, sem necessidade de inserir ou alterar funções.
+
 ## Uber — serviços originais e status — 27/11
 - [x] Remover Importar Excel e seu diálogo exclusivo sem tocar dados.
 - [x] Recuperar Serviço do CSV original por ID, gravar campo opcional, exibir na conferência/edição/exportações e preencher somente serviços ausentes em reenvios.

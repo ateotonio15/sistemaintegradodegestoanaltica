@@ -98,9 +98,9 @@ export default function AcoesColeta() {
             dayActions={(date) => <Button size="sm" variant="outline" onClick={() => setForm({ status: "agendada", data: iso(date) })}><Plus className="mr-1 h-4 w-4" />Novo</Button>}
           />
           <div className="flex gap-4 text-xs text-muted-foreground mt-2">
-            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sky-500" />Agendada</span>
-            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-orange-500" />A definir</span>
-            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" />Concluída</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-info" />Agendada</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-warning" />A definir</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-success" />Concluída</span>
           </div>
         </TabsContent>
 

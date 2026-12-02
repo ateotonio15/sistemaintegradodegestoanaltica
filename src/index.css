@@ -1013,7 +1013,6 @@
 @keyframes natal-neve { to { transform: translate(30px, 105vh) rotate(180deg); } }
 html:not(.natal-ativo) .natal-only { display: none !important; }
 /* Quadros com laço vermelho e fita listrada, como presente */
-html.natal-ativo [data-natal-card] { position: relative; }
 html.natal-ativo [data-natal-card]::after {
   content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; border-radius: 1rem 1rem 0 0; pointer-events: none;
   background: repeating-linear-gradient(90deg, hsl(var(--natal-vermelho)) 0 14px, hsl(var(--natal-amarelo)) 14px 28px);
