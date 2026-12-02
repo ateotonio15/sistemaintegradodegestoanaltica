@@ -1,23 +1,24 @@
 import { useEffect, useState } from "react";
-import { contagemAteNatal, diaApagarLuzinhas, atrasoApagarLuzinha, duracaoApagarLuzinhas } from "@/lib/natal";
+import { contagemAteNatal, luzinhasCalendario, atrasoApagarLuzinha, duracaoApagarLuzinhas } from "@/lib/natal";
 import { Sparkles, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const CORES = ["vermelha", "amarela", "verde", "azul"] as const;
 
-/** Luzinhas de Natal: uma por dia que falta. Em 25 e 30/12 elas vão se apagando, uma a uma, da esquerda para a direita. */
-function LuzesContagem({ qtd, apagando, apagadas, ciclo }: { qtd: number; apagando: boolean; apagadas: boolean; ciclo: number }) {
-  const classes = ["natal-contagem-luzes"];
-  if (apagando) classes.push("natal-luzes-apagando");
-  else if (apagadas) classes.push("natal-luzes-apagadas");
+/** Uma posição fixa por dia; 25 e 30 continuam identificados após apagar. */
+function LuzesContagem({ agora, apagando, ciclo }: { agora: Date; apagando: boolean; ciclo: number }) {
+  const luzes = luzinhasCalendario(agora);
   return (
-    <div key={ciclo} aria-hidden className={classes.join(" ")}>
-      {Array.from({ length: qtd }, (_, i) => (
-        <span
-          key={i}
-          className={`natal-luz natal-luz-${CORES[i % CORES.length]}`}
-          style={{ animationDelay: apagando ? `${atrasoApagarLuzinha(i)}s` : `${(i % 6) * 0.25}s` }}
-        />
+    <div key={ciclo} className="natal-contagem-luzes" aria-label="Dias de dezembro">
+      {luzes.map((luz, i) => (
+        <span key={luz.dia} className="natal-luz-dia" title={`${luz.dia}/12 — ${luz.apagada ? "Apagada" : "Acesa"}`}>
+          <span
+            aria-label={`${luz.dia}/12 — ${luz.apagada ? "Apagada" : "Acesa"}`}
+            className={`natal-luz natal-luz-${CORES[i % CORES.length]}${luz.apagada ? " natal-luz-apagada" : apagando ? " natal-luz-teste" : ""}`}
+            style={{ animationDelay: apagando && !luz.apagada ? `${atrasoApagarLuzinha(i)}s` : `${(i % 6) * 0.25}s` }}
+          />
+          {luz.comemorativa && <span className="natal-luz-data">{luz.dia}</span>}
+        </span>
       ))}
     </div>
   );
@@ -29,25 +30,20 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export function ContagemNatal() {
   const [agora, setAgora] = useState(() => new Date());
   const [apagando, setApagando] = useState(false);
-  const [apagadas, setApagadas] = useState(false);
   const [ciclo, setCiclo] = useState(0);
-  const diaComemorativo = diaApagarLuzinhas(agora);
   useEffect(() => {
     const t = window.setInterval(() => setAgora(new Date()), 1000);
     return () => window.clearInterval(t);
   }, []);
   const c = contagemAteNatal(agora);
-  const qtdLuzes = c ? (c.ehHoje ? 8 : c.dias <= 24 ? c.dias : 0) : 0;
   useEffect(() => {
-    if (!diaComemorativo && ciclo === 0) return;
-    setApagadas(false);
+    if (ciclo === 0) return;
     setApagando(true);
     const t = window.setTimeout(() => {
       setApagando(false);
-      if (diaComemorativo) setApagadas(true);
-    }, duracaoApagarLuzinhas(qtdLuzes));
+    }, duracaoApagarLuzinhas(30));
     return () => window.clearTimeout(t);
-  }, [diaComemorativo, ciclo, qtdLuzes]);
+  }, [ciclo]);
   if (!c) return null;
   const nomeEvento = c.evento === "natal" ? "Natal" : "Ano Novo";
   return (
@@ -57,7 +53,7 @@ export function ContagemNatal() {
           <span aria-hidden className="text-3xl">{c.evento === "natal" ? "🎅" : "🎆"}</span>
           <div className="flex flex-col gap-1">
             <p className="natal-contagem-titulo">Hoje é {nomeEvento}!</p>
-            <LuzesContagem qtd={8} apagando={apagando} apagadas={apagadas} ciclo={ciclo} />
+            <LuzesContagem agora={agora} apagando={apagando} ciclo={ciclo} />
           </div>
         </div>
       ) : (
@@ -67,13 +63,7 @@ export function ContagemNatal() {
             <p className="natal-contagem-titulo">
               {c.dias === 1 ? "Falta 1 dia" : `Faltam ${c.dias} dias`} para o {nomeEvento}
             </p>
-            {c.dias <= 24 ? (
-              <LuzesContagem qtd={c.dias} apagando={apagando} apagadas={apagadas} ciclo={ciclo} />
-            ) : (
-              <div aria-hidden className="natal-contagem-barra">
-                <span style={{ width: `${Math.max(4, Math.round(((366 - c.dias) / 366) * 100))}%` }} />
-              </div>
-            )}
+            <LuzesContagem agora={agora} apagando={apagando} ciclo={ciclo} />
             <p aria-hidden className="natal-contagem-relogio">
               <Timer className="h-3 w-3" />
               {pad(c.horas)}:{pad(c.minutos)}:{pad(c.segundos)} até a meia-noite

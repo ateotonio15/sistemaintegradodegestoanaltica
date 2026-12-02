@@ -1056,13 +1056,19 @@ html.natal-ativo [data-natal-card]::before {
 }
 @keyframes natal-coracao { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
 .natal-contagem-titulo { font-size: 13px; font-weight: 600; line-height: 1.2; }
-.natal-contagem-luzes { display: flex; flex-wrap: wrap; gap: 4px; }
+.natal-contagem-luzes { display: grid; grid-template-columns: repeat(30, 6px); gap: 4px; padding-bottom: 13px; }
+.natal-luz-dia { position: relative; display: flex; width: 6px; height: 9px; }
+.natal-luz-data { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); font-size: 9px; font-weight: 700; line-height: 1; color: hsl(var(--foreground)); }
+@media (max-width: 640px) {
+  .natal-contagem { max-width: 100%; gap: 8px; padding: 10px; }
+  .natal-contagem-luzes { grid-template-columns: repeat(15, 6px); row-gap: 6px; }
+}
 .natal-contagem-luzes .natal-luz { margin-top: 0; }
 .natal-contagem-luzes .natal-luz { position: relative; flex: 0 0 6px; }
-.natal-luzes-apagando .natal-luz {
+.natal-luz.natal-luz-teste {
   animation: natal-luz-apagar 0.6s ease-in both;
 }
-.natal-luzes-apagadas .natal-luz {
+.natal-luz.natal-luz-apagada {
   animation: none;
   background: hsl(var(--muted-foreground));
   opacity: 0.3;
@@ -1074,7 +1080,7 @@ html.natal-ativo [data-natal-card]::before {
   100% { opacity: 0.3; background: hsl(var(--muted-foreground)); box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .natal-luzes-apagando .natal-luz { animation: none; }
+  .natal-luz.natal-luz-teste { animation: none; }
 }
 .natal-contagem-relogio {
   display: inline-flex; align-items: center; gap: 4px;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { periodoNatalino, contagemAteNatal, diaApagarLuzinhas, atrasoApagarLuzinha, duracaoApagarLuzinhas } from "@/lib/natal";
+import { periodoNatalino, contagemAteNatal, diaApagarLuzinhas, luzinhasCalendario } from "@/lib/natal";
 import { diasParaNatal } from "@/components/natal/NatalLogin";
 describe("tema natalino", () => {
   it("as luzinhas apagam em 25 de dezembro", () => {
@@ -25,6 +25,38 @@ describe("tema natalino", () => {
   });
 });
 import { periodoAnoNovo, anoNovo } from "@/lib/natal";
+describe("luzinhas por dia de dezembro", () => {
+  it("02/12: dias 1 e 2 apagados, dia 3 ainda aceso", () => {
+    const luzes = luzinhasCalendario(new Date(2026, 11, 2));
+    expect(luzes).toHaveLength(30);
+    expect(luzes.filter(l => l.apagada).map(l => l.dia)).toEqual([1, 2]);
+    expect(luzes[2].apagada).toBe(false);
+  });
+  it("25/12: apaga até o dia 25 sem remover posições", () => {
+    const luzes = luzinhasCalendario(new Date(2026, 11, 25));
+    expect(luzes.filter(l => l.apagada)).toHaveLength(25);
+    expect(luzes[25].apagada).toBe(false);
+    expect(luzes.filter(l => l.comemorativa).map(l => l.dia)).toEqual([25, 30]);
+  });
+  it("26/12: dia 25 permanece apagado e identificado", () => {
+    const luzes = luzinhasCalendario(new Date(2026, 11, 26));
+    expect(luzes[24]).toEqual({ dia: 25, apagada: true, comemorativa: true });
+    expect(luzes.filter(l => l.apagada)).toHaveLength(26);
+  });
+  it("30/12: todas as 30 posições apagadas", () => {
+    expect(luzinhasCalendario(new Date(2026, 11, 30)).filter(l => l.apagada)).toHaveLength(30);
+  });
+  it("depois do dia 30 e em janeiro, os marcos permanecem apagados e identificados", () => {
+    for (const data of [new Date(2026, 11, 31), new Date(2027, 0, 2)]) {
+      const luzes = luzinhasCalendario(data);
+      expect(luzes.filter(l => l.apagada)).toHaveLength(30);
+      expect(luzes.filter(l => l.comemorativa)).toEqual([
+        { dia: 25, apagada: true, comemorativa: true },
+        { dia: 30, apagada: true, comemorativa: true },
+      ]);
+    }
+  });
+});
 describe("fase de Ano Novo", () => {
   it("de 26/12 a 06/01", () => {
     expect(periodoAnoNovo(new Date(2026, 11, 25))).toBe(false);

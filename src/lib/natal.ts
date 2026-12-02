@@ -6,6 +6,16 @@ export function periodoNatalino(data: Date = new Date()): boolean {
 }
 export const NATAL_OCULTO_KEY = "siga-natal-oculto";
 
+/** Calendário fixo de dezembro: dias alcançados, inclusive hoje, nunca reacendem. */
+export function luzinhasCalendario(data: Date = new Date()) {
+  const diaAlcancado = data.getMonth() === 11 ? data.getDate() : data.getMonth() === 0 ? 31 : 0;
+  return Array.from({ length: 30 }, (_, i) => ({
+    dia: i + 1,
+    apagada: i + 1 <= diaAlcancado,
+    comemorativa: i + 1 === 25 || i + 1 === 30,
+  }));
+}
+
 /** Datas em que as luzinhas vão se apagando, da esquerda para a direita. */
 export function diaApagarLuzinhas(data: Date = new Date()): boolean {
   return data.getMonth() === 11 && (data.getDate() === 25 || data.getDate() === 30);
