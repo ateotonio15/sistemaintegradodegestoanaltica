@@ -1304,7 +1304,20 @@ export default function Movimentacoes() {
         <SuspensosEncaminhadosPainel itens={encSuspensosMeus} comMovimentacao={empresasComMovNoMes} />
 
         {/* Table */}
-        <Card className="rounded-xl shadow-sm overflow-hidden">
+        <Card className="natal-movimentacoes rounded-xl shadow-sm overflow-hidden">
+          <div className="natal-only natal-movimentacoes-enfeite" aria-hidden="true">
+            {["esquerda", "direita"].map((canto) => (
+              <svg key={canto} className={`natal-raminho natal-raminho-${canto}`} viewBox="0 0 64 28" focusable="false">
+                <path className="natal-raminho-folha" d="M30 21C17 23 6 17 2 5L11 8 14 3 20 11 26 9Z M34 21C47 23 58 17 62 5L53 8 50 3 44 11 38 9Z" />
+                <path className="natal-raminho-nervura" d="M8 10 30 22M56 10 34 22" />
+                <circle className="natal-raminho-fruto" cx="29" cy="20" r="4" />
+                <circle className="natal-raminho-fruto" cx="36" cy="20" r="4" />
+                <circle className="natal-raminho-fruto" cx="32.5" cy="14" r="4" />
+                <circle className="natal-raminho-reflexo" cx="31.5" cy="13" r="1" />
+              </svg>
+            ))}
+            <span className="natal-movimentacoes-fio" />
+          </div>
           <CardContent className="p-0">
             <div className="[&>div]:max-h-[70vh]">
               <Table>

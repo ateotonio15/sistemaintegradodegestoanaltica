@@ -1022,6 +1022,25 @@ html.natal-ativo [data-natal-card]::before {
   content: "🎀"; position: absolute; top: -10px; left: -6px; font-size: 18px; line-height: 1; pointer-events: none; z-index: 1;
   filter: drop-shadow(0 1px 2px hsl(0 0% 0% / 0.4));
 }
+/* Detalhe estático fora da área de leitura da tabela de Movimentações. */
+html.natal-ativo [data-natal-card].natal-movimentacoes::before,
+html.natal-ativo [data-natal-card].natal-movimentacoes::after { content: none; }
+.natal-movimentacoes-enfeite {
+  height: 20px; position: relative; pointer-events: none;
+  background: hsl(var(--card));
+  border-bottom: 1px solid hsl(var(--natal-amarelo) / 0.18);
+}
+.natal-raminho { position: absolute; top: 0; width: 44px; height: 19px; }
+.natal-raminho-esquerda { left: 10px; }
+.natal-raminho-direita { right: 10px; }
+.natal-raminho-folha { fill: hsl(var(--natal-verde) / 0.75); }
+.natal-raminho-nervura { fill: none; stroke: hsl(var(--card)); stroke-width: 0.7; }
+.natal-raminho-fruto { fill: hsl(var(--natal-vermelho)); }
+.natal-raminho-reflexo { fill: hsl(var(--natal-branco) / 0.7); }
+.natal-movimentacoes-fio {
+  position: absolute; top: 9px; left: 68px; right: 68px; height: 1px;
+  background: hsl(var(--natal-amarelo) / 0.25);
+}
 @media (prefers-reduced-motion: reduce) {
   .natal-luz, .natal-treno, .natal-floco, .natal-treno-balanco { animation: none; }
   .natal-floco { display: none; }
