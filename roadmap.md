@@ -1,5 +1,19 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Convite flutuante de confraternização — 02/12
+- [x] Aviso nas páginas internas para colaboradores, canto inferior direito, compacto no celular; fechamento persiste ao navegar/recarregar e nova sessão tem chave independente. Portais externos não recebem aviso interno.
+- [x] Arte oficial intacta, moldura vermelho escuro/dourado, entrada discreta e informações de 07/12/2026 às 19h30, Cantare Karaokê; separado dos outros avisos.
+- [x] Imagem oficial localizada conforme resposta da Jaina e conferida no computador/celular; dois testes de sessão aprovados.
+
+## BI de Plantões — 02/12
+- [x] Erro estrutural reproduzido contra XSD ECMA-376: drawing depois de tableParts e cores ARGB com 6 caracteres. Corrigidos; planilhas, tabelas, gráficos, workbook e estilos finais validam sem esses erros. Microsoft Excel não disponível neste ambiente para confirmação presencial.
+- [x] BI Completo/Gerencial independentes por empresa/período com snapshot servidor-RLS, comparação de igual duração, exportações existentes preservadas.
+- [x] Cálculos, qualidade, CPF válido, recorrência, status atuais e supressão complementar de partições abaixo de cinco; varredura real do Gerencial não encontrou nome/CPF/matrícula/observação nem abas ocultas.
+- [x] Arquivos-modelo em Files e exportação integrada: fórmulas com valores em cache, tabelas filtráveis, seis gráficos nativos editáveis, mapa de calor, navegação e critérios. Não confundir esses gráficos com gráficos dinâmicos.
+- [x] BIC novembro: 113 registros, 92 CPFs válidos únicos, 18 recorrentes, 14 dias ativos, 85 presencial/28 WhatsApp, 111 resolvidos/2 pendentes. Período parcial 03–30 tem 81 e compara 06/10–02/11; período vazio retorna zero sem porcentagens fictícias. Downloads reais Admin/Executivo e bloqueio servidor para Enfermeira; 28 testes e recálculo 2.226/83 fórmulas com zero erro. Conta e registros fictícios limpos.
+- [x] Sugestões IA reais em dois registros fictícios, aprovação otimista pela tela, histórico do servidor e reuso do dicionário sem alterar o segundo registro; originais preservados. Sugestões não aprovadas não são classificações definitivas.
+- [ ] Homologação nativa no Microsoft Excel Professional Plus 2026 e modelo de Tabelas/Gráficos Dinâmicos com Segmentações conectadas: dependem de ambiente Excel para implementação e validação desse recurso; versão atual não os contém. Não declarar entrega completa dos critérios 7/8/14 antes disso.
+
 ## Programação Anual de Palestras — edição por enfermagem — 02/12
 - [x] Preservar os 24 cartões atuais em uma base compartilhada por ano, seção e mês, com títulos, temas, descrições e cores editáveis.
 - [x] Permitir salvar somente ao perfil Enfermeira, inclusive no banco; Técnico em Enfermagem, Admin e demais perfis autorizados continuam somente em visualização, sem ampliar outras permissões.

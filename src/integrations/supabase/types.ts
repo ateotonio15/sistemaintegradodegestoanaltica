@@ -6125,6 +6125,73 @@ export type Database = {
         }
         Relationships: []
       }
+      plantao_bi_classificacao_historico: {
+        Row: {
+          anterior: NonNullable<Json>
+          atendimento_id: string
+          criado_em: string
+          id: string
+          novo: NonNullable<Json>
+          perfil: string
+          usuario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          anterior: NonNullable<Json>
+          atendimento_id: string
+          criado_em?: string
+          id?: string
+          novo: NonNullable<Json>
+          perfil: string
+          usuario_id: string
+        }
+        Update: {
+          anterior?: NonNullable<Json>
+          atendimento_id?: string
+          criado_em?: string
+          id?: string
+          novo?: NonNullable<Json>
+          perfil?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plantao_bi_classificacao_historico_atendimento_id_fkey"
+            columns: ["atendimento_id"]
+            isOneToOne: false
+            referencedRelation: "plantoes_atendimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plantao_bi_dicionario: {
+        Row: {
+          aprovado_por: string
+          atualizado_em: string
+          chave: string
+          especialidade: string | null
+          motivo: string
+          origem: string
+        }
+        ComputedFields: never
+        Insert: {
+          aprovado_por: string
+          atualizado_em?: string
+          chave: string
+          especialidade?: string | null
+          motivo: string
+          origem?: string
+        }
+        Update: {
+          aprovado_por?: string
+          atualizado_em?: string
+          chave?: string
+          especialidade?: string | null
+          motivo?: string
+          origem?: string
+        }
+        Relationships: []
+      }
       plantoes: {
         Row: {
           created_at: string

@@ -18,21 +18,26 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePlantaoEmpresas, usePlantoesRealtime } from "@/hooks/usePlantoes";
+import { ExportarBIDialog } from "@/components/plantoes/ExportarBIDialog";
+import { RevisarAssuntosBIDialog } from "@/components/plantoes/RevisarAssuntosBIDialog";
+import { isoLocalBI, type EscopoBI } from "@/lib/plantao-bi";
 
 export default function PlantoesRelatorios() {
   usePlantoesRealtime();
-  const { user, loading: authLoading, isAdmin } = useAuth();
+  const { user, loading: authLoading, isAdmin, isExecutivo } = useAuth();
   const qc = useQueryClient();
   const { data: listas } = useListasClassificacao();
   const [relOpen, setRelOpen] = useState(false);
   const [listasOpen, setListasOpen] = useState(false);
   const [gerando, setGerando] = useState(false);
+  const [bi, setBi] = useState<{ escopo: EscopoBI; versao: "completo" | "gerencial" } | null>(null);
+  const [revisaoOpen, setRevisaoOpen] = useState(false);
   const [relDados, setRelDados] = useState<{ rows: AtendRel[]; anteriores: AtendRel[]; aviso: string | null } | null>(null);
   const { data: empresas = [] } = usePlantaoEmpresas();
   const today = new Date();
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
+  const monthStart = isoLocalBI(new Date(today.getFullYear(), today.getMonth(), 1));
   const [from, setFrom] = useState(monthStart);
-  const [to, setTo] = useState(today.toISOString().slice(0, 10));
+  const [to, setTo] = useState(isoLocalBI(today));
   const [empresaId, setEmpresaId] = useState<string>("all");
 
   const { data: rows = [] } = useQuery({
@@ -154,6 +159,14 @@ export default function PlantoesRelatorios() {
     XLSX.writeFile(wb, `plantoes-${from}-a-${to}.xlsx`);
   };
 
+  const abrirBI = (versao: "completo" | "gerencial") => {
+    const erro = validarPeriodo(from, to);
+    if (erro) { toast.error(erro); return; }
+    const empresa = empresas.find((e) => e.id === empresaId);
+    if (!empresa) { toast.info("Selecione uma empresa antes de exportar o BI."); return; }
+    setBi({ escopo: { empresaId, empresa: empresa.nome, de: from, ate: to }, versao });
+  };
+
   const exportarPdf = async () => {
     const { default: jsPDF } = await import("jspdf");
     const { default: autoTable } = await import("jspdf-autotable");
@@ -191,14 +204,14 @@ export default function PlantoesRelatorios() {
   };
 
   return (
-    <div className="p-6 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="p-2 sm:p-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
           <Button asChild variant="ghost" size="sm"><Link to="/plantoes"><ArrowLeft className="h-4 w-4 mr-1" /> Voltar</Link></Button>
           <Button asChild variant="outline" size="sm"><Link to="/plantoes/dashboard">Evolução</Link></Button>
         </div>
         <h1 className="text-xl font-bold">Relatório de Atendimentos</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {isAdmin && <Button variant="ghost" size="sm" onClick={() => setListasOpen(true)}><ListChecks className="h-4 w-4 mr-1" /> Listas</Button>}
           <Button variant="secondary" onClick={gerarRelatorio} disabled={gerando}>{gerando ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <BarChart3 className="h-4 w-4 mr-1" />} Gerar relatório</Button>
           <Button variant="outline" onClick={() => exportarPdf()}><FileText className="h-4 w-4 mr-1" /> PDF</Button>
@@ -220,6 +233,12 @@ export default function PlantoesRelatorios() {
           </Select>
         </div>
       </CardContent></Card>
+
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {(isAdmin || isExecutivo) && <Button variant="ghost" size="sm" onClick={() => setRevisaoOpen(true)}><ListChecks className="mr-1 h-4 w-4" /> Revisar assuntos</Button>}
+        <Button variant="outline" onClick={() => abrirBI("gerencial")}><BarChart3 className="mr-2 h-4 w-4" /> Exportar BI Gerencial</Button>
+        {(isAdmin || isExecutivo) && <Button onClick={() => abrirBI("completo")}><Download className="mr-2 h-4 w-4" /> Exportar BI Completo</Button>}
+      </div>
 
       <div className="grid grid-cols-3 gap-3">
         <Card><CardContent className="p-4"><div className="text-xs text-muted-foreground">Total</div><div className="text-2xl font-bold">{kpis.total}</div></CardContent></Card>
@@ -282,6 +301,8 @@ export default function PlantoesRelatorios() {
           de={from} ate={to} avisoIA={relDados.aviso} />
       )}
       <ListasClassificacaoDialog open={listasOpen} onOpenChange={setListasOpen} />
+      {bi && <ExportarBIDialog key={`${bi.escopo.empresaId}-${bi.escopo.de}-${bi.escopo.ate}-${bi.versao}`} open onOpenChange={(o) => { if (!o) setBi(null); }} escopo={bi.escopo} versao={bi.versao} />}
+      {(isAdmin || isExecutivo) && <RevisarAssuntosBIDialog open={revisaoOpen} onOpenChange={setRevisaoOpen} rows={rows} />}
     </div>
   );
 }

@@ -4,6 +4,41 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Convite oficial: palette stays independent of the selected app theme. */
+:root {
+  --convite-background: 356 65% 12%;
+  --convite-foreground: 42 55% 92%;
+  --convite-gold: 40 67% 64%;
+  --convite-muted: 39 32% 76%;
+  --convite-shadow: 0 12px 35px hsl(356 65% 5% / .3), 0 0 0 1px hsl(var(--convite-gold) / .18);
+  --convite-glow: 0 0 18px hsl(var(--convite-gold) / .16);
+}
+.siga-convite { position: fixed; right: 16px; bottom: 126px; width: 248px; z-index: 39; border: 1px solid hsl(var(--convite-gold) / .7); border-radius: 8px; overflow: hidden; color: hsl(var(--convite-foreground)); background: hsl(var(--convite-background)); box-shadow: var(--convite-shadow); animation: convite-enter 450ms ease-out both; letter-spacing: 0; }
+.siga-convite-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 4px 12px; font-size: 11px; color: hsl(var(--convite-gold)); border-bottom: 1px solid hsl(var(--convite-gold) / .25); }
+.siga-convite-control { width: 28px; height: 28px; color: hsl(var(--convite-gold)); }
+.siga-convite-control:hover { color: hsl(var(--convite-foreground)); background: hsl(var(--convite-gold) / .12); }
+.siga-convite-expand { display: none; }
+.siga-convite-image { display: block; width: 100%; height: auto; object-fit: contain; }
+.siga-convite-details { padding: 10px 12px 12px; border-top: 1px solid hsl(var(--convite-gold) / .3); box-shadow: var(--convite-glow) inset; }
+.siga-convite-details h2 { font-size: 13px; font-weight: 600; line-height: 1.4; }
+.siga-convite-details p { font-size: 10px; line-height: 1.5; color: hsl(var(--convite-muted)); margin: 3px 0 8px; }
+.siga-convite-info { display: flex; gap: 7px; align-items: center; font-size: 11px; line-height: 1.6; margin-top: 3px; }
+.siga-convite-info svg { color: hsl(var(--convite-gold)); }
+@keyframes convite-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 640px), (max-height: 700px) {
+  .siga-convite { width: min(340px, calc(100vw - 28px)); right: 14px; bottom: 122px; }
+  .siga-convite-content { display: flex; align-items: center; }
+  .siga-convite-image { width: 96px; flex-shrink: 0; }
+  .siga-convite-details { border-top: 0; padding: 8px 10px; }
+  .siga-convite-details h2 { font-size: 12px; }
+  .siga-convite-details p { font-size: 9px; margin-bottom: 5px; }
+  .siga-convite-expand { display: inline-flex; }
+  .siga-convite-expanded { width: min(280px, calc(100vw - 28px)); }
+  .siga-convite-expanded .siga-convite-content { display: block; max-height: min(65vh, 430px); overflow: auto; }
+  .siga-convite-expanded .siga-convite-image { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .siga-convite { animation: none; } }
+
 /* Login-only palette: the access form remains light without changing the app theme. */
 .siga-login {
   --background: 150 16% 98%;

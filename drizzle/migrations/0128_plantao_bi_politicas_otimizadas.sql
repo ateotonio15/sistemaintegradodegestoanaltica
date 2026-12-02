@@ -1,0 +1,2 @@
+ALTER POLICY plantao_bi_dicionario_read ON public.plantao_bi_dicionario USING ((select public.has_role((select auth.uid()),'admin')) OR (select public.has_role((select auth.uid()),'executivo')));
+ALTER POLICY plantao_bi_hist_read ON public.plantao_bi_classificacao_historico USING (((select public.has_role((select auth.uid()),'admin')) OR (select public.has_role((select auth.uid()),'executivo'))) AND atendimento_id IN (SELECT id FROM public.plantoes_atendimentos));

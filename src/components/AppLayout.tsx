@@ -45,6 +45,7 @@ import { CirurgiaNotificacoesLista } from "@/components/demandas/CirurgiaNotific
 import { useDecoracaoNatal, PiscaPiscaNatal, TrenoNatal, NeveNatal, ArvoreNatal, FogosAnoNovo } from "@/components/natal/DecoracaoNatal";
 import { periodoAnoNovo, NATAL_DICA_KEY } from "@/lib/natal";
 import { toast } from "sonner";
+import { ConviteConfraternizacao } from "@/components/ConviteConfraternizacao";
 
 
 const allNavItems = [
@@ -446,6 +447,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
       {/* Ambient background glow */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-gradient-glow opacity-60" />
       <FloatingFilaChat />
+      <ConviteConfraternizacao />
 
       {/* Navegação lateral do administrador e do perfil Vendas */}
       {hasLateralNavigation && (
