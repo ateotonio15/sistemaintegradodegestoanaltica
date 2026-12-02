@@ -1327,24 +1327,19 @@ export default function Movimentacoes() {
               <circle cx="6" cy="14" r="1.5" /><circle cx="94" cy="14" r="1.5" />
             </svg>
           </div>
-          <div className="flex flex-col gap-3 border-b border-primary/25 bg-accent/50 px-4 py-4 sm:flex-row sm:items-end sm:gap-6 sm:px-5">
-            <div className="w-full min-w-0 sm:max-w-3xl sm:flex-1">
-              <Label htmlFor="busca-movimentacoes" className="mb-2 block text-sm font-semibold text-foreground">Buscar empresa</Label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-primary" />
-                <Input
-                  id="busca-movimentacoes"
-                  type="search"
-                  placeholder="Empresa, contrato ou CNPJ..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="h-12 rounded-lg border-primary/50 bg-background pl-12 text-base text-foreground shadow-sm placeholder:text-muted-foreground hover:bg-background focus-visible:bg-background md:text-base"
-                />
-              </div>
+          <div className="flex flex-wrap items-center gap-3 border-b border-border/60 bg-muted/20 px-4 py-3">
+            <div className="relative w-full min-w-[220px] flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+              <Input
+                aria-label="Buscar empresa"
+                placeholder="Empresa, contrato ou CNPJ..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 rounded-lg h-9"
+              />
             </div>
-            <span className="flex shrink-0 items-baseline gap-2 text-sm text-muted-foreground sm:ml-auto sm:pb-3" aria-live="polite" aria-atomic="true">
-              <span className="text-lg font-semibold tabular-nums text-foreground">{filtered.length}</span>
-              {filtered.length === 1 ? "movimentação" : "movimentações"}
+            <span className="text-xs text-muted-foreground" aria-live="polite" aria-atomic="true">
+              {filtered.length} {filtered.length === 1 ? "movimentação" : "movimentações"}
             </span>
           </div>
           <CardContent className="p-0">
