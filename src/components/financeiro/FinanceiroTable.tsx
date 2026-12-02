@@ -1,10 +1,11 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AnexosViewerDialog } from "@/components/dashboard/AnexosViewerDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pencil, Bell, Paperclip, ChevronDown, ChevronUp, History, Receipt, Loader2, Snowflake, Gift, TreePine } from "lucide-react";
 import { GrupoTag } from "./GrupoTag";
+import { FinanceiroScrollbar } from "./FinanceiroScrollbar";
 import { cn } from "@/lib/utils";
 import {
   type FinanceiroMovimentacao,
@@ -82,119 +83,6 @@ interface Props {
 
 const COL_COUNT = 14;
 
-/**
- * Barra de rolagem horizontal espelhada, fixa no pé da tela (sticky).
- * Clique ou arraste o pino para mover a tabela para o lado sem precisar
- * descer até o fim dela. Espelha o scrollLeft do container em ambos os sentidos.
- */
-function StickyHorizontalScrollbar({ getTarget }: { getTarget: () => HTMLElement | null }) {
-  const barRef = useRef<HTMLDivElement>(null);
-  const thumbRef = useRef<HTMLDivElement>(null);
-  const draggingRef = useRef(false);
-
-  useEffect(() => {
-    const bar = barRef.current;
-    const thumb = thumbRef.current;
-    if (!bar || !thumb) return;
-    const target = getTarget();
-    if (!target) return;
-
-    const PAD = 8;
-    const metrics = () => {
-      const trackW = Math.max(0, bar.clientWidth - PAD * 2);
-      const overflow = Math.max(1, target.scrollWidth - target.clientWidth);
-      const ratio = Math.min(1, target.clientWidth / Math.max(1, target.scrollWidth));
-      const thumbW = Math.max(36, trackW * ratio);
-      return { trackW, overflow, thumbW };
-    };
-
-    const update = () => {
-      const semOverflow = target.scrollWidth <= target.clientWidth + 2;
-      bar.style.display = semOverflow ? "none" : "block";
-      if (semOverflow) return;
-      const { trackW, overflow, thumbW } = metrics();
-      const maxScroll = overflow;
-      const x = (target.scrollLeft / maxScroll) * (trackW - thumbW);
-      thumb.style.width = `${thumbW}px`;
-      thumb.style.transform = `translateX(${Math.max(0, x)}px)`;
-    };
-
-    let raf = 0;
-    const onTargetScroll = () => {
-      if (draggingRef.current) return;
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(update);
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      e.preventDefault();
-      draggingRef.current = true;
-      const rect = bar.getBoundingClientRect();
-      const { trackW, overflow, thumbW } = metrics();
-      const thumbRect = thumb.getBoundingClientRect();
-      const onThumb = e.clientX >= thumbRect.left && e.clientX <= thumbRect.right;
-      const grab = onThumb ? e.clientX - thumbRect.left : thumbW / 2;
-      const setFromX = (clientX: number) => {
-        const x = Math.max(0, Math.min(trackW - thumbW, clientX - rect.left - PAD - grab));
-        thumb.style.transform = `translateX(${x}px)`;
-        pendingScroll = (x / Math.max(1, trackW - thumbW)) * overflow;
-        if (!moveRaf) moveRaf = requestAnimationFrame(() => {
-          moveRaf = 0;
-          target.scrollLeft = pendingScroll;
-        });
-      };
-      let pendingScroll = target.scrollLeft;
-      let moveRaf = 0;
-      setFromX(e.clientX);
-      const onMove = (ev: PointerEvent) => setFromX(ev.clientX);
-      const onUp = () => {
-        draggingRef.current = false;
-        update();
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onUp);
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onUp);
-    };
-
-    update();
-    target.addEventListener("scroll", onTargetScroll, { passive: true });
-    bar.addEventListener("pointerdown", onPointerDown);
-
-    const ro = new ResizeObserver(update);
-    ro.observe(target);
-    const table = target.querySelector("table");
-    if (table) ro.observe(table);
-    window.addEventListener("resize", update);
-
-    return () => {
-      cancelAnimationFrame(raf);
-      target.removeEventListener("scroll", onTargetScroll);
-      bar.removeEventListener("pointerdown", onPointerDown);
-      ro.disconnect();
-      window.removeEventListener("resize", update);
-    };
-  }, [getTarget]);
-
-  return (
-    <div
-      ref={barRef}
-      aria-hidden="true"
-      className="sticky bottom-0 z-20 h-5 px-2 bg-card border-t border-border/60 cursor-pointer touch-none select-none"
-    >
-      <div className="relative top-0.5 h-2 rounded-full bg-muted/80">
-        <div
-          ref={thumbRef}
-          className="absolute inset-y-0 left-0 rounded-full bg-primary/70 hover:bg-primary will-change-transform"
-          style={{ width: 36 }}
-        />
-      </div>
-    </div>
-  );
-}
-
 export function FinanceiroTable({
   rows,
   onEdit,
@@ -248,10 +136,6 @@ export function FinanceiroTable({
 
 
   const tableCardRef = useRef<HTMLDivElement>(null);
-  const getScrollTarget = useCallback(
-    () => tableCardRef.current?.querySelector("table") ?? null,
-    [],
-  );
 
   return (
     <>
@@ -593,7 +477,7 @@ export function FinanceiroTable({
       />
 
       </div>
-      <StickyHorizontalScrollbar getTarget={getScrollTarget} />
+      <FinanceiroScrollbar alvo={tableCardRef} />
     </>
   );
 }

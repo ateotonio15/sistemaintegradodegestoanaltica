@@ -1,5 +1,9 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Financeiro — barra horizontal acessível — 02/12
+- [x] Corrigir alvo e posição da barra, sincronizar arraste/rolagem e reservar espaço sem encobrir ações; controle acessível por teclado e faixa inferior protegida.
+- [x] Conta temporária conferiu 352 linhas reais em 1000×800: arraste até últimas colunas no início/meio/fim, touchpad e sincronização inversa; barra oculta em 2800px sem excesso de colunas. Teste de regressão aprovado, build OK e acesso temporário removido.
+
 ## Convite flutuante de confraternização — 02/12
 - [x] Aviso nas páginas internas para colaboradores, canto inferior direito, compacto no celular; fechamento persiste ao navegar/recarregar e nova sessão tem chave independente. Portais externos não recebem aviso interno.
 - [x] Arte oficial intacta, moldura vermelho escuro/dourado, entrada discreta e informações de 07/12/2026 às 19h30, Cantare Karaokê; separado dos outros avisos.
