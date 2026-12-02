@@ -1026,20 +1026,31 @@ html.natal-ativo [data-natal-card]::before {
 html.natal-ativo [data-natal-card].natal-movimentacoes::before,
 html.natal-ativo [data-natal-card].natal-movimentacoes::after { content: none; }
 .natal-movimentacoes-enfeite {
-  height: 20px; position: relative; pointer-events: none;
+  height: 34px; position: relative; pointer-events: none;
   background: hsl(var(--card));
   border-bottom: 1px solid hsl(var(--natal-amarelo) / 0.18);
 }
-.natal-raminho { position: absolute; top: 0; width: 44px; height: 19px; }
+.natal-raminho { position: absolute; top: 0; width: 126px; height: 34px; }
 .natal-raminho-esquerda { left: 10px; }
-.natal-raminho-direita { right: 10px; }
+.natal-raminho-direita { right: 10px; transform: scaleX(-1); }
 .natal-raminho-folha { fill: hsl(var(--natal-verde) / 0.75); }
-.natal-raminho-nervura { fill: none; stroke: hsl(var(--card)); stroke-width: 0.7; }
+.natal-raminho-nervura { fill: none; stroke: hsl(var(--natal-amarelo) / 0.6); stroke-width: 0.8; }
+.natal-raminho-ruban { fill: hsl(var(--natal-vermelho)); stroke: hsl(var(--natal-amarelo) / 0.65); stroke-width: 0.6; }
 .natal-raminho-fruto { fill: hsl(var(--natal-vermelho)); }
-.natal-raminho-reflexo { fill: hsl(var(--natal-branco) / 0.7); }
+.natal-raminho-reflexo { fill: none; stroke: hsl(var(--natal-branco) / 0.7); stroke-width: 1.2; stroke-linecap: round; }
 .natal-movimentacoes-fio {
-  position: absolute; top: 9px; left: 68px; right: 68px; height: 1px;
+  position: absolute; top: 16px; left: 148px; right: 148px; height: 1px;
   background: hsl(var(--natal-amarelo) / 0.25);
+}
+.natal-movimentacoes-estrelas {
+  position: absolute; top: 3px; left: 50%; transform: translateX(-50%);
+  width: 100px; height: 28px; fill: hsl(var(--natal-amarelo)); background: hsl(var(--card));
+}
+.natal-estrela-menor { opacity: 0.55; }
+@media (max-width: 640px) {
+  .natal-raminho { width: 90px; }
+  .natal-movimentacoes-fio { left: 105px; right: 105px; }
+  .natal-movimentacoes-estrelas { width: 74px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .natal-luz, .natal-treno, .natal-floco, .natal-treno-balanco { animation: none; }

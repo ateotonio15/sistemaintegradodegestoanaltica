@@ -1307,16 +1307,22 @@ export default function Movimentacoes() {
         <Card className="natal-movimentacoes rounded-xl shadow-sm overflow-hidden">
           <div className="natal-only natal-movimentacoes-enfeite" aria-hidden="true">
             {["esquerda", "direita"].map((canto) => (
-              <svg key={canto} className={`natal-raminho natal-raminho-${canto}`} viewBox="0 0 64 28" focusable="false">
-                <path className="natal-raminho-folha" d="M30 21C17 23 6 17 2 5L11 8 14 3 20 11 26 9Z M34 21C47 23 58 17 62 5L53 8 50 3 44 11 38 9Z" />
-                <path className="natal-raminho-nervura" d="M8 10 30 22M56 10 34 22" />
-                <circle className="natal-raminho-fruto" cx="29" cy="20" r="4" />
-                <circle className="natal-raminho-fruto" cx="36" cy="20" r="4" />
-                <circle className="natal-raminho-fruto" cx="32.5" cy="14" r="4" />
-                <circle className="natal-raminho-reflexo" cx="31.5" cy="13" r="1" />
+              <svg key={canto} className={`natal-raminho natal-raminho-${canto}`} viewBox="0 0 150 40" focusable="false">
+                <path className="natal-raminho-nervura" d="M8 29Q55 7 136 23M28 21 14 8M43 17 34 3M60 16 57 2M78 17 83 4M94 18 104 7M111 20 123 11M29 21 27 35M47 17 50 32M67 16 74 30M91 18 101 32M115 20 129 31" />
+                <path className="natal-raminho-folha" d="M28 21Q9 19 14 8Q27 10 28 21M43 17Q28 13 34 3Q46 7 43 17M60 16Q48 7 57 2Q68 8 60 16M78 17Q74 5 83 4Q90 13 78 17M94 18Q94 6 104 7Q109 16 94 18M111 20Q113 9 123 11Q126 20 111 20M29 21Q17 28 27 35Q37 32 29 21M47 17Q38 29 50 32Q57 24 47 17M67 16Q61 30 74 30Q80 21 67 16M91 18Q86 32 101 32Q103 22 91 18M115 20Q117 33 129 31Q130 21 115 20" />
+                <path className="natal-raminho-ruban" d="M57 23Q37 11 41 29Q46 39 57 23Q69 9 74 25Q72 36 57 23M56 25 49 38 59 33 65 38 62 25" />
+                <circle className="natal-raminho-fruto" cx="92" cy="23" r="5" />
+                <circle className="natal-raminho-fruto" cx="102" cy="25" r="4" />
+                <circle className="natal-raminho-fruto" cx="97" cy="16" r="4" />
+                <path className="natal-raminho-reflexo" d="M89 21 91 20M95 14 97 13M100 23 102 23" />
               </svg>
             ))}
             <span className="natal-movimentacoes-fio" />
+            <svg className="natal-movimentacoes-estrelas" viewBox="0 0 100 28" focusable="false">
+              <path d="m50 3 3 8 9 3-9 3-3 8-3-8-9-3 9-3Z" />
+              <path className="natal-estrela-menor" d="m23 8 2 4 5 2-5 2-2 4-2-4-5-2 5-2Zm54 0 2 4 5 2-5 2-2 4-2-4-5-2 5-2Z" />
+              <circle cx="6" cy="14" r="1.5" /><circle cx="94" cy="14" r="1.5" />
+            </svg>
           </div>
           <CardContent className="p-0">
             <div className="[&>div]:max-h-[70vh]">
