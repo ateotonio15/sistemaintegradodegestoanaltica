@@ -223,7 +223,7 @@ export default function UberDashboard() {
       </div>
 
       {/* Filtros */}
-      <Card className="sticky top-2 z-20 p-3 space-y-3 backdrop-blur bg-card/95 border-border/60 shadow-sm rounded-2xl">
+      <Card className="sticky top-16 z-20 p-3 space-y-3 backdrop-blur bg-card/95 border-border/60 shadow-sm rounded-2xl">
         <div className="flex flex-wrap gap-1.5">
           {presets.map((p) => (
             <Button key={p.label} size="sm" variant={presetAtivo === p.label ? "default" : "outline"} className="h-7 rounded-full text-xs"

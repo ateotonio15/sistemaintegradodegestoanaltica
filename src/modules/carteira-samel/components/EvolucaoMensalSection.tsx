@@ -363,7 +363,7 @@ export function EvolucaoMensalSection() {
 
 
       {/* Filtros (sticky) */}
-      <Card className="sticky top-2 z-30 p-3 flex flex-wrap items-center gap-2 shadow-md backdrop-blur supports-[backdrop-filter]:bg-card/85">
+      <Card className="sticky top-16 z-20 p-3 flex flex-wrap items-center gap-2 shadow-md backdrop-blur supports-[backdrop-filter]:bg-card/85">
         <span
           className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-white shrink-0"
           style={{ backgroundColor: corVisao }}

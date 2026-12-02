@@ -1,9 +1,9 @@
 # Roadmap — Primeiro pacote financeiro
 
 ## Monitoramento — cinco apontamentos — 02/12
-- [ ] Restaurar leitura dos modelos ativos para Administradoras sem liberar edição; modelos dos três cenários já existem.
-- [ ] Preservar posição dos filtros e quadros com tema natalino.
-- [ ] Restaurar distinção de status nos calendários, cancelados fora da grade de Plantões e bloqueios visíveis nas Palestras.
+- [x] Restaurar leitura dos modelos ativos para Administradoras sem liberar edição; modelos dos três cenários já existem. Regra aplicada e quatro testes de permissões aprovados; acesso temporário abriu prévia real sem envio, e perfil temporário removido.
+- [x] Preservar posição dos filtros e quadros com tema natalino. Uber e Evolução Mensal fixos abaixo do cabeçalho após rolagem, sem encobrir os controles.
+- [x] Restaurar distinção de status nos calendários, cancelados fora da grade de Plantões e bloqueios visíveis nas Palestras. Seis calendários reais conferidos, bloqueio de Palestras no mês/detalhes e celular; 41 testes aprovados, sem alterar eventos ou exportações.
 - [x] Procedimentos anteriores à reclamação: evidência desatualizada, lista já compara a data como formulário e servidor.
 - [x] Executivo Jr: opção já presente no catálogo atual, sem necessidade de inserir ou alterar funções.
 
