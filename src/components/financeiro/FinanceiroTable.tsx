@@ -331,17 +331,6 @@ const LinhaFinanceiro = memo(function LinhaFinanceiro({ medir, index, row, isOve
                             <ChevronDown className="h-3.5 w-3.5" />
                           )}
                         </Button>
-                        {!readOnly && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-warning hover:text-warning"
-                            onClick={() => acoes.onCobranca(row)}
-                            title="Registrar cobrança"
-                          >
-                            <Bell className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
                       </div>
                     </TableCell>
                   </TableRow>
