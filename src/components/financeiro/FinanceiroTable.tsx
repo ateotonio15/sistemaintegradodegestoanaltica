@@ -3,7 +3,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { AnexosViewerDialog } from "@/components/dashboard/AnexosViewerDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Pencil, Bell, Paperclip, ChevronDown, ChevronUp, History, Receipt, Loader2 } from "lucide-react";
+import { Pencil, Bell, Paperclip, ChevronDown, ChevronUp, History, Receipt, Loader2, Snowflake, Gift, TreePine } from "lucide-react";
 import { GrupoTag } from "./GrupoTag";
 import { cn } from "@/lib/utils";
 import {
@@ -249,13 +249,35 @@ export function FinanceiroTable({
 
   const tableCardRef = useRef<HTMLDivElement>(null);
   const getScrollTarget = useCallback(
-    () => (tableCardRef.current?.firstElementChild as HTMLElement | null) ?? null,
+    () => tableCardRef.current?.querySelector("table") ?? null,
     [],
   );
 
   return (
     <>
       <div ref={tableCardRef} className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div className="natal-only natal-empresas-faixa" aria-hidden="true">
+          {(["esquerda", "direita"] as const).map((canto) => (
+            <svg key={canto} className={`natal-empresas-ramo natal-empresas-ramo-${canto}`} viewBox="0 0 100 32" focusable="false">
+              <path className="natal-periodo-fio" d="M3 24Q48 4 97 17" />
+              <path className="natal-periodo-ramo" d="m13 20-7-10m16 7-4-11m14 8-1-11m12 9 3-10m8 10 7-9m4 10 10-8m1 11 11-7M18 18l-5 10m15-13-1 12m12-14 5 12m7-13 7 10m6-9 9 10m4-8 11 8" />
+              <path className="natal-periodo-laco" d="M45 17Q26 4 29 21Q33 31 45 17Q63 3 62 20Q60 29 45 17M43 19l-5 11 8-4 7 4-6-11Z" />
+              <circle className="natal-periodo-bola" cx="73" cy="21" r="4" />
+              <circle className="natal-periodo-bola" cx="79" cy="16" r="3" />
+            </svg>
+          ))}
+          <span className="natal-empresas-trilha" />
+          <svg className="natal-empresas-treno" viewBox="0 0 82 36" focusable="false">
+            <path className="natal-empresas-patim" d="M9 31h58q10 0 11-8M20 26v5M57 26v5" />
+            <path className="natal-periodo-laco" d="M8 17h43q10 0 14-9h7q-2 19-19 19H24Q12 27 8 17Z" />
+            <rect className="natal-periodo-bola-dourada" x="17" y="6" width="18" height="14" rx="1" />
+            <path className="natal-empresas-fita" d="M25 6v14M17 12h18" />
+            <rect className="natal-empresas-presente" x="36" y="10" width="16" height="11" rx="1" />
+            <path className="natal-empresas-fita" d="M44 10v11M36 15h16" />
+            <path className="natal-periodo-laco" d="M25 6Q12-3 17 5h16Q35-3 25 6Z" />
+            <path className="natal-periodo-estrela" d="m73 0 1 4 4 1-4 1-1 4-1-4-4-1 4-1Z" />
+          </svg>
+        </div>
         <Table>
         <TableHeader>
           <TableRow className="bg-accent/20 hover:bg-accent/20">
@@ -428,6 +450,15 @@ export function FinanceiroTable({
                         <Badge className={cn("text-xs gap-1", statusFinanceiroColor(row.status))}>
                           {row.status === "Em faturamento" && (
                             <Loader2 className="h-3 w-3 animate-spin" />
+                          )}
+                          {(row.status === "Pendente" || row.status === "Aguardando nota" || row.status === "Fora do prazo") && (
+                            <Snowflake className="natal-only h-3 w-3 shrink-0" aria-hidden="true" />
+                          )}
+                          {(row.status === "Nota emitida" || row.status === "Aguardando validação" || row.status === "Aguardando faturamento") && (
+                            <Gift className="natal-only h-3 w-3 shrink-0" aria-hidden="true" />
+                          )}
+                          {(row.status === "Enviada" || row.status === "Faturado") && (
+                            <TreePine className="natal-only h-3 w-3 shrink-0" aria-hidden="true" />
                           )}
                           {labelStatusFinanceiro(row.status)}
                         </Badge>
