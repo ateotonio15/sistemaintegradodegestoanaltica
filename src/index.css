@@ -23,6 +23,16 @@
 .convite-elfo-arte { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 3px hsl(var(--convite-background) / .25)); }
 .convite-elfo-fechar { position: absolute; right: 0; top: 0; width: 24px; height: 24px; z-index: 2; border-radius: 50%; background: hsl(var(--background) / .9); color: hsl(var(--muted-foreground)); border: 1px solid hsl(var(--border)); }
 .convite-elfo-testar { color: hsl(var(--primary)); }
+.convite-elfo-compacto { left: 12px; right: auto; bottom: 80px; width: 148px; z-index: 41; }
+.convite-elfo-compacto[data-menu-lateral="aberto"] { left: 264px; }
+.convite-elfo-compacto[data-menu-lateral="recolhido"] { left: 84px; }
+.convite-elfo-balao { position: relative; margin: 0 0 6px; padding: 9px 10px; border: 1px solid hsl(var(--convite-gold) / .6); border-radius: 8px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 12px; line-height: 1.4; min-height: 70px; box-shadow: var(--convite-shadow); }
+.convite-elfo-balao::after { content: ''; position: absolute; bottom: -6px; left: 26px; width: 10px; height: 10px; background: hsl(var(--background)); border-right: 1px solid hsl(var(--convite-gold) / .6); border-bottom: 1px solid hsl(var(--convite-gold) / .6); transform: rotate(45deg); }
+.convite-elfo-compacto .convite-elfo-testar { top: auto; bottom: 0; }
+.convite-elfo-compacto .convite-elfo-cena { transform: scaleX(-1); }
+.convite-elfo-compacto .convite-elfo-arte { transform: none; }
+.convite-elfo-compacto.convite-elfo-saindo .convite-elfo-arte { transform: scaleX(-1); }
+.convite-elfo-compacto.convite-elfo-entrando, .convite-elfo-compacto.convite-elfo-saindo { animation-name: convite-enter-esquerda; }
 .convite-saco-botao { position: absolute; left: 59%; top: 23%; width: 28%; height: 49%; padding: 0; border-radius: 45%; background: transparent; }
 .convite-saco-botao:hover { background: hsl(var(--natal-amarelo) / .12); box-shadow: 0 0 14px hsl(var(--natal-amarelo) / .45); }
 .convite-saco-botao:focus-visible { outline: 2px solid hsl(var(--natal-amarelo)); outline-offset: 4px; }
@@ -52,10 +62,13 @@
 .siga-convite-info { display: flex; gap: 7px; align-items: center; font-size: 11px; line-height: 1.6; margin-top: 3px; }
 .siga-convite-info svg { color: hsl(var(--convite-gold)); }
 @keyframes convite-enter { from { transform: translateX(calc(100% + 24px)); } to { transform: translateX(0); } }
+@keyframes convite-enter-esquerda { from { transform: translateX(calc(-100% - 24px)); } to { transform: translateX(0); } }
 @keyframes convite-elfo-passo { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg) translateY(-1px); } }
 @media (max-width: 640px) {
   .siga-convite-elfo { width: 192px; right: 12px; bottom: 122px; }
   .convite-elfo-na-linha { bottom: -8px; }
+  .convite-elfo-compacto { width: 124px; left: 8px; right: auto; bottom: 18px; }
+  .convite-elfo-compacto .convite-elfo-balao { font-size: 11px; padding: 7px 8px; }
   .convite-elfo-entrando, .convite-elfo-saindo { animation-duration: 2s; }
   .convite-elfo-entrando .convite-elfo-personagem, .convite-elfo-saindo .convite-elfo-personagem { animation-iteration-count: 4; }
 }

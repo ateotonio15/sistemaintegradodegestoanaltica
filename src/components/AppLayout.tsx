@@ -447,7 +447,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
       {/* Ambient background glow */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-gradient-glow opacity-60" />
       <FloatingFilaChat />
-      <ConviteConfraternizacao />
+      <ConviteConfraternizacao menuLateral={!hasLateralNavigation||isMobile?'nenhum':collapsed?'recolhido':'aberto'} />
 
       {/* Navegação lateral do administrador e do perfil Vendas */}
       {hasLateralNavigation && (
