@@ -1187,18 +1187,6 @@ export default function Movimentacoes() {
               <span className="text-xs font-semibold uppercase tracking-wide text-primary">Filtros</span>
             </div>
             <div className="flex flex-wrap items-end gap-4">
-              <div className="space-y-1.5 flex-1 min-w-[240px]">
-                <Label className="text-xs font-medium text-muted-foreground">Buscar</Label>
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-                  <Input
-                    placeholder="Empresa, contrato ou CNPJ..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-9 rounded-lg h-9"
-                  />
-                </div>
-              </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium text-muted-foreground">Mês</Label>
                 <Select value={filterMes} onValueChange={setFilterMes}>
@@ -1338,6 +1326,20 @@ export default function Movimentacoes() {
               <path className="natal-estrela-menor" d="m23 8 2 4 5 2-5 2-2 4-2-4-5-2 5-2Zm54 0 2 4 5 2-5 2-2 4-2-4-5-2 5-2Z" />
               <circle cx="6" cy="14" r="1.5" /><circle cx="94" cy="14" r="1.5" />
             </svg>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 border-b border-border/60 bg-muted/20 px-4 py-3">
+            <div className="relative w-full max-w-md flex-1 min-w-[220px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+              <Input
+                placeholder="Empresa, contrato ou CNPJ..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 rounded-lg h-9"
+              />
+            </div>
+            <span className="text-xs text-muted-foreground">
+              {filtered.length} {filtered.length === 1 ? "movimentação" : "movimentações"}
+            </span>
           </div>
           <CardContent className="p-0">
             <div className="[&>div]:max-h-[70vh]">
