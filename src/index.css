@@ -1047,9 +1047,12 @@ html.natal-ativo [data-natal-card].natal-movimentacoes::after { content: none; }
   width: 100px; height: 28px; fill: hsl(var(--natal-amarelo)); background: hsl(var(--card));
 }
 .natal-estrela-menor { opacity: 0.55; }
-.natal-periodo-ornamento { display: block; height: 28px; margin-bottom: 8px; pointer-events: none; }
-.natal-periodo-ornamento svg { display: block; width: 100px; height: 32px; margin: 0 auto; }
+.natal-periodo-ornamento { display: block; height: 48px; margin-bottom: 8px; pointer-events: none; }
+.natal-periodo-ornamento svg { display: block; margin: 0 auto; }
 .natal-periodo-fio { fill: none; stroke: hsl(var(--natal-amarelo) / 0.55); stroke-width: 0.8; }
+.natal-periodo-ramo { fill: none; stroke: hsl(var(--natal-verde) / 0.8); stroke-width: 2; stroke-linecap: round; }
+.natal-periodo-laco { fill: hsl(var(--natal-vermelho)); stroke: hsl(var(--natal-amarelo) / 0.65); stroke-width: 0.5; }
+.natal-periodo-detalhe { fill: none; stroke: hsl(var(--natal-branco) / 0.35); stroke-width: 0.7; }
 .natal-periodo-capinha, .natal-periodo-estrela { fill: hsl(var(--natal-amarelo)); }
 .natal-periodo-bola { fill: hsl(var(--natal-vermelho)); }
 .natal-periodo-bola-dourada { fill: hsl(var(--natal-amarelo) / 0.85); }
