@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Pencil, Trash2, Download, Search, Plane, LayoutDashboard, RefreshCw, Sparkles, FileSpreadsheet, Send, MoreHorizontal, Eye, RotateCcw } from "lucide-react";
+import { Plus, Pencil, Trash2, Download, Search, Plane, LayoutDashboard, RefreshCw, Sparkles, FileSpreadsheet, Send, MoreHorizontal, Eye, RotateCcw, Snowflake, Gift, TreePine } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 import { useAuth } from "@/hooks/useAuth";
@@ -1429,7 +1429,12 @@ export default function Movimentacoes() {
                                 </PopoverContent>
                               </Popover>
                             ) : (
-                              <Badge className={`${statusColor(status)} rounded-md h-6 px-2 text-xs whitespace-nowrap`}>{status}</Badge>
+                              <Badge className={`${statusColor(status)} rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5`}>
+                                {status === "Aguardando envio" && <Snowflake className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                                {status === "Enviado para empresa" && <Gift className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                                {status === "Enviado ao financeiro" && <TreePine className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                                {status}
+                              </Badge>
                             )}
                           </TableCell>
                           <TableCell className="text-muted-foreground">{respMovOf(m.empresas) || "—"}</TableCell>
