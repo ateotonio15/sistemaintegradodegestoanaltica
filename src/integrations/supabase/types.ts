@@ -5933,6 +5933,109 @@ export type Database = {
           },
         ]
       }
+      palestras_programacao_anual: {
+        Row: {
+          ano: number
+          atualizado_por: string | null
+          atualizado_por_nome: string | null
+          cor_hex: string
+          cor_nome: string
+          created_at: string
+          descricao: string
+          id: string
+          mes: number
+          secao: string
+          tema: string
+          titulo: string
+          updated_at: string
+          versao: number
+        }
+        ComputedFields: never
+        Insert: {
+          ano: number
+          atualizado_por?: string | null
+          atualizado_por_nome?: string | null
+          cor_hex?: string
+          cor_nome?: string
+          created_at?: string
+          descricao?: string
+          id?: string
+          mes: number
+          secao: string
+          tema?: string
+          titulo?: string
+          updated_at?: string
+          versao?: number
+        }
+        Update: {
+          ano?: number
+          atualizado_por?: string | null
+          atualizado_por_nome?: string | null
+          cor_hex?: string
+          cor_nome?: string
+          created_at?: string
+          descricao?: string
+          id?: string
+          mes?: number
+          secao?: string
+          tema?: string
+          titulo?: string
+          updated_at?: string
+          versao?: number
+        }
+        Relationships: []
+      }
+      palestras_programacao_historico: {
+        Row: {
+          ano: number
+          antes: NonNullable<Json>
+          created_at: string
+          depois: NonNullable<Json>
+          id: string
+          mes: number
+          programacao_id: string
+          secao: string
+          usuario_id: string | null
+          usuario_nome: string
+          usuario_perfil: string
+        }
+        ComputedFields: never
+        Insert: {
+          ano: number
+          antes: NonNullable<Json>
+          created_at?: string
+          depois: NonNullable<Json>
+          id?: string
+          mes: number
+          programacao_id: string
+          secao: string
+          usuario_id?: string | null
+          usuario_nome: string
+          usuario_perfil: string
+        }
+        Update: {
+          ano?: number
+          antes?: NonNullable<Json>
+          created_at?: string
+          depois?: NonNullable<Json>
+          id?: string
+          mes?: number
+          programacao_id?: string
+          secao?: string
+          usuario_id?: string | null
+          usuario_nome?: string
+          usuario_perfil?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "palestras_programacao_historico_programacao_id_fkey"
+            columns: ["programacao_id"]
+            isOneToOne: false
+            referencedRelation: "palestras_programacao_anual"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       palestras_saude: {
         Row: {
           created_at: string
@@ -8359,6 +8462,31 @@ export type Database = {
             }
             Returns: string
           }
+      salvar_programacao_anual: {
+        Args: { p_ano: number; p_itens: Json }
+        Returns: {
+          ano: number
+          atualizado_por: string | null
+          atualizado_por_nome: string | null
+          cor_hex: string
+          cor_nome: string
+          created_at: string
+          descricao: string
+          id: string
+          mes: number
+          secao: string
+          tema: string
+          titulo: string
+          updated_at: string
+          versao: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "palestras_programacao_anual"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       set_lock_password: {
         Args: { _lock_key: string; _new_password: string }
         Returns: undefined

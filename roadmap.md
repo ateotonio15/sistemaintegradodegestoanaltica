@@ -1,5 +1,12 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Programação Anual de Palestras — edição por enfermagem — 02/12
+- [x] Preservar os 24 cartões atuais em uma base compartilhada por ano, seção e mês, com títulos, temas, descrições e cores editáveis.
+- [x] Permitir salvar somente ao perfil Enfermeira, inclusive no banco; Técnico em Enfermagem, Admin e demais perfis autorizados continuam somente em visualização, sem ampliar outras permissões.
+- [x] Adicionar edição com Salvar/Cancelar, aviso de alterações não salvas, atualização automática e bloqueio de versões antigas.
+- [x] Registrar histórico imutável com autoria, perfil, data, seção, mês e valores anterior/atual; mostrar última atualização e consulta do histórico.
+- [x] Quinze testes aprovados; sessão real de Enfermeira editou tema/campanha/cor, salvou, recarregou e consultou histórico; Admin visualizou a mesma versão sem edição e teve escrita direta recusada pelo servidor. Cancelamento, troca de aba e celular conferidos. Dados e históricos temporários foram integralmente removidos; 24 cartões originais preservados e nenhuma palestra agendada alterada.
+
 ## Monitoramento — cinco apontamentos — 02/12
 - [x] Restaurar leitura dos modelos ativos para Administradoras sem liberar edição; modelos dos três cenários já existem. Regra aplicada e quatro testes de permissões aprovados; acesso temporário abriu prévia real sem envio, e perfil temporário removido.
 - [x] Preservar posição dos filtros e quadros com tema natalino. Uber e Evolução Mensal fixos abaixo do cabeçalho após rolagem, sem encobrir os controles.

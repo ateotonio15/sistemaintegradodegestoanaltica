@@ -862,6 +862,27 @@
       "when": 1796211179609,
       "tag": "0122_administradoras_leitura_modelos_ativos",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796229151209,
+      "tag": "0123_programacao_anual_palestras_editavel",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796229189747,
+      "tag": "0124_programacao_anual_nome_completo",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1796229549320,
+      "tag": "0125_programacao_anual_versao_obrigatoria",
+      "breakpoints": true
     }
   ]
 }

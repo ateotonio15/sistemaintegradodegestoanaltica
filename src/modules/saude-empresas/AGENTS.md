@@ -1,1 +1,2 @@
 - The health-action report button opens an interactive fullscreen presentation built from the same aggregated counts as the static export; group filters hide groups below the anonymity minimum and nothing individual is ever rendered.
+- Annual lecture programming is shared by year/section/month; only the enfermeira role saves through the version-checked server function, and its audit history is read-only.

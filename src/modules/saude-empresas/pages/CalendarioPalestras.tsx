@@ -25,7 +25,10 @@ import {
 } from "../hooks/usePalestras";
 import { useEmpresasAtivas, useExecutivas } from "../hooks/useAcoesPreventivas";
 import { feriadoEm } from "../lib/feriados";
-import { GESTANTES_2026, CAMPANHAS, MESES_PT } from "../lib/palestras-calendario";
+import { CAMPANHAS } from "../lib/palestras-calendario";
+import { AVISO_SAIDA_PROGRAMACAO } from "../lib/programacao-anual";
+import { useProgramacaoAnual } from "../hooks/useProgramacaoAnual";
+import { ProgramacaoAnual } from "../components/ProgramacaoAnual";
 import { PalestraDialog } from "../components/PalestraDialog";
 import { BloqueioDialog } from "../components/BloqueioDialog";
 import { HistoricoDiaPalestrasDialog } from "../components/HistoricoDiaPalestrasDialog";
@@ -46,7 +49,7 @@ const isoDate = (d: Date) =>
 
 export default function CalendarioPalestras() {
   usePalestrasRealtime();
-  const { user, isAdmin, isExecutivo, isExecutivoExterno, isEnfermeira, isDiretora } = useAuth();
+  const { user, role, isAdmin, isExecutivo, isExecutivoExterno, isEnfermeira, isDiretora } = useAuth();
   // CRUD: admin, executivo, enfermeira. Diretora e executivo externo: só leitura.
   const canEdit = isAdmin || isExecutivo || isEnfermeira;
   const isReadOnly = isDiretora || isExecutivoExterno;
@@ -62,6 +65,8 @@ export default function CalendarioPalestras() {
   });
 
   const [cursor, setCursor] = useState<Date>(startOfMonth(new Date()));
+  const [aba, setAba] = useState("calendario");
+  const [programacaoDirty, setProgramacaoDirty] = useState(false);
   const [selectedDay, setSelectedDay] = useState<Date>(new Date());
   const [fEmpresa, setFEmpresa] = useState("all");
   const [fExec, setFExec] = useState("all");
@@ -83,6 +88,10 @@ export default function CalendarioPalestras() {
   const { data: bloqueios = [] } = useBloqueios(isoDate(monthStart), isoDate(monthEnd));
   const { data: empresas = [] } = useEmpresasAtivas();
   const { data: executivas = [] } = useExecutivas();
+  const { data: programacaoAnual = [] } = useProgramacaoAnual(2026, false);
+  const campanhaDoCursor = programacaoAnual.find((item) =>
+    item.secao === "campanhas" && item.mes === cursor.getMonth() + 1
+  );
 
   const bloqByDate = useMemo(() => {
     const m = new Map<string, Bloqueio>();
@@ -130,6 +139,14 @@ export default function CalendarioPalestras() {
   };
 
   const limparFiltros = () => { setFEmpresa("all"); setFExec("all"); setFStatus("all"); };
+
+  const trocarAba = (proxima: string) => {
+    if (aba === "programacao" && proxima !== "programacao" && programacaoDirty) {
+      if (!window.confirm(AVISO_SAIDA_PROGRAMACAO)) return;
+      setProgramacaoDirty(false);
+    }
+    setAba(proxima);
+  };
 
   const exportXlsx = () => {
     const rows = palestras
@@ -179,7 +196,7 @@ export default function CalendarioPalestras() {
         </div>
       </div>
 
-      <Tabs defaultValue="calendario" className="space-y-4">
+      <Tabs value={aba} onValueChange={trocarAba} className="space-y-4">
         <TabsList>
           <TabsTrigger value="calendario">Calendário</TabsTrigger>
           <TabsTrigger value="programacao">Programação Anual</TabsTrigger>
@@ -242,7 +259,7 @@ export default function CalendarioPalestras() {
             </div>
           </Card>
 
-          <p className="text-xs text-muted-foreground">Campanha do mês: {CAMPANHAS[cursor.getMonth()].tema}</p>
+          <p className="text-xs text-muted-foreground">Campanha do mês: {campanhaDoCursor?.tema ?? CAMPANHAS[cursor.getMonth()].tema}</p>
           <AgendaCalendar
             month={cursor} onMonthChange={setCursor} selected={selectedDay} onSelect={setSelectedDay}
             holiday={(date) => feriadoEm(date)?.nome}
@@ -282,34 +299,11 @@ export default function CalendarioPalestras() {
         </TabsContent>
 
         <TabsContent value="programacao" className="space-y-6">
-          <Card className="p-4">
-            <h2 className="font-semibold text-base mb-3">Palestras para Gestantes — 2026</h2>
-            <div className="grid md:grid-cols-3 gap-2">
-              {MESES_PT.map((m, idx) => (
-                <div key={m} className="border rounded-lg p-3">
-                  <div className="text-xs text-muted-foreground">{m}</div>
-                  <div className="text-sm font-medium mt-1">{GESTANTES_2026[idx]}</div>
-                </div>
-              ))}
-            </div>
-          </Card>
-          <Card className="p-4">
-            <h2 className="font-semibold text-base mb-3">Campanhas Mensais — Calendário Colorido</h2>
-            <div className="grid md:grid-cols-3 gap-2">
-              {MESES_PT.map((m, idx) => {
-                const c = CAMPANHAS[idx];
-                return (
-                  <div key={m} className="border rounded-lg p-3 flex items-start gap-3">
-                    <div className="w-3 h-full min-h-[36px] rounded-sm shrink-0" style={{ background: c.hex }} />
-                    <div>
-                      <div className="text-xs text-muted-foreground">{m} · {c.cor}</div>
-                      <div className="text-sm font-medium mt-1">{c.tema}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
+          <ProgramacaoAnual
+            ano={2026}
+            podeEditar={role === "enfermeira"}
+            onDirtyChange={setProgramacaoDirty}
+          />
         </TabsContent>
       </Tabs>
 
