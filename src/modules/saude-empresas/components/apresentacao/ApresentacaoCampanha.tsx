@@ -11,6 +11,7 @@ import {
   contarTriagens, resumoApresentacao, pctDe, opcoesGrupo, filtrarGrupo, GRUPO_MINIMO, type DimensaoGrupo,
 } from "../../lib/apresentacao-saude";
 import { exportRelatorioPptx } from "../../lib/saude-export";
+import { montarRelacaoNominal, tituloPaginaRelacao, OPCOES_PADRAO, type OpcoesRelacao, type PaginaRelacao } from "../../lib/relacao-nominal";
 import bgCapaAsset from "@/assets/saude_bg_capa.png.asset.json";
 import bgConteudoAsset from "@/assets/saude_bg_conteudo.png.asset.json";
 
@@ -221,11 +222,12 @@ function SlideGlicemia({ d, n, filtro, pequeno, estatico }: { d: Dados; n: numbe
     { l: "Pré-diabetes", v: g["Pré-Diabetes"] ?? 0, cor: COR.atencao },
     { l: "Alterada pós-prandial", v: g["Alterada pós-prandial"] ?? 0, cor: COR.alerta },
     { l: "Diabetes", v: g["Diabetes"] ?? 0, cor: COR.prioridade },
+    { l: "Não realizado", v: g["Não realizado"] ?? 0, cor: "var(--ap-nr)" },
   ].filter((x) => x.v > 0);
   const pre = g["Pré-Diabetes"] ?? 0, dia = g["Diabetes"] ?? 0;
   return (
     <Pagina titulo={pequeno ? "Glicemia" : r.tituloGlicemia} n={n} filtro={filtro}
-      nota={!pequeno && <>Base: {r.baseGli} avaliados. {r.gliNR} {pl(r.gliNR, "colaborador sem aferição de glicemia ficou", "colaboradores sem aferição de glicemia ficaram")} fora do cálculo.</>}>
+      nota={!pequeno && <>Percentuais sobre {r.baseGli} {pl(r.baseGli, "glicemia realizada", "glicemias realizadas")}. {r.gliNR} {pl(r.gliNR, "colaborador sem aferição de glicemia ficou", "colaboradores sem aferição de glicemia ficaram")} fora do cálculo.</>}>
       {pequeno ? <GrupoPequeno /> : (
         <div className="grid h-full grid-cols-1 gap-4 lg:grid-cols-[1.1fr_1fr]">
           <Cartao className="flex min-h-[300px] flex-col">
@@ -236,11 +238,11 @@ function SlideGlicemia({ d, n, filtro, pequeno, estatico }: { d: Dados; n: numbe
                   <PieChart>
                     <Pie data={dados} dataKey="v" nameKey="l" innerRadius="55%" outerRadius="88%" paddingAngle={1} isAnimationActive={!estatico}
                       labelLine={false}
-                      label={({ cx, cy, midAngle, innerRadius, outerRadius, v }: any) => {
+                      label={({ cx, cy, midAngle, innerRadius, outerRadius, v, l }: any) => {
                         const rad = Math.PI / 180, rr = (innerRadius + outerRadius) / 2;
                         return (
                           <text x={cx + rr * Math.cos(-midAngle * rad)} y={cy + rr * Math.sin(-midAngle * rad)} fill="white" fontWeight={700} fontSize={16} textAnchor="middle" dominantBaseline="central">
-                            {modo === "n" ? v : `${pctDe(v, r.baseGli)}%`}
+                            {modo === "n" || l === "Não realizado" ? v : `${pctDe(v, r.baseGli)}%`}
                           </text>
                         );
                       }}
@@ -255,13 +257,13 @@ function SlideGlicemia({ d, n, filtro, pequeno, estatico }: { d: Dados; n: numbe
             <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm" style={{ color: COR.petroleo }}>
               {dados.map((x) => (
                 <button key={x.l} type="button" onClick={() => setSel((s) => (s === x.l ? null : x.l))} className="flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded-full" style={{ background: x.cor }} />{x.l}
+                  <span className="h-3 w-3 rounded-full" style={{ background: x.cor }} />{x.l}: <strong>{x.v}</strong>
                 </button>
               ))}
             </div>
           </Cartao>
           <div className="grid grid-cols-1 gap-4">
-            {sel ? (
+            {sel && TEXTO_GLI[sel] ? (
               <motion.div key={sel} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }}>
                 <Cartao className="h-full">
                   <div className="text-5xl font-bold" style={{ color: TEXTO_GLI[sel].cor }}>{pctDe(dados.find((x) => x.l === sel)?.v ?? 0, r.baseGli)}%</div>
@@ -313,16 +315,17 @@ function SlidePa({ d, n, filtro, pequeno, estatico }: { d: Dados; n: number; fil
     { l: "Estágio 1", v: p["Hipertensão Estágio 1"] ?? 0, cor: COR.alerta },
     { l: "Estágio 2", v: p["Hipertensão Estágio 2"] ?? 0, cor: COR.prioridade },
     { l: "Estágio 3", v: p["Hipertensão Estágio 3"] ?? 0, cor: COR.prioridade },
-  ].map((x) => ({ ...x, rot: modo === "n" ? String(x.v) : `${pctDe(x.v, r.basePa)}%` }));
+    ...((p["Não realizado"] ?? 0) > 0 ? [{ l: "Não realizado", v: p["Não realizado"] ?? 0, cor: "var(--ap-nr)" }] : []),
+  ].map((x) => ({ ...x, rot: modo === "n" || x.l === "Não realizado" ? String(x.v) : `${pctDe(x.v, r.basePa)}%` }));
   const cards = [
     { n: r.paOk, cor: COR.ok, a: `dentro do esperado (${pctDe(r.paOk, r.basePa)}%)`, b: "Ótima ou normal", g: "Dentro do esperado" },
     { n: r.paAtencao, cor: COR.atencao, a: "com PA elevada ou hipertensão estágio 1", b: "Acompanhamento preventivo", g: "Acompanhamento preventivo" },
     { n: r.paGrave, cor: COR.prioridade, a: "com hipertensão estágio 2 ou 3", b: "Prioridade clínica", g: "Prioridade clínica" },
   ];
-  const grupoSel = sel ? TEXTO_PA[sel].grupo : null;
+  const grupoSel = sel && TEXTO_PA[sel] ? TEXTO_PA[sel].grupo : null;
   return (
     <Pagina titulo={pequeno ? "Pressão arterial" : r.tituloPa} n={n} filtro={filtro}
-      nota={!pequeno && <>Base: {r.basePa} aferidos. {r.paNR} {pl(r.paNR, "colaborador", "colaboradores")} sem aferição de PA.</>}>
+      nota={!pequeno && <>Percentuais sobre {r.basePa} aferidos. {r.paNR} {pl(r.paNR, "colaborador", "colaboradores")} sem aferição de PA.</>}>
       {pequeno ? <GrupoPequeno /> : (
         <div className="grid h-full grid-cols-1 gap-4 lg:grid-cols-[1.25fr_1fr]">
           <Cartao className="flex min-h-[300px] flex-col">
@@ -340,7 +343,7 @@ function SlidePa({ d, n, filtro, pequeno, estatico }: { d: Dados; n: number; fil
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            {sel && (
+            {sel && TEXTO_PA[sel] && (
               <motion.p key={sel} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="rounded-xl bg-white/70 p-3 text-sm" style={{ color: COR.petroleo }}>
                 <strong>{sel} · {TEXTO_PA[sel].grupo}:</strong> {dados.find((x) => x.l === sel)?.v} {pl(dados.find((x) => x.l === sel)?.v ?? 0, "colaborador", "colaboradores")} ({pctDe(dados.find((x) => x.l === sel)?.v ?? 0, r.basePa)}%). {TEXTO_PA[sel].txt}
               </motion.p>
@@ -469,8 +472,57 @@ function SlideImpacto({ n, estatico }: { n: number; estatico?: boolean }) {
   );
 }
 
+// ---------------- relação nominal ----------------
+const COR_GRUPO = { prioridade: COR.prioridade, atencao: COR.atencao, esperado: COR.ok } as const;
+const COR_CLASSE: Record<string, string> = {
+  "Ótima": COR.okEscuro, Normal: COR.ok, "PA Elevada": COR.atencao, "Hipertensão Estágio 1": COR.alerta,
+  "Hipertensão Estágio 2": COR.prioridade, "Hipertensão Estágio 3": COR.prioridade,
+  "Pré-diabetes": COR.atencao, "Alterada pós-prandial": COR.alerta, Diabetes: COR.prioridade, "Não realizado": "var(--ap-nr)",
+};
+const Etiqueta = ({ t }: { t: string }) => (
+  <span className="inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-semibold leading-tight text-white" style={{ background: COR_CLASSE[t] ?? COR.cinza }}>{t}</span>
+);
+
+function SlideRelacao({ pagina, n, cpf }: { pagina: PaginaRelacao; n: number; cpf: boolean }) {
+  const cor = COR_GRUPO[pagina.grupo];
+  return (
+    <Pagina titulo="Relação nominal dos colaboradores" n={n}
+      nota="Dado de saúde identificado: compartilhe apenas com a Medicina do Trabalho / responsáveis autorizados (LGPD). Triagem não substitui avaliação médica.">
+      <div className="ap-cartao flex h-full flex-col overflow-hidden rounded-2xl">
+        <div className="flex items-center gap-2 px-5 py-2.5" style={{ borderBottom: `3px solid ${cor}` }}>
+          <span className="h-3.5 w-3.5 rounded-full" style={{ background: cor }} />
+          <span className="text-lg font-bold" style={{ color: cor }}>{tituloPaginaRelacao(pagina)}</span>
+        </div>
+        <table className="w-full table-fixed text-[14px]" style={{ color: COR.petroleo }}>
+          <thead>
+            <tr className="text-left text-[12px] uppercase tracking-wide" style={{ color: COR.cinza }}>
+              <th className={`px-5 py-2 ${cpf ? "w-[34%]" : "w-[40%]"}`}>Nome completo</th>
+              {cpf && <th className="w-[14%] px-2 py-2">CPF</th>}
+              <th className="w-[22%] px-2 py-2">PA</th>
+              <th className={`${cpf ? "w-[18%]" : "w-[22%]"} px-2 py-2`}>Glicemia</th>
+              <th className="w-[16%] px-2 py-2">Situação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pagina.linhas.map((l, i) => (
+              <tr key={i} className="h-[41px] border-t" style={{ borderColor: "var(--ap-borda)" }}>
+                <td className="truncate px-5 font-semibold" title={l.nome}>{l.nome}</td>
+                {cpf && <td className="whitespace-nowrap px-2">{l.cpf ?? "—"}</td>}
+                <td className="px-2"><span className="mr-1.5 tabular-nums">{l.pa}</span><Etiqueta t={l.paClasse} /></td>
+                <td className="px-2"><span className="mr-1.5 tabular-nums">{l.glicemia}</span><Etiqueta t={l.gliClasse} /></td>
+                <td className="px-2 font-semibold" style={{ color: l.encaminhado ? COR.atencao : COR.ok }}>{l.situacao}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Pagina>
+  );
+}
+
 // ---------------- apresentação ----------------
-export function ApresentacaoCampanha({ acao, triagens, onClose }: { acao: AcaoSaude; triagens: Triagem[]; onClose: () => void }) {
+export function ApresentacaoCampanha({ acao, triagens, opcoes: opcoesRelacao = OPCOES_PADRAO, onClose }: { acao: AcaoSaude; triagens: Triagem[]; opcoes?: OpcoesRelacao; onClose: () => void }) {
+  const relacao = useMemo(() => montarRelacaoNominal(triagens, opcoesRelacao), [triagens, opcoesRelacao]);
   const [idx, setIdx] = useState(0);
   const [dir, setDir] = useState(1);
   const [filtro, setFiltro] = useState<{ dim: DimensaoGrupo | null; valor: string | null }>({ dim: null, valor: null });
@@ -497,6 +549,7 @@ export function ApresentacaoCampanha({ acao, triagens, onClose }: { acao: AcaoSa
       paPrimeiro ? gli(4) : pa(4),
       <SlideAgir key="a" d={dg} n={5} filtro={fu} pequeno={peq} estatico={estatico} />,
       <SlideImpacto key="i" n={6} estatico={estatico} />,
+      ...relacao.map((pg, i) => <SlideRelacao key={`r${i}`} pagina={pg} n={7 + i} cpf={opcoesRelacao.cpfMascarado} />),
     ];
   };
   const slides = montar(false);
@@ -556,7 +609,7 @@ export function ApresentacaoCampanha({ acao, triagens, onClose }: { acao: AcaoSa
           </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="outline" onClick={exportarPdf}><FileDown className="mr-1 h-4 w-4" />Exportar PDF</Button>
-            <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={() => exportRelatorioPptx(acao, triagens)}><FileType className="mr-1 h-4 w-4" />PowerPoint</Button>
+            <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={() => exportRelatorioPptx(acao, triagens, opcoesRelacao)}><FileType className="mr-1 h-4 w-4" />PowerPoint</Button>
             <Button size="icon" variant="ghost" aria-label="Sair da apresentação" onClick={sair}><X className="h-5 w-5" /></Button>
           </div>
         </div>
@@ -583,7 +636,7 @@ export function ApresentacaoCampanha({ acao, triagens, onClose }: { acao: AcaoSa
           )}
         </div>
       </div>
-      {/* Versão estática de 6 páginas usada só para o PDF */}
+      {/* Versão estática usada só para o PDF */}
       <div className="ap-print" aria-hidden="true">
         {montar(true).map((s, i) => <div key={i} className="ap-print-pagina">{s}</div>)}
       </div>

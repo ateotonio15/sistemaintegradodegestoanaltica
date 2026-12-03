@@ -942,7 +942,7 @@
 /* Apresentação da campanha de saúde (paleta definida pela área de Saúde) */
 .ap-raiz, .ap-print {
   --ap-verde: #2E5F2E; --ap-petroleo: #1E3A4C; --ap-cinza: #5B6B77;
-  --ap-ok: #2E8B57; --ap-ok-escuro: #1F6B40; --ap-atencao: #E0A800; --ap-alerta: #E67E22; --ap-prioridade: #C0392B;
+  --ap-ok: #2E8B57; --ap-ok-escuro: #1F6B40; --ap-atencao: #E0A800; --ap-alerta: #E67E22; --ap-prioridade: #C0392B; --ap-nr: #8A97A3;
   --ap-borda: #DCE3E8; --ap-fundo: #EEF3F2;
   font-family: Calibri, "Inter", system-ui, sans-serif;
   color-scheme: light;

@@ -10,6 +10,7 @@ import { AlertTriangle, Loader2, Stethoscope, Upload } from "lucide-react";
 import { PaBadge } from "./PaBadge";
 import { BioimpedanciaDialog } from "./BioimpedanciaDialog";
 import { ImportarTriagensDialog } from "./ImportarTriagensDialog";
+import { valoresImplausiveis } from "../lib/relacao-nominal";
 import { classificarPa, maskCpf, PA_GRAVE } from "../lib/saude-rules";
 import { useSaudeMutations, useTriagens, type Triagem } from "../hooks/useSaudeEmpresas";
 import PessoaFisicaAutocomplete from "@/components/demandas/PessoaFisicaAutocomplete";
@@ -152,6 +153,11 @@ export function TriagemInlineForm({ acaoId, empresaId, temPa, temGlicemia, temBi
   const salvarRapido = async () => {
     const err = validate();
     if (err) { toast.error(err); return; }
+    {
+      const p = buildPayload();
+      const avisos = valoresImplausiveis({ pas: p.pas_mmhg, pad: p.pad_mmhg, glicemia: p.glicemia_mg_dl });
+      if (avisos.length && !window.confirm(`${avisos.join("\n")}\n\nO valor está correto? Clique em OK para salvar mesmo assim.`)) return;
+    }
     await upsertTriagem.mutateAsync(buildPayload());
     reset();
   };
@@ -159,6 +165,11 @@ export function TriagemInlineForm({ acaoId, empresaId, temPa, temGlicemia, temBi
   const abrirBio = () => {
     const err = validate();
     if (err) { toast.error(err); return; }
+    {
+      const p = buildPayload();
+      const avisos = valoresImplausiveis({ pas: p.pas_mmhg, pad: p.pad_mmhg, glicemia: p.glicemia_mg_dl });
+      if (avisos.length && !window.confirm(`${avisos.join("\n")}\n\nO valor está correto? Clique em OK para salvar mesmo assim.`)) return;
+    }
     setBioBase(buildPayload());
     setBioOpen(true);
   };

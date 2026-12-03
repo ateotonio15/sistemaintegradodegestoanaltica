@@ -134,6 +134,7 @@ const up = (v: any) =>
   v === null || v === undefined || v === "" ? "" : String(v).toUpperCase();
 
 export async function exportTriagensExcel(acao: AcaoSaude, triagens: Triagem[]) {
+  const { linhaNominal } = await import("./relacao-nominal");
   const ExcelJS = (await import("exceljs")).default ?? (await import("exceljs"));
   const empresaNome = acao.empresa?.nome ?? "empresa";
 
@@ -152,6 +153,7 @@ export async function exportTriagensExcel(acao: AcaoSaude, triagens: Triagem[]) 
     { header: "HAS", key: "has", width: 9, align: "center" },
     { header: "DM", key: "dm", width: 9, align: "center" },
     { header: "RISCO", key: "risco", width: 12, align: "center" },
+    { header: "SITUAÇÃO", key: "situacao", width: 20, align: "center" },
   ];
 
   aplicarLayoutSamel(
@@ -170,10 +172,11 @@ export async function exportTriagensExcel(acao: AcaoSaude, triagens: Triagem[]) 
       cpa: semPa ? "NÃO REALIZADO" : up(t.classificacao_pa ?? classificarPa(t.pas_mmhg, t.pad_mmhg)),
       gli: t.glicemia_mg_dl ?? "",
       jejum: t.jejum ? "SIM" : "NÃO",
-      cgli: up(t.classificacao_glicemia ?? classificarGlicemia(t.glicemia_mg_dl, t.jejum) ?? ""),
+      cgli: up(classificarGlicemia(t.glicemia_mg_dl, t.jejum) ?? "Não realizado"),
       has: t.tem_has ? "SIM" : "NÃO",
       dm: t.tem_dm ? "SIM" : "NÃO",
       risco: up(t.risco_geral ?? ""),
+      situacao: up(linhaNominal(t, false).situacao),
     });
     estilizarLinhaSamel(row, cols, i);
   });
@@ -263,7 +266,8 @@ function painel(slide: any, x: number, y: number, w: number, h: number, titulo: 
 // EXPORT PRINCIPAL — APRESENTAÇÃO À DIRETORIA (6 páginas, 16:9)
 // Somente dados agregados (LGPD). Linguagem de triagem.
 // ============================================================
-export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[]) {
+export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[], opcoes?: import("./relacao-nominal").OpcoesRelacao) {
+  const { montarRelacaoNominal, tituloPaginaRelacao, OPCOES_PADRAO } = await import("./relacao-nominal");
   const { default: PptxGenJS } = await import("pptxgenjs");
   const { resumoApresentacao, pctDe } = await import("./apresentacao-saude");
   const pptx = new PptxGenJS();
@@ -275,7 +279,7 @@ export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[]) 
   const C = {
     VERDE: "2E5F2E", PETROLEO: "1E3A4C", CINZA: "5B6B77",
     OK: "2E8B57", OK_ESCURO: "1F6B40", ATENCAO: "E0A800", ALERTA: "E67E22", PRIORIDADE: "C0392B",
-    NR: "B8C2CA", BRANCO: "FFFFFF", BORDA: "E3E8EC",
+    NR: "B8C2CA", NR_ESCURO: "8A97A3", BRANCO: "FFFFFF", BORDA: "E3E8EC",
   };
   const FONT = "Calibri";
   const W = 13.333, MX = 0.6, CW = W - 2 * MX;
@@ -360,6 +364,7 @@ export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[]) 
       { l: "Pré-diabetes", v: gl["Pré-Diabetes"] ?? 0, c: C.ATENCAO },
       { l: "Alterada pós-prandial", v: gl["Alterada pós-prandial"] ?? 0, c: C.ALERTA },
       { l: "Diabetes", v: gl["Diabetes"] ?? 0, c: C.PRIORIDADE },
+      { l: "Não realizado", v: gl["Não realizado"] ?? 0, c: C.NR_ESCURO },
     ]);
     const rx = MX + lw + 0.3, rw = CW - lw - 0.3, ch = (h - 0.3) / 2;
     const pre = gl["Pré-Diabetes"] ?? 0, dia = gl["Diabetes"] ?? 0;
@@ -388,6 +393,7 @@ export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[]) 
       { l: "Hipertensão estágio 1", v: pa["Hipertensão Estágio 1"] ?? 0, c: C.ALERTA },
       { l: "Hipertensão estágio 2", v: pa["Hipertensão Estágio 2"] ?? 0, c: C.PRIORIDADE },
       { l: "Hipertensão estágio 3", v: pa["Hipertensão Estágio 3"] ?? 0, c: C.PRIORIDADE },
+      ...((pa["Não realizado"] ?? 0) > 0 ? [{ l: "Não realizado", v: pa["Não realizado"] ?? 0, c: C.NR_ESCURO }] : []),
     ];
     const max = Math.max(1, ...barras.map((b) => b.v));
     const labelW = 2.5, trackX = MX + 0.3 + labelW, trackW = lw - 0.6 - labelW - 0.7, rowH = (h - 0.5) / barras.length;
@@ -463,6 +469,39 @@ export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[]) 
   });
   s6.addText("A atuação preventiva sobre esse perfil tende a reduzir afastamentos e custos assistenciais no médio prazo.", {
     x: MX, y: TOP + iH + 0.4, w: CW, h: 0.7, fontSize: 18, italic: true, color: C.VERDE, fontFace: FONT, align: "center", valign: "middle",
+  });
+
+  // ---------------- 7+. RELAÇÃO NOMINAL ----------------
+  const corGrupo = { prioridade: C.PRIORIDADE, atencao: C.ATENCAO, esperado: C.OK } as const;
+  const corClasse: Record<string, string> = {
+    "Ótima": C.OK_ESCURO, Normal: C.OK, "PA Elevada": C.ATENCAO, "Hipertensão Estágio 1": C.ALERTA,
+    "Hipertensão Estágio 2": C.PRIORIDADE, "Hipertensão Estágio 3": C.PRIORIDADE,
+    "Pré-diabetes": C.ATENCAO, "Alterada pós-prandial": C.ALERTA, Diabetes: C.PRIORIDADE, "Não realizado": C.NR_ESCURO,
+  };
+  const op = opcoes ?? OPCOES_PADRAO;
+  montarRelacaoNominal(triagens, op).forEach((pg) => {
+    const s = novaPagina("Relação nominal dos colaboradores");
+    const cor = corGrupo[pg.grupo];
+    s.addShape("ellipse", { x: MX, y: TOP - 0.05, w: 0.22, h: 0.22, fill: { color: cor }, line: { color: cor, width: 0 } });
+    s.addText(tituloPaginaRelacao(pg), { x: MX + 0.32, y: TOP - 0.2, w: CW - 0.4, h: 0.5, fontSize: 18, bold: true, color: cor, fontFace: FONT, valign: "middle" });
+    const cab = (t: string) => ({ text: t, options: { bold: true, color: C.BRANCO, fill: { color: C.PETROLEO }, fontSize: 11 } });
+    const cel = (t: string, extra: any = {}) => ({ text: t, options: { fontSize: 11, color: C.PETROLEO, ...extra } });
+    const etiqueta = (valor: string, classe: string) => ({ text: [
+      { text: `${valor}  `, options: { color: C.PETROLEO } },
+      { text: classe, options: { bold: true, color: corClasse[classe] ?? C.CINZA } },
+    ], options: { fontSize: 11 } });
+    const linhas = [
+      [cab("Nome completo"), ...(op.cpfMascarado ? [cab("CPF")] : []), cab("PA"), cab("Glicemia"), cab("Situação")],
+      ...pg.linhas.map((l) => [
+        cel(l.nome, { bold: true }), ...(op.cpfMascarado ? [cel(l.cpf ?? "—")] : []),
+        etiqueta(l.pa, l.paClasse), etiqueta(l.glicemia, l.gliClasse),
+        cel(l.situacao, { bold: true, color: l.encaminhado ? C.ATENCAO : C.OK }),
+      ]),
+    ];
+    const colW = op.cpfMascarado ? [3.4, 1.5, 3.2, 2.5, 1.533] : [4.3, 3.4, 2.6, 1.833];
+    s.addTable(linhas as any, { x: MX, y: TOP + 0.4, w: CW, colW, rowH: 0.36, margin: [0.03, 0.08, 0.03, 0.08], fontFace: FONT, valign: "middle",
+      border: { type: "solid", pt: 0.5, color: C.BORDA }, fill: { color: C.BRANCO }, autoPage: false });
+    nota(s, "Dado de saúde identificado: compartilhe apenas com a Medicina do Trabalho / responsáveis autorizados (LGPD). Triagem não substitui avaliação médica.");
   });
 
   const fname = `Saude_${safeName(acao.empresa?.nome ?? "Empresa")}_${acao.data_acao.split("-").reverse().join("-")}.pptx`;

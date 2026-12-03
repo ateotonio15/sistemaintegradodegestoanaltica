@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Mail, Save } from "lucide-react";
 import { maskCpf } from "../lib/saude-rules";
+import { valoresImplausiveis } from "../lib/relacao-nominal";
 import { useSaudeMutations, type Triagem } from "../hooks/useSaudeEmpresas";
 import { PaBadge } from "./PaBadge";
 
@@ -69,6 +70,9 @@ export function BioimpedanciaDialog({ open, onOpenChange, triagemBase, editing }
 
   const salvar = async (enviar: boolean) => {
     if (!form.nome || !form.acao_id || !form.empresa_id) return;
+    const p = buildPayload();
+    const avisos = valoresImplausiveis({ pas: p.pas_mmhg, pad: p.pad_mmhg, glicemia: p.glicemia_mg_dl });
+    if (avisos.length && !window.confirm(`${avisos.join("\n")}\n\nO valor está correto? Clique em OK para salvar mesmo assim.`)) return;
     setBusy(true);
     try {
       const saved = await upsertTriagem.mutateAsync(buildPayload());
