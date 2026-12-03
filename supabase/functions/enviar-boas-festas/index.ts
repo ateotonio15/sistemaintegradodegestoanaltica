@@ -43,22 +43,28 @@ Deno.serve(async (req) => {
     if (body?.teste_cadastro === true && !simular) {
       const { data: rs } = await db.from("user_roles").select("user_id").eq("role", "comum");
       const ids = [...new Set((rs ?? []).map((r: any) => r.user_id))];
-      const { data: rems } = await db.from("config_email_remetente_usuario").select("user_id, email_remetente").in("user_id", ids);
-      const emails = new Set<string>();
-      for (const id of ids) {
-        const rem = (rems ?? []).find((r: any) => r.user_id === id)?.email_remetente;
-        const { data: au } = await db.auth.admin.getUserById(id);
-        for (const e of [rem, au?.user?.email]) if (e && /@samel\.com\.br$/i.test(e)) { emails.add(e.toLowerCase()); break; }
-      }
-      const para = [...emails];
-      if (!para.length) return json({ error: "Nenhum e-mail do Cadastro encontrado" }, 400);
+      const { data: rems } = await db.from("config_email_remetente_usuario").select("user_id, nome_remetente, email_remetente, email_resposta").in("user_id", ids);
       const { data: g } = await db.from("config_email_relatorios").select("nome_remetente, email_remetente, email_resposta").eq("id", 1).maybeSingle();
-      const de = g?.email_remetente || Deno.env.get("SMTP_USER")!;
+      const geralDe = g?.email_remetente || Deno.env.get("SMTP_USER")!;
+      // Cada pessoa do Cadastro recebe o teste saindo do próprio remetente, como sairá para as empresas dela.
+      const vistos = new Set<string>(); const resultado: any[] = [];
       const assinatura = await carregarAssinaturaBoasFestas();
-      await enviarSmtp({ fromNome: g?.nome_remetente || "Grupo Samel", fromEmail: de, replyTo: g?.email_resposta || de, para,
-        assunto: "[TESTE] Boas Festas! — Grupo Samel", html: HTML, texto: TEXTO, anexos: [],
-        inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: Uint8Array.from(atob(BOAS_FESTAS_JPG_B64), c => c.charCodeAt(0)) }, assinatura] });
-      return json({ ok: true, teste: true, para });
+      const imagemTeste = Uint8Array.from(atob(BOAS_FESTAS_JPG_B64), c => c.charCodeAt(0));
+      for (const id of ids) {
+        const r: any = (rems ?? []).find((x: any) => x.user_id === id);
+        const { data: au } = await db.auth.admin.getUserById(id);
+        const para = [r?.email_remetente, au?.user?.email].find(e => e && /@samel\.com\.br$/i.test(e))?.toLowerCase();
+        if (!para || vistos.has(para)) continue; vistos.add(para);
+        const de = r?.email_remetente || geralDe;
+        try {
+          await enviarSmtp({ fromNome: r?.nome_remetente || g?.nome_remetente || "Grupo Samel", fromEmail: de, replyTo: r?.email_resposta || de, para: [para],
+            assunto: "[TESTE] Boas Festas! — Grupo Samel", html: HTML, texto: TEXTO, anexos: [],
+            inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: imagemTeste }, assinatura] });
+          resultado.push({ para, de, situacao: "enviado" });
+        } catch (e) { resultado.push({ para, de, situacao: "falhou", erro: String(e) }); }
+      }
+      if (!resultado.length) return json({ error: "Nenhum e-mail do Cadastro encontrado" }, 400);
+      return json({ ok: true, teste: true, resultado });
     }
 
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date());
