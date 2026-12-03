@@ -5,7 +5,7 @@ import { z } from "npm:zod@3";
 import { enviarSmtp, type Anexo } from "../_shared/smtp.ts";
 import { dataCorteMovimentacao } from "../_shared/data-corte.ts";
 import { montarVariaveis, renderizarModelo, temVariavel } from "../_shared/email-modelo-render.ts";
-import { montarLayoutRelatorio, temFechamentoRelatorio } from "../_shared/relatorio-email-layout.ts";
+import { montarLayoutRelatorio, resolverFechamentoEnvio } from "../_shared/relatorio-email-layout.ts";
 import { CENARIOS_ENVIO, montarEmailCenario, sugerirCenario, validarEscolhaCenario } from "../_shared/cenario-envio.ts";
 import { baixarRelatorioPortal, validarContratoPortal, RELATORIOS_PORTAL } from "../_shared/portal-empresa-relatorios.ts";
 import { concluirEnvioRelatorio } from "../_shared/registrar-envio-relatorio.ts";
@@ -31,6 +31,8 @@ const Body = z.object({
   // "Editar envio": vale só para este e-mail; o Modelo salvo não muda.
   assunto_editado: z.string().trim().min(3).max(300).optional(),
   corpo_editado: z.string().trim().min(10).max(20000).optional(),
+  // Despedida ajustada só para este envio; texto vazio envia sem despedida.
+  fechamento_editado: z.string().trim().max(2000).optional(),
 });
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47];
@@ -165,12 +167,12 @@ Deno.serve(async (req) => {
         hojeISO: hojeManaus(), usuario: perfilEnvio?.display_name, justificativa: cenario === "financeiro" ? parsed.data.justificativa : "",
       });
       const r = renderizarModelo(modelo, dados);
-      const editado = !!(parsed.data.assunto_editado || parsed.data.corpo_editado);
+      const editado = !!(parsed.data.assunto_editado || parsed.data.corpo_editado || parsed.data.fechamento_editado !== undefined);
       assunto = parsed.data.assunto_editado ?? r.assunto;
       texto = parsed.data.corpo_editado ?? r.corpo;
       fonte = modelo.fonte;
       // Uma despedida digitada neste envio tem prioridade; sem ela, mantém a do modelo.
-      fechamento = parsed.data.corpo_editado !== undefined && temFechamentoRelatorio(parsed.data.corpo_editado) ? null : r.fechamento;
+      fechamento = resolverFechamentoEnvio({ fechamentoEditado: parsed.data.fechamento_editado, corpoEditado: parsed.data.corpo_editado, fechamentoModelo: r.fechamento, texto });
       if (temVariavel(assunto) || temVariavel(texto) || temVariavel(fechamento ?? "")) return json({ error: "O e-mail ainda contém códigos de variável ({{...}}). Corrija antes de enviar." }, 400);
       // Variável sem dado só bloqueia se o texto final ainda depende dela (sem edição manual).
       if (r.faltando.length && !editado) return json({ error: "Existem informações obrigatórias não preenchidas.", faltando: r.faltando }, 400);

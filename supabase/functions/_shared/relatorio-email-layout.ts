@@ -26,3 +26,20 @@ export function montarLayoutRelatorio(texto: string, cidResumo: string | null, o
   const textoCompleto = corpoParaTexto(fechamento.trim() ? [mensagem.trimEnd(), fechamento].join("\n\n") : mensagem.trimEnd());
   return { html, textoCompleto };
 }
+
+/**
+ * Decide a despedida final ("Texto acima da assinatura") de um envio.
+ * Prioridade: texto digitado neste envio > despedida escrita dentro do corpo editado > despedida do modelo.
+ * Texto vazio remove a despedida; null/ausente mantém o comportamento do modelo.
+ */
+export function resolverFechamentoEnvio(opcoes: {
+  fechamentoEditado?: string | null;
+  corpoEditado?: string | null;
+  fechamentoModelo?: string | null;
+  texto: string;
+}): string {
+  if (typeof opcoes.fechamentoEditado === "string") return opcoes.fechamentoEditado;
+  const partes = separarFechamentoRelatorio(opcoes.texto);
+  if (typeof opcoes.corpoEditado === "string" && temFechamentoRelatorio(opcoes.corpoEditado)) return partes.fechamento;
+  return opcoes.fechamentoModelo ?? partes.fechamento;
+}

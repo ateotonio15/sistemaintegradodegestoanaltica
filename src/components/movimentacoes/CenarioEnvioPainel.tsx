@@ -14,9 +14,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { VARIAVEIS_MODELO } from "@/lib/email-modelos";
 import { CENARIOS_ENVIO, LISTA_CENARIOS, type CenarioEnvio } from "../../../supabase/functions/_shared/cenario-envio";
 import { montarVariaveis, renderizarModelo, corpoParaHtml, temVariavel, cssFonteEmail } from "../../../supabase/functions/_shared/email-modelo-render";
-import { separarFechamentoRelatorio, temFechamentoRelatorio } from "../../../supabase/functions/_shared/relatorio-email-layout";
+import { separarFechamentoRelatorio, resolverFechamentoEnvio } from "../../../supabase/functions/_shared/relatorio-email-layout";
 
-export interface EscolhaCenario { cenario: CenarioEnvio; justificativa: string; motivoAlteracao: string; assuntoEditado?: string; corpoEditado?: string; modeloId?: string; bloqueio?: string | null }
+export interface EscolhaCenario { cenario: CenarioEnvio; justificativa: string; motivoAlteracao: string; assuntoEditado?: string; corpoEditado?: string; fechamentoEditado?: string; modeloId?: string; bloqueio?: string | null }
 
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const descricao = (k: string) => VARIAVEIS_MODELO.find(v => v.chave === k)?.descricao ?? k;
@@ -53,10 +53,8 @@ export function CenarioEnvioPainel({ movimentacaoId, sugerido, valor, onChange, 
   const assunto = valor.assuntoEditado ?? r?.assunto ?? "";
   const corpo = valor.corpoEditado ?? r?.corpo ?? "";
   const partes = separarFechamentoRelatorio(corpo);
-  const fechamento = valor.corpoEditado !== undefined && temFechamentoRelatorio(valor.corpoEditado)
-    ? partes.fechamento
-    : (r?.fechamento ?? partes.fechamento);
-  const editado = valor.assuntoEditado !== undefined || valor.corpoEditado !== undefined;
+  const fechamento = resolverFechamentoEnvio({ fechamentoEditado: valor.fechamentoEditado, corpoEditado: valor.corpoEditado, fechamentoModelo: r?.fechamento ?? null, texto: corpo });
+  const editado = valor.assuntoEditado !== undefined || valor.corpoEditado !== undefined || valor.fechamentoEditado !== undefined;
   const faltando = editado ? [] : (r?.faltando ?? []).filter(k => !(k === "justificativa_envio" && valor.cenario === "financeiro"));
   const esperados = (modelo?.anexos_esperados ?? []) as string[];
   const temPdf = anexos.some(a => /\.pdf$/i.test(a));
@@ -67,9 +65,9 @@ export function CenarioEnvioPainel({ movimentacaoId, sugerido, valor, onChange, 
     : faltando.length ? `Existem informações obrigatórias não preenchidas: ${faltando.map(descricao).join(", ")}.`
     : anexoFaltando.length ? `Anexo obrigatório não encontrado: ${anexoFaltando.join(", ")}.`
     : !destinatarios.trim() ? "Destinatário não encontrado."
-    : temVariavel(assunto) || temVariavel(corpo) ? "O e-mail ainda contém códigos de variável." : null;
+    : temVariavel(assunto) || temVariavel(corpo) || temVariavel(fechamento) ? "O e-mail ainda contém códigos de variável." : null;
   useEffect(() => { if (bloqueio !== (valor.bloqueio ?? null)) onChange({ ...valor, bloqueio }); }, [bloqueio]); // eslint-disable-line react-hooks/exhaustive-deps
-  const trocarCenario = (c: CenarioEnvio) => onChange({ ...valor, cenario: c, modeloId: undefined, assuntoEditado: undefined, corpoEditado: undefined });
+  const trocarCenario = (c: CenarioEnvio) => onChange({ ...valor, cenario: c, modeloId: undefined, assuntoEditado: undefined, corpoEditado: undefined, fechamentoEditado: undefined });
 
   return <div className="space-y-3 rounded-md border border-primary/30 bg-primary/5 p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -92,7 +90,7 @@ export function CenarioEnvioPainel({ movimentacaoId, sugerido, valor, onChange, 
       </Select>
     </div>}
     {(modelos.data?.length ?? 0) > 0 && <div className="space-y-1"><Label htmlFor="modelo-envio">Modelo de e-mail</Label>
-      <Select disabled={disabled} value={modelo?.id ?? ""} onValueChange={id => onChange({ ...valor, modeloId: id, assuntoEditado: undefined, corpoEditado: undefined })}>
+      <Select disabled={disabled} value={modelo?.id ?? ""} onValueChange={id => onChange({ ...valor, modeloId: id, assuntoEditado: undefined, corpoEditado: undefined, fechamentoEditado: undefined })}>
         <SelectTrigger id="modelo-envio"><SelectValue placeholder="Escolha o modelo" /></SelectTrigger>
         <SelectContent>{modelos.data!.map(m => <SelectItem key={m.id} value={m.id}>{m.nome} (v{m.versao}) — {CENARIOS_ENVIO[m.cenario as CenarioEnvio]?.rotulo ?? m.cenario}</SelectItem>)}</SelectContent>
       </Select>
@@ -126,8 +124,11 @@ export function CenarioEnvioPainel({ movimentacaoId, sugerido, valor, onChange, 
       <DialogHeader><DialogTitle>Editar envio</DialogTitle><DialogDescription>As alterações valem só para este e-mail. O modelo salvo não muda. Destinatários e cópia são ajustados nos campos da janela.</DialogDescription></DialogHeader>
       <div className="space-y-1"><Label htmlFor="ed-assunto">Assunto</Label><Input id="ed-assunto" value={assunto} onChange={e => onChange({ ...valor, assuntoEditado: e.target.value })} /></div>
       <div className="space-y-1"><Label htmlFor="ed-corpo">Corpo</Label><Textarea id="ed-corpo" rows={12} value={corpo} onChange={e => onChange({ ...valor, corpoEditado: e.target.value })} /></div>
+      <div className="space-y-1"><Label htmlFor="ed-fechamento">Texto acima da assinatura</Label>
+        <Textarea id="ed-fechamento" rows={4} value={fechamento} placeholder="Ex.: Permanecerei à disposição.&#10;&#10;Cordialmente," onChange={e => onChange({ ...valor, fechamentoEditado: e.target.value })} />
+        <p className="text-xs text-muted-foreground">Fica entre o corpo e a assinatura. Deixe vazio para enviar sem esse texto.</p></div>
       <DialogFooter>
-        <Button variant="outline" onClick={() => { onChange({ ...valor, assuntoEditado: undefined, corpoEditado: undefined }); }}>Voltar ao texto do modelo</Button>
+        <Button variant="outline" onClick={() => { onChange({ ...valor, assuntoEditado: undefined, corpoEditado: undefined, fechamentoEditado: undefined }); }}>Voltar ao texto do modelo</Button>
         <Button onClick={() => setEditar(false)}>Concluir</Button>
       </DialogFooter>
     </DialogContent></Dialog>
