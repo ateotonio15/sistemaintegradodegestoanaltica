@@ -445,7 +445,7 @@ export default function Movimentacoes() {
 
   const upsert = useMutation({
     mutationFn: async (values: typeof emptyForm) => {
-      // Anexos não são mais obrigatórios para registrar a Data de Envio ao Financeiro.
+      // A data Financeiro exige anexos; o servidor protege todos os caminhos de gravação.
       // Fechamento com e-mail ("Envio direto ao Financeiro"): acontece SOMENTE quando o
       // usuário aperta "Fechar sem ok da empresa". O "Salvar" normal grava a data e fecha
       // sem abrir nenhuma janela de e-mail.
@@ -486,6 +486,26 @@ export default function Movimentacoes() {
         tipo_movimentacao: values.tipo_movimentacao,
       };
       if (editingId) {
+        const grupoDestino = empresaGrupoMap?.get(values.empresa_id);
+        if (payload.data_envio_financeiro && grupoDestino && (!grupoDestino.principal_empresa_id || grupoDestino.principal_empresa_id === values.empresa_id)) {
+          const { data: membros, error: membrosError } = await supabase.from("grupos_financeiros_contratos")
+            .select("empresa_id").eq("grupo_id", grupoDestino.grupo_id).eq("ativo", true);
+          if (membrosError) throw membrosError;
+          const outras = (membros ?? []).map(m => m.empresa_id).filter(id => id !== values.empresa_id);
+          if (outras.length) {
+            const { data: destinos, error: destinosError } = await supabase.from("movimentacoes").select("id")
+              .in("empresa_id", outras).eq("mes_referencia", values.mes_referencia).eq("periodo", values.periodo).is("data_envio_financeiro", null);
+            if (destinosError) throw destinosError;
+            if (destinos?.length) {
+              const { data: anexos, error: anexosError } = await supabase.from("anexos_movimentacao").select("movimentacao_id")
+                .in("movimentacao_id", destinos.map(m => m.id));
+              if (anexosError) throw anexosError;
+              if (destinos.some(m => !anexos?.some(a => a.movimentacao_id === m.id))) {
+                throw new Error('Anexe os relatórios de todos os contratos do grupo antes de preencher a data "Financeiro".');
+              }
+            }
+          }
+        }
         const { error } = await supabase.from("movimentacoes").update(payload).eq("id", editingId);
         if (error) throw error;
       } else {
@@ -545,7 +565,8 @@ export default function Movimentacoes() {
               periodo: values.periodo,
               data_envio_empresa: payload.data_envio_empresa,
               data_retorno_empresa: payload.data_retorno_empresa,
-              data_envio_financeiro: payload.data_envio_financeiro,
+              // Movimentação nova ainda não tem anexos próprios; não pode nascer fechada.
+              data_envio_financeiro: null,
               observacoes: payload.observacoes,
               responsavel_movimentacao: payload.responsavel_movimentacao ?? null,
               tipo_movimentacao: values.tipo_movimentacao,

@@ -10,6 +10,7 @@ import { CENARIOS_ENVIO, montarEmailCenario, sugerirCenario, validarEscolhaCenar
 import { baixarRelatorioPortal, validarContratoPortal, RELATORIOS_PORTAL } from "../_shared/portal-empresa-relatorios.ts";
 import { concluirEnvioRelatorio } from "../_shared/registrar-envio-relatorio.ts";
 import { BUCKET_ENVIOS, bytesPorCaminho, montarItensEnvio, type AnexoEnviado, type DestinoEnvio } from "../_shared/envios-empresa.ts";
+import { anexarRelatoriosFechamento, salvarAnexoFechamento } from "../_shared/fechamento-anexos.ts";
 
 const Body = z.object({
   movimentacao_id: z.string().uuid(),
@@ -202,11 +203,16 @@ Deno.serve(async (req) => {
     const movimentacoesEnviadas = [movimentacao_id];
     let movsGrupo: { id: string; empresa_id: string; mes_referencia: string; periodo: string | null }[] = [];
     if (membros.length) {
-      const { data: movsGrupoRes, error: erroGrupo } = await userClient.from("movimentacoes")
+      let queryGrupo = userClient.from("movimentacoes")
         .select("id, empresa_id, mes_referencia, periodo")
         .in("empresa_id", membros.map(m => m.empresa_id)).eq("mes_referencia", mov.mes_referencia);
+      queryGrupo = mov.periodo === null ? queryGrupo.is("periodo", null) : queryGrupo.eq("periodo", mov.periodo);
+      const { data: movsGrupoRes, error: erroGrupo } = await queryGrupo;
       if (erroGrupo) throw erroGrupo;
       movsGrupo = (movsGrupoRes ?? []) as typeof movsGrupo;
+      if (cenario === "financeiro" && membros.some(m => !movsGrupo.some(mv => mv.empresa_id === m.empresa_id))) {
+        return json({ error: "Há contrato do grupo sem movimentação neste período. Prepare a movimentação antes de fechar." }, 409);
+      }
       movimentacoesEnviadas.push(...movsGrupo.map(m => m.id));
     }
     // Destino de cada arquivo: o do próprio contrato. Sem movimento do membro, vale o contexto do principal.
@@ -236,6 +242,10 @@ Deno.serve(async (req) => {
       paraFinal = [...new Map([...destinatarios, ...((fin?.para ?? []) as string[]), ...((fin?.cc ?? []) as string[])].map(e => [e.toLowerCase(), e])).values()];
     }
     const envioId = crypto.randomUUID();
+    if (cenario === "financeiro") {
+      await anexarRelatoriosFechamento(anexosEnviados, destinoPorContrato,
+        (arquivo, destino) => salvarAnexoFechamento(admin, userClient, u.user.id, arquivo, destino));
+    }
     let smtpConcluido = false;
     let erroRegistro: string | undefined;
     try { await concluirEnvioRelatorio(async () => { await enviarSmtp({
@@ -272,8 +282,9 @@ Deno.serve(async (req) => {
           // Envio direto ao Financeiro: usa a data já existente "Enviado Financ." (só se vazia).
           if (cenario === "financeiro") {
             const hoje = hojeManaus();
-            await admin.from("movimentacoes").update({ data_envio_financeiro: hoje }).eq("id", movimentacao_id).is("data_envio_financeiro", null);
-            await replicarFechamentoGrupo(admin, movimentacao_id, hoje);
+            const { error: fechamentoError } = await admin.from("movimentacoes").update({ data_envio_financeiro: hoje })
+              .in("id", movimentacoesEnviadas).is("data_envio_financeiro", null);
+            if (fechamentoError) throw fechamentoError;
           }
           return;
         }
@@ -282,7 +293,7 @@ Deno.serve(async (req) => {
       throw new Error(erroRegistro);
     });
     } catch (e) {
-      if (smtpConcluido) return json({ ok: true, enviado_em: hojeManaus(), registro_salvo: false, arquivo_salvo: false, aviso: erroRegistro }, 200);
+      if (smtpConcluido) return json({ ok: true, enviado_em: hojeManaus(), registro_salvo: false, arquivo_salvo: false, aviso: erroRegistro ?? "O e-mail foi enviado, mas o fechamento não foi concluído. Confira os anexos e a data Financeiro; não reenvie o e-mail." }, 200);
       // Falha do servidor de e-mail: devolve a mensagem para a tela mostrar o aviso, sem quebrar a página.
       return json({ error: e instanceof Error ? e.message : String(e), falha_envio: true }, 200);
     }
@@ -318,22 +329,3 @@ Deno.serve(async (req) => {
 });
 
 
-// Grupo Financeiro: o fechamento do contrato principal vale para todo o grupo
-// (mesma competência/período). Preenche só datas vazias; os anexos continuam
-// sendo de cada contrato (cada arquivo precisa ter o número do próprio contrato).
-async function replicarFechamentoGrupo(admin: any, movimentacaoId: string, data: string) {
-  const { data: mov } = await admin.from("movimentacoes").select("id, empresa_id, mes_referencia, periodo").eq("id", movimentacaoId).maybeSingle();
-  if (!mov) return;
-  const { data: vinc } = await admin.from("grupos_financeiros_contratos").select("grupo_id").eq("empresa_id", mov.empresa_id).eq("ativo", true).maybeSingle();
-  if (!vinc) return;
-  const { data: grupo } = await admin.from("grupos_financeiros").select("contrato_principal_empresa_id").eq("id", vinc.grupo_id).maybeSingle();
-  if (grupo?.contrato_principal_empresa_id && grupo.contrato_principal_empresa_id !== mov.empresa_id) return;
-  const { data: membros } = await admin.from("grupos_financeiros_contratos").select("empresa_id").eq("grupo_id", vinc.grupo_id).eq("ativo", true);
-  const outras = (membros ?? []).map((m: any) => m.empresa_id).filter((id: string) => id !== mov.empresa_id);
-  if (!outras.length) return;
-  let q = admin.from("movimentacoes").select("id, empresa_id").in("empresa_id", outras).eq("mes_referencia", mov.mes_referencia);
-  q = mov.periodo ? q.eq("periodo", mov.periodo) : q.is("periodo", null);
-  const { data: irmas } = await q;
-  if (!irmas?.length) return;
-  await admin.from("movimentacoes").update({ data_envio_financeiro: data }).in("id", irmas.map((i: any) => i.id)).is("data_envio_financeiro", null);
-}

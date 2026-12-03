@@ -1,5 +1,11 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Fechamento sem OK — anexos obrigatórios — 03/12
+- [x] Envio direto ao Financeiro anexa os mesmos bytes atualizados de PDF/Excel de cada contrato antes do SMTP; preserva versões, deduplica e bloqueia membro sem movimentação no mesmo período. Função atualizada sem disparar e-mails.
+- [x] Proteção no servidor para todas as novas datas Financeiro; Administradoras anexa antes da data, grupo com OK atualiza em uma única operação e novas movimentações do grupo ficam sem data até receber anexos.
+- [x] 55 testes aprovados; contrato 2444 aberto e sem anexos recusou a data 03/12/2026 na tela, recarga confirmou data vazia. Sem erros de compilação. Envio real com anexação no servidor não executado para não disparar e-mail; persistência/deduplicação cobertas por testes. Fechamentos antigos preservados.
+- [x] Pontos lidos: Editar Movimentação, fechamento com/sem OK, envio individual/lote/grupo, Administradoras (edição e envio), sincronização de anexos roteados e RPC enviar_movimentacao_ao_financeiro. Consultas de Financeiro, Portal, Meu Painel, Empresas e painéis apenas leem datas; a proteção comum cobre gravações pelo RPC e demais rotinas sem modificar permissões.
+
 ## Relatório de saúde — acesso Executivo — 03/12
 - [x] Liberar leitura das triagens individuais somente quando a empresa tem o usuário como Executiva Responsável; preservar escrita e demais perfis.
 - [x] Nove testes aprovados: isolamento por empresa, escrita bloqueada, demais perfis preservados e prevenção de relatório vazio. Banco confirmou 49 registros acessíveis para exec.jaina e zero empresas de outros Executivos. Apresentação real conferida com a sessão disponível (Admin); acesso à sessão exec.jaina não permitido para este usuário, portanto navegação com esse perfil não verificada.

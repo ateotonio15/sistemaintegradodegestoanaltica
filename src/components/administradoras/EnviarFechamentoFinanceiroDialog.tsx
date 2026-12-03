@@ -48,24 +48,30 @@ export function EnviarFechamentoFinanceiroDialog({ open, onOpenChange, empresas,
     const anexoIds: string[] = [];
     for (const l of linhas) {
       try {
-        const { data: movs } = await supabase.from("movimentacoes").select("id").eq("empresa_id", l.empresaId).eq("mes_referencia", mesRef).limit(1);
+        if (!l.arquivo?.blob.size) throw new Error("Relatório atualizado indisponível; a data Financeiro não foi preenchida.");
+        const periodo = l.dataCorte ? periodoDaDataCorte(Number(l.dataCorte)) : "01-05";
+        const { data: movs, error: consultaError } = await supabase.from("movimentacoes").select("id").eq("empresa_id", l.empresaId).eq("mes_referencia", mesRef).eq("periodo", periodo).limit(1);
+        if (consultaError) throw consultaError;
         let movId = movs?.[0]?.id as string | undefined;
         if (!movId) {
-          const { data, error } = await supabase.from("movimentacoes").upsert({ empresa_id: l.empresaId, mes_referencia: mesRef, periodo: l.dataCorte ? periodoDaDataCorte(Number(l.dataCorte)) : "01-05", data_envio_financeiro: hoje }, { onConflict: "empresa_id,mes_referencia,periodo" }).select("id").single();
+          const { data, error } = await supabase.from("movimentacoes").upsert({ empresa_id: l.empresaId, mes_referencia: mesRef, periodo }, { onConflict: "empresa_id,mes_referencia,periodo" }).select("id").single();
           if (error) throw error;
           movId = data.id;
-        } else {
-          const { error } = await supabase.from("movimentacoes").update({ data_envio_financeiro: hoje }).eq("id", movId);
-          if (error) throw error;
         }
+        if (!movId) throw new Error("Movimentação não encontrada.");
         if (l.arquivo) {
           const path = `${l.empresaId}/${movId}/${crypto.randomUUID()}.xlsx`;
           const { error: upErr } = await supabase.storage.from("anexos-movimentacoes").upload(path, l.arquivo.blob);
           if (upErr) throw upErr;
-          const { data: anexo, error: insErr } = await supabase.from("anexos_movimentacao").insert({ movimentacao_id: movId!, empresa_id: l.empresaId, nome_arquivo: l.arquivo.nome, storage_path: path, mime_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", tamanho_bytes: l.arquivo.blob.size, uploaded_by: user?.id ?? null }).select("id").single();
-          if (insErr) throw insErr;
+          const { data: anexo, error: insErr } = await supabase.from("anexos_movimentacao").insert({ movimentacao_id: movId, empresa_id: l.empresaId, nome_arquivo: l.arquivo.nome, storage_path: path, mime_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", tamanho_bytes: l.arquivo.blob.size, uploaded_by: user?.id ?? null }).select("id").single();
+          if (insErr) {
+            await supabase.storage.from("anexos-movimentacoes").remove([path]);
+            throw insErr;
+          }
           if (anexo?.id) anexoIds.push(anexo.id);
         }
+        const { error: dataError } = await supabase.from("movimentacoes").update({ data_envio_financeiro: hoje }).eq("id", movId).is("data_envio_financeiro", null);
+        if (dataError) throw dataError;
       } catch (e: any) { falhas.push(`${l.codigo}: ${e?.message ?? e}`); }
     }
     // Guarda também no Repositório de Envios (Utilitários), como nos envios às empresas.

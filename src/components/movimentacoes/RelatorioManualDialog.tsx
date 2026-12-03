@@ -111,8 +111,7 @@ export function RelatorioManualDialog({ movimentacaoId, empresaId = null, nome, 
   const concluirSemEmail = useMutation({
     mutationFn: async () => {
       const hoje = hojeLocalISO();
-      const { error } = await supabase.from("movimentacoes").update({ data_envio_financeiro: hoje }).eq("id", movimentacaoId).is("data_envio_financeiro", null);
-      if (error) throw error;
+      const ids = [movimentacaoId];
       // Grupo Financeiro: o fechamento do principal vale para os demais contratos do grupo.
       const db = supabase as any;
       const { data: mov } = await db.from("movimentacoes").select("id, empresa_id, mes_referencia, periodo").eq("id", movimentacaoId).maybeSingle();
@@ -127,12 +126,14 @@ export function RelatorioManualDialog({ movimentacaoId, empresaId = null, nome, 
             q = mov.periodo ? q.eq("periodo", mov.periodo) : q.is("periodo", null);
             const { data: irmas } = await q;
             if (irmas?.length) {
-              const { error: e2 } = await db.from("movimentacoes").update({ data_envio_financeiro: hoje }).in("id", irmas.map((i: any) => i.id)).is("data_envio_financeiro", null);
-              if (e2) throw e2;
+              ids.push(...irmas.map((i: any) => i.id));
             }
           }
         }
       }
+      // Uma única gravação: nenhum contrato fecha se algum destino não tiver anexos.
+      const { error } = await supabase.from("movimentacoes").update({ data_envio_financeiro: hoje }).in("id", ids).is("data_envio_financeiro", null);
+      if (error) throw error;
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["movimentacoes"] });
