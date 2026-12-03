@@ -4,7 +4,8 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { enviarSmtp, type Anexo } from "../_shared/smtp.ts";
 import { dataCorteMovimentacao } from "../_shared/data-corte.ts";
-import { montarVariaveis, renderizarModelo, temVariavel, corpoParaHtml, corpoParaTexto } from "../_shared/email-modelo-render.ts";
+import { montarVariaveis, renderizarModelo, temVariavel } from "../_shared/email-modelo-render.ts";
+import { montarLayoutRelatorio } from "../_shared/relatorio-email-layout.ts";
 import { CENARIOS_ENVIO, montarEmailCenario, sugerirCenario, validarEscolhaCenario } from "../_shared/cenario-envio.ts";
 import { baixarRelatorioPortal, validarContratoPortal, RELATORIOS_PORTAL } from "../_shared/portal-empresa-relatorios.ts";
 import { concluirEnvioRelatorio } from "../_shared/registrar-envio-relatorio.ts";
@@ -46,7 +47,6 @@ function decodificarPng(b64: string | undefined): Uint8Array | null {
 const json = (d: unknown, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] ?? c));
 
 function hojeManaus(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date());
@@ -173,7 +173,6 @@ Deno.serve(async (req) => {
     } else {
       ({ assunto, texto } = montarEmailCenario(cenario, { codigo, nome, corte, justificativa: parsed.data.justificativa }));
     }
-    const fechamento = ["Permanecerei à disposição.", "", "Cordialmente,"];
     // Assinatura: a da pessoa que enviou (quando cadastrada); senão, a padrão da Samel.
     let assinatura: Uint8Array | null = null;
     let assinaturaMime = "image/png";
@@ -188,12 +187,7 @@ Deno.serve(async (req) => {
     if (!assinatura) assinatura = Uint8Array.from(atob(ASSINATURA_PADRAO_B64), (c) => c.charCodeAt(0));
     // Resumo (última página do relatório) vai no corpo, entre o texto e a assinatura.
     const cidResumo = `resumo-${crypto.randomUUID()}@samel`;
-    const imgResumo = resumoPng ? `<img src="cid:${cidResumo}" width="760" alt="Resumo do relatório" style="width:760px;max-width:100%;height:auto;margin-top:8px;display:block">` : "";
-    const comFechamento = /cordialmente/i.test(texto);
-    const paragrafos = modeloInfo.id ? corpoParaHtml(texto) : texto.split("\n").filter(Boolean).map(l => `<p style="margin:0 0 12px">${esc(l)}</p>`).join("");
-    const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222">${paragrafos}${imgResumo}${comFechamento ? "" : '<p style="margin:20px 0 12px">Permanecerei à disposição.</p><p style="margin:0 0 8px">Cordialmente,</p>'}<img src="cid:assinatura-samel" width="540" alt="Assinatura Samel" style="width:540px;max-width:100%;height:auto"></div>`;
-    const textoBase = modeloInfo.id ? corpoParaTexto(texto) : texto;
-    const textoCompleto = comFechamento ? textoBase : [textoBase, "", ...fechamento].join("\n");
+    const { html, textoCompleto } = montarLayoutRelatorio(texto, resumoPng ? cidResumo : null);
 
     // Reconfere imediatamente antes do SMTP: alteração de contrato durante download bloqueia o envio.
     const { data: atual, error: erroAtual } = await userClient.from("movimentacoes").select("empresas(codigo_contrato)").eq("id", movimentacao_id).maybeSingle();

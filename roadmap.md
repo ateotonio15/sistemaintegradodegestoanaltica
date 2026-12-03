@@ -1,5 +1,9 @@
 # Roadmap — Primeiro pacote financeiro
 
+## E-mail de conferência — formato anterior — 03/12
+- [x] Restaurar sequência mensagem, resumo, despedida e assinatura em blocos separados, sem modificar anexos, modelos ou regras de envio; função de envio atualizada.
+- [x] Vinte testes aprovados; apresentação conferida no navegador sem disparar e-mails. Renderização no Outlook e recebimento real dependem do próximo envio autorizado.
+
 ## Movimentações — contratos suspensos — 03/12
 - [x] Manter suspensos na geração, lista e resumo; desligados permanecem fora, sem alterar regras de envio.
 - [x] Recuperar movimentações suspensas ausentes em dezembro (120, 2171 e 2432), sem datas/envios; AXES 120 conferida na prévia da Rose em 01–05, agora com 14 contratos.
