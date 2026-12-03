@@ -6,6 +6,7 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "sonner";
 import type { AcaoSaude, Triagem } from "../../hooks/useSaudeEmpresas";
 import {
   contarTriagens, resumoApresentacao, pctDe, opcoesGrupo, filtrarGrupo, GRUPO_MINIMO, type DimensaoGrupo,
@@ -139,10 +140,10 @@ function useDados(triagens: Triagem[]) {
 type Dados = ReturnType<typeof useDados>;
 
 // ---------------- slides ----------------
-function SlideCapa({ acao, total }: { acao: AcaoSaude; total: number }) {
+function SlideCapa({ acao, total, estatico }: { acao: AcaoSaude; total: number; estatico?: boolean }) {
   return (
     <div className="ap-pagina flex h-full w-full items-center px-6 sm:px-14" style={{ backgroundImage: `url(${bgCapaAsset.url})` }}>
-      <motion.div {...entrada(0)} className="max-w-[60%] space-y-3 pt-10 max-sm:max-w-full max-sm:rounded-2xl max-sm:bg-white/85 max-sm:p-4">
+      <motion.div {...entrada(0, estatico)} className="ap-capa-texto max-w-[60%] space-y-3 pt-10 max-sm:max-w-full max-sm:rounded-2xl max-sm:bg-white/85 max-sm:p-4">
         <h1 className="text-3xl font-bold leading-tight sm:text-[40px]" style={{ color: COR.petroleo }}>Resultados da Campanha de Saúde</h1>
         <p className="text-xl font-bold sm:text-[22px]" style={{ color: COR.verde }}>{(acao.empresa?.nome ?? "Empresa").toUpperCase()}</p>
         <p className="text-base" style={{ color: COR.petroleo }}>Apresentação à diretoria · Ação realizada em {dataBR(acao.data_acao)}</p>
@@ -174,7 +175,7 @@ function SlideNumeros({ d, n, ativo, estatico }: { d: Dados; n: number; ativo: b
   ];
   return (
     <Pagina titulo={r.tituloNumeros} n={n} nota={<>Base de cálculo: {r.basePa} aferições de PA e {r.baseGli} de glicemia. Resultados referem-se exclusivamente aos colaboradores avaliados nesta ação. <strong>Triagem não substitui avaliação médica.</strong></>}>
-      <div className="grid h-full grid-cols-1 content-center gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="ap-grid-numeros grid h-full grid-cols-1 content-center gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((k, i) => (
           <motion.div key={k.l} {...entrada(i, estatico)}>
             <Cartao onClick={estatico ? undefined : () => setAberto(i)} className="flex min-h-[180px] flex-col items-center justify-center text-center lg:min-h-[260px]">
@@ -229,7 +230,7 @@ function SlideGlicemia({ d, n, filtro, pequeno, estatico }: { d: Dados; n: numbe
     <Pagina titulo={pequeno ? "Glicemia" : r.tituloGlicemia} n={n} filtro={filtro}
       nota={!pequeno && <>Percentuais sobre {r.baseGli} {pl(r.baseGli, "glicemia realizada", "glicemias realizadas")}. {r.gliNR} {pl(r.gliNR, "colaborador sem aferição de glicemia ficou", "colaboradores sem aferição de glicemia ficaram")} fora do cálculo.</>}>
       {pequeno ? <GrupoPequeno /> : (
-        <div className="grid h-full grid-cols-1 gap-4 lg:grid-cols-[1.1fr_1fr]">
+        <div className="ap-grid-glicemia grid h-full grid-cols-1 gap-4 lg:grid-cols-[1.1fr_1fr]">
           <Cartao className="flex min-h-[300px] flex-col">
             {!estatico && <div className="ap-sem-print flex justify-end"><SeletorNumPct modo={modo} onChange={setModo} /></div>}
             <div className="min-h-0 flex-1">
@@ -327,7 +328,7 @@ function SlidePa({ d, n, filtro, pequeno, estatico }: { d: Dados; n: number; fil
     <Pagina titulo={pequeno ? "Pressão arterial" : r.tituloPa} n={n} filtro={filtro}
       nota={!pequeno && <>Percentuais sobre {r.basePa} aferidos. {r.paNR} {pl(r.paNR, "colaborador", "colaboradores")} sem aferição de PA.</>}>
       {pequeno ? <GrupoPequeno /> : (
-        <div className="grid h-full grid-cols-1 gap-4 lg:grid-cols-[1.25fr_1fr]">
+        <div className="ap-grid-pa grid h-full grid-cols-1 gap-4 lg:grid-cols-[1.25fr_1fr]">
           <Cartao className="flex min-h-[300px] flex-col">
             {!estatico && <div className="ap-sem-print flex justify-end"><SeletorNumPct modo={modo} onChange={setModo} /></div>}
             <div className="min-h-0 flex-1">
@@ -388,7 +389,7 @@ function SlideAgir({ d, n, filtro, pequeno, estatico }: { d: Dados; n: number; f
     <Pagina titulo={pequeno ? "Onde agir primeiro" : titulo} n={n} filtro={filtro}
       nota={!pequeno && "Contagens por indicador; um mesmo colaborador pode aparecer em mais de uma linha."}>
       {pequeno ? <GrupoPequeno /> : (
-        <div className="grid h-full grid-cols-1 gap-4 lg:grid-cols-[0.8fr_1.4fr]">
+        <div className="ap-grid-agir grid h-full grid-cols-1 gap-4 lg:grid-cols-[0.8fr_1.4fr]">
           <Cartao className="flex min-h-[280px] flex-col items-center justify-center">
             <div className="relative h-[220px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -448,7 +449,7 @@ function SlideImpacto({ n, estatico }: { n: number; estatico?: boolean }) {
   return (
     <Pagina titulo="Achados silenciosos hoje viram afastamentos amanhã" n={n}>
       <div className="flex h-full flex-col justify-center gap-6">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="ap-grid-impacto grid grid-cols-1 gap-4 lg:grid-cols-3">
           {IMPACTO.map((k, i) => (
             <motion.div key={k.t} {...entrada(i, estatico)} layout={!estatico}>
               <Cartao onClick={estatico ? undefined : () => setAberto((a) => (a === i ? null : i))} ativo={aberto === i} className="h-full">
@@ -543,7 +544,7 @@ export function ApresentacaoCampanha({ acao, triagens, opcoes: opcoesRelacao = O
     const gli = (n: number) => <SlideGlicemia key="g" d={dg} n={n} filtro={fu} pequeno={peq} estatico={estatico} />;
     const pa = (n: number) => <SlidePa key="p" d={dg} n={n} filtro={fu} pequeno={peq} estatico={estatico} />;
     return [
-      <SlideCapa key="c" acao={acao} total={geral.c.total} />,
+      <SlideCapa key="c" acao={acao} total={geral.c.total} estatico={estatico} />,
       <SlideNumeros key="n" d={geral} n={2} ativo={!estatico && idx === 1} estatico={estatico} />,
       paPrimeiro ? pa(3) : gli(3),
       paPrimeiro ? gli(4) : pa(4),
@@ -583,7 +584,25 @@ export function ApresentacaoCampanha({ acao, triagens, opcoes: opcoesRelacao = O
     return () => window.removeEventListener("keydown", onKey);
   }, [idx, ir, sair]);
 
-  const exportarPdf = () => { window.print(); };
+  const [preparandoPdf, setPreparandoPdf] = useState(false);
+  const exportarPdf = async () => {
+    setPreparandoPdf(true);
+    try {
+      await document.fonts.ready;
+      await Promise.all([bgCapaAsset.url, bgConteudoAsset.url].map(async (url) => {
+        const imagem = new Image();
+        imagem.src = url;
+        await imagem.decode();
+      }));
+      // Aguarda o tamanho definitivo dos gráficos antes de abrir a impressão.
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      window.print();
+    } catch {
+      toast.error("Não foi possível preparar o PDF. Tente novamente.");
+    } finally {
+      setPreparandoPdf(false);
+    }
+  };
 
   useEffect(() => {
     document.body.classList.add("ap-imprimindo");
@@ -608,7 +627,7 @@ export function ApresentacaoCampanha({ acao, triagens, opcoes: opcoesRelacao = O
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={exportarPdf}><FileDown className="mr-1 h-4 w-4" />Exportar PDF</Button>
+            <Button size="sm" variant="outline" onClick={exportarPdf} disabled={preparandoPdf}><FileDown className="mr-1 h-4 w-4" />{preparandoPdf ? "Preparando PDF…" : "Exportar PDF"}</Button>
             <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={() => exportRelatorioPptx(acao, triagens, opcoesRelacao)}><FileType className="mr-1 h-4 w-4" />PowerPoint</Button>
             <Button size="icon" variant="ghost" aria-label="Sair da apresentação" onClick={sair}><X className="h-5 w-5" /></Button>
           </div>

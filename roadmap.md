@@ -1,5 +1,9 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Análise de saúde — PDF CORPRINT — 03/12
+- [x] Isolar a disposição fixa das folhas do PDF dos tamanhos de tela e aguardar fontes/imagens; preservar dados, tela e Excel.
+- [x] Botão de impressão conferido em 890px e 1568px; seis páginas revisadas sem sobreposição, gráficos contidos nos quadros e disposição idêntica. Doze testes existentes aprovados; dados anônimos reproduziram os totais do PDF enviado porque a conta atual não lê as triagens individuais. Nenhum registro alterado; sem publicação.
+
 ## Boas Festas — data única — 03/12
 - [x] Retirada a condição de envio ao Financeiro para todos os contratos de dezembro; sete testes aprovados e função de envio atualizada, sem disparar e-mails agora.
 - [x] Unificar "Fechada" e "Diária" para envio às empresas somente em 23/12, horário de Manaus; demais condições e testes internos preservados.

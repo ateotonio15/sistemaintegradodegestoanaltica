@@ -951,6 +951,21 @@
 .ap-cartao { background: #FFFFFF; box-shadow: 0 2px 10px rgba(30, 58, 76, 0.08); }
 .ap-print { position: fixed; left: -20000px; top: 0; width: 1280px; pointer-events: none; }
 .ap-print-pagina { width: 1280px; height: 720px; overflow: hidden; }
+/* A folha tem tamanho fixo: não deve herdar os pontos de quebra do celular
+   nem os pontos de quebra do modo de impressão do navegador. */
+.ap-print .ap-pagina { height: 100%; min-height: 0; padding: 32px 40px 12px; }
+.ap-print .ap-pagina > div:first-child { flex-direction: row; }
+.ap-print .ap-pagina h2 { font-size: 34px; }
+.ap-print .ap-grid-numeros { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ap-print .ap-grid-numeros .ap-cartao { min-height: 260px; }
+.ap-print .ap-grid-glicemia { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.ap-print .ap-grid-pa { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.ap-print .ap-grid-agir { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr); }
+.ap-print .ap-grid-impacto { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ap-print .ap-capa-texto { max-width: 60%; padding: 40px 0 0; background: none; }
+.ap-print .ap-capa-texto h1 { font-size: 40px; }
+.ap-print .ap-capa-texto > p:first-of-type { font-size: 22px; }
+.ap-print *, .ap-print *::before, .ap-print *::after { animation: none !important; transition: none !important; }
 @media print {
   @page { size: 1280px 720px; margin: 0; }
   body.ap-imprimindo > *:not(.ap-portal) { display: none !important; }
@@ -958,6 +973,7 @@
   body.ap-imprimindo .ap-print { position: static !important; left: 0 !important; }
   .ap-print-pagina { width: 1280px; height: 720px; overflow: hidden; break-after: page; page-break-after: always;
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ap-print-pagina:last-child { break-after: auto; page-break-after: auto; }
 }
 
 /* Painel "Contratos suspensos no período" — segue o tema */
