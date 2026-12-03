@@ -1,6 +1,7 @@
 # Roadmap — Primeiro pacote financeiro
 
 ## Boas Festas — data única — 03/12
+- [x] Retirada a condição de envio ao Financeiro para todos os contratos de dezembro; sete testes aprovados e função de envio atualizada, sem disparar e-mails agora.
 - [x] Unificar "Fechada" e "Diária" para envio às empresas somente em 23/12, horário de Manaus; demais condições e testes internos preservados.
 - [x] Seis testes aprovados (data única para os dois tipos, outros dias bloqueados, anos futuros e assinatura); regra disponibilizada no envio automático, sem disparar e-mails.
 

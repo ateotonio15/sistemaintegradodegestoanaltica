@@ -1,6 +1,6 @@
 // E-mail automático de Boas Festas para as empresas.
-// Regras: só fechamentos da competência de dezembro do ano corrente, com status
-// "Enviado ao financeiro" (data_envio_financeiro preenchida). Todos os tipos de
+// Regras: todos os fechamentos da competência de dezembro do ano corrente,
+// independentemente do status ou da data de envio ao financeiro. Todos os tipos de
 // movimentação enviam somente no dia 23/12, no horário de Manaus. Um único envio
 // por empresa por ano (tabela boas_festas_envios). Destinatários e cópias são os
 // mesmos usados no envio dos relatórios da movimentação.
@@ -9,7 +9,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { enviarSmtp } from "../_shared/smtp.ts";
 import { BOAS_FESTAS_JPG_B64 } from "./imagem.ts";
 import { carregarAssinaturaBoasFestas } from "./assinatura.ts";
-import { elegivel } from "./regras.ts";
+import { elegivel, selecionarCompetenciaBoasFestas } from "./regras.ts";
 
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const LIMITE_POR_EXECUCAO = 40;
@@ -68,9 +68,11 @@ Deno.serve(async (req) => {
     const hojeRef = simular && body?.hoje_teste ? String(body.hoje_teste) : hoje;
     if (!elegivel("", hojeRef, ano)) return json({ ok: true, motivo: "Envio às empresas somente em 23/12 (Manaus)", enviados: 0 });
 
-    const { data: movs, error } = await db.from("movimentacoes")
-      .select("id, empresa_id, tipo_movimentacao, data_envio_financeiro, empresas(nome, codigo_contrato, tipo_movimentacao, status_empresa, responsavel_user_id)")
-      .eq("mes_referencia", `${ano}-12`).not("data_envio_financeiro", "is", null);
+    const { data: movs, error } = await selecionarCompetenciaBoasFestas(
+      db.from("movimentacoes")
+        .select("id, empresa_id, tipo_movimentacao, empresas(nome, codigo_contrato, tipo_movimentacao, status_empresa, responsavel_user_id)"),
+      ano,
+    );
     if (error) return json({ error: error.message }, 500);
     const { data: ja } = await db.from("boas_festas_envios").select("empresa_id").eq("ano", ano);
     const enviados = new Set((ja ?? []).map((r: any) => r.empresa_id));
