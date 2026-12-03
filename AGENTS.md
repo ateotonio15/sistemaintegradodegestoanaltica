@@ -34,4 +34,3 @@
 - Suspended contracts go to Financeiro via `processar_contratos_suspensos` (logged); no fake movements, no `data_envio_financeiro`; late reactivation closes with no alert.
 - Portal Financeiro read API: edge `siga-api` (HMAC, GET only) calls SECURITY INVOKER `public.integracao_*` wrappers over the `integracao` schema; security relies on that schema never granting USAGE to anon/authenticated/PUBLIC, so never switch wrappers to SECURITY DEFINER, and `status_faturamento_competencia` must keep delegating to `integracao._status_faturamento_core` so screen and API share one billing status.
 - Assinaturas: client-side image stamping (not legal e-signature); placement via `src/lib/assinatura-localizar.ts`; low confidence never auto-signs.
-- Holiday greeting emails: hourly cron (December only) calls `enviar-boas-festas` with a config_sync token; `boas_festas_envios` (unique empresa/ano) is claimed before SMTP and released on failure, so no company gets duplicates.

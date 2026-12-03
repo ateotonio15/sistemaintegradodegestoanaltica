@@ -1,0 +1,1 @@
+- Holiday greeting emails: hourly December cron calls this function with a config_sync token; boas_festas_envios (unique empresa/ano) is claimed before SMTP and released on failure, preventing duplicates.
