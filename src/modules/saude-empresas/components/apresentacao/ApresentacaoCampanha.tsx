@@ -497,11 +497,11 @@ function SlideRelacao({ pagina, n, cpf }: { pagina: PaginaRelacao; n: number; cp
         <table className="w-full table-fixed text-[14px]" style={{ color: COR.petroleo }}>
           <thead>
             <tr className="text-left text-[12px] uppercase tracking-wide" style={{ color: COR.cinza }}>
-              <th className={`px-5 py-2 ${cpf ? "w-[34%]" : "w-[40%]"}`}>Nome completo</th>
-              {cpf && <th className="w-[14%] px-2 py-2">CPF</th>}
-              <th className="w-[22%] px-2 py-2">PA</th>
-              <th className={`${cpf ? "w-[18%]" : "w-[22%]"} px-2 py-2`}>Glicemia</th>
-              <th className="w-[16%] px-2 py-2">Situação</th>
+              <th className={`px-5 py-2 ${cpf ? "w-[30%]" : "w-[36%]"}`}>Nome completo</th>
+              {cpf && <th className="w-[13%] px-2 py-2">CPF</th>}
+              <th className="w-[20%] px-2 py-2">PA</th>
+              <th className={`${cpf ? "w-[16%]" : "w-[20%]"} px-2 py-2`}>Glicemia</th>
+              <th className={`${cpf ? "w-[21%]" : "w-[24%]"} px-2 py-2`}>Situação</th>
             </tr>
           </thead>
           <tbody>
@@ -511,7 +511,7 @@ function SlideRelacao({ pagina, n, cpf }: { pagina: PaginaRelacao; n: number; cp
                 {cpf && <td className="whitespace-nowrap px-2">{l.cpf ?? "—"}</td>}
                 <td className="px-2"><span className="mr-1.5 tabular-nums">{l.pa}</span><Etiqueta t={l.paClasse} /></td>
                 <td className="px-2"><span className="mr-1.5 tabular-nums">{l.glicemia}</span><Etiqueta t={l.gliClasse} /></td>
-                <td className="px-2 font-semibold" style={{ color: l.encaminhado ? COR.atencao : COR.ok }}>{l.situacao}</td>
+                <td className="px-2 text-[13px] font-semibold leading-snug" style={{ color: l.encaminhado ? COR.atencao : COR.ok }}>{l.situacao}</td>
               </tr>
             ))}
           </tbody>

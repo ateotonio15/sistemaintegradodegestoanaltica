@@ -26,7 +26,7 @@ export interface LinhaNominal {
   nome: string; cpf: string | null;
   pa: string; paClasse: PaRotulo;
   glicemia: string; gliClasse: GliRotulo;
-  encaminhado: boolean; situacao: "Encaminhado" | "Dentro do esperado";
+  encaminhado: boolean; situacao: "Necessidade de acompanhamento" | "Dentro do esperado";
   grupo: GrupoPrioridade;
 }
 
@@ -61,7 +61,7 @@ export function linhaNominal(t: TriagemNominal, cpfMascarado: boolean): LinhaNom
     nome: nomeProprio(t.nome), cpf: cpfMascarado ? mascararCpf(t.cpf) : null,
     pa: paClasse === "Não realizado" ? "—" : `${t.pas_mmhg}/${t.pad_mmhg}`, paClasse,
     glicemia: gli ? `${Math.round(Number(t.glicemia_mg_dl))} mg/dL` : "—", gliClasse,
-    encaminhado, situacao: encaminhado ? "Encaminhado" : "Dentro do esperado", grupo,
+    encaminhado, situacao: encaminhado ? "Necessidade de acompanhamento" : "Dentro do esperado", grupo,
   };
 }
 

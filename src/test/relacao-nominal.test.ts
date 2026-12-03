@@ -31,6 +31,12 @@ describe("relação nominal da apresentação", () => {
     const p = montarRelacaoNominal(base, { ...OPCOES_PADRAO, somenteEncaminhados: true });
     expect(p.flatMap((x) => x.linhas).length).toBe(4);
   });
+  it("Situação traz a observação de necessidade de acompanhamento, nunca 'Encaminhado'", () => {
+    const linhas = montarRelacaoNominal(base, OPCOES_PADRAO).flatMap((x) => x.linhas);
+    expect(linhas.find((l) => l.nome === "Ana dos Santos")!.situacao).toBe("Necessidade de acompanhamento");
+    expect(linhas.find((l) => l.nome === "Zélia da Silva")!.situacao).toBe("Dentro do esperado");
+    expect(linhas.map((l) => l.situacao as string)).not.toContain("Encaminhado");
+  });
   it("desmarcar a relação nominal não gera nenhum slide", () => {
     expect(montarRelacaoNominal(base, { ...OPCOES_PADRAO, incluirRelacao: false })).toEqual([]);
   });

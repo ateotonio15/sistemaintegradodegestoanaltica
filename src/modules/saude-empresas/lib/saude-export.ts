@@ -153,7 +153,7 @@ export async function exportTriagensExcel(acao: AcaoSaude, triagens: Triagem[]) 
     { header: "HAS", key: "has", width: 9, align: "center" },
     { header: "DM", key: "dm", width: 9, align: "center" },
     { header: "RISCO", key: "risco", width: 12, align: "center" },
-    { header: "SITUAÇÃO", key: "situacao", width: 20, align: "center" },
+    { header: "SITUAÇÃO", key: "situacao", width: 30, align: "center" },
   ];
 
   aplicarLayoutSamel(
@@ -498,7 +498,7 @@ export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[], 
         cel(l.situacao, { bold: true, color: l.encaminhado ? C.ATENCAO : C.OK }),
       ]),
     ];
-    const colW = op.cpfMascarado ? [3.4, 1.5, 3.2, 2.5, 1.533] : [4.3, 3.4, 2.6, 1.833];
+    const colW = op.cpfMascarado ? [3.1, 1.4, 3.0, 2.3, 2.333] : [3.9, 3.2, 2.5, 2.533];
     s.addTable(linhas as any, { x: MX, y: TOP + 0.4, w: CW, colW, rowH: 0.36, margin: [0.03, 0.08, 0.03, 0.08], fontFace: FONT, valign: "middle",
       border: { type: "solid", pt: 0.5, color: C.BORDA }, fill: { color: C.BRANCO }, autoPage: false });
     nota(s, "Dado de saúde identificado: compartilhe apenas com a Medicina do Trabalho / responsáveis autorizados (LGPD). Triagem não substitui avaliação médica.");
