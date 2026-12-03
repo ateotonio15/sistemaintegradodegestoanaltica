@@ -1,7 +1,7 @@
 // E-mail automático de Boas Festas para as empresas.
 // Regras: só fechamentos da competência de dezembro do ano corrente, com status
-// "Enviado ao financeiro" (data_envio_financeiro preenchida). Movimentação "Fechada"
-// sai assim que o status muda; "Diária" sai somente no dia 23/12. Um único envio
+// "Enviado ao financeiro" (data_envio_financeiro preenchida). Todos os tipos de
+// movimentação enviam somente no dia 23/12, no horário de Manaus. Um único envio
 // por empresa por ano (tabela boas_festas_envios). Destinatários e cópias são os
 // mesmos usados no envio dos relatórios da movimentação.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -9,17 +9,13 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { enviarSmtp } from "../_shared/smtp.ts";
 import { BOAS_FESTAS_JPG_B64 } from "./imagem.ts";
 import { carregarAssinaturaBoasFestas } from "./assinatura.ts";
+import { elegivel } from "./regras.ts";
 
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const LIMITE_POR_EXECUCAO = 40;
 const HTML = `<div style="text-align:center"><img src="cid:boasfestas" alt="Boas Festas! O Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações." style="max-width:580px;width:100%;height:auto" /></div><div style="text-align:center;margin-top:24px"><img src="cid:assinatura-boas-festas" width="580" alt="Grupo Samel — Planos de Saúde. Contato: (92) 2129-2220." style="display:block;max-width:580px;width:100%;height:auto;margin:0 auto" /></div>`;
 const TEXTO = "Boas Festas!\n\nO Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações.\n\nAgradecemos pela parceria, confiança e caminhada ao nosso lado ao longo deste ano.\n\nCom carinho,\nGrupo Samel";
 const lista = (t: string | null | undefined) => [...new Set((t ?? "").split(/[,;\s]+/).map(e => e.trim()).filter(e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))];
-
-export function elegivel(tipo: string, hoje: string, ano: number): boolean {
-  if (!hoje.startsWith(`${ano}-12-`)) return false;
-  return tipo === "Diária" ? hoje === `${ano}-12-23` : true;
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -70,7 +66,7 @@ Deno.serve(async (req) => {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date());
     const ano = Number(body?.ano_teste && simular ? body.ano_teste : hoje.slice(0, 4));
     const hojeRef = simular && body?.hoje_teste ? String(body.hoje_teste) : hoje;
-    if (!hojeRef.startsWith(`${ano}-12-`)) return json({ ok: true, motivo: "Fora de dezembro", enviados: 0 });
+    if (!elegivel("", hojeRef, ano)) return json({ ok: true, motivo: "Envio às empresas somente em 23/12 (Manaus)", enviados: 0 });
 
     const { data: movs, error } = await db.from("movimentacoes")
       .select("id, empresa_id, tipo_movimentacao, data_envio_financeiro, empresas(nome, codigo_contrato, tipo_movimentacao, status_empresa, responsavel_user_id)")

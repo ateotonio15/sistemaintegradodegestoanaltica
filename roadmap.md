@@ -1,5 +1,9 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Boas Festas — data única — 03/12
+- [x] Unificar "Fechada" e "Diária" para envio às empresas somente em 23/12, horário de Manaus; demais condições e testes internos preservados.
+- [x] Seis testes aprovados (data única para os dois tipos, outros dias bloqueados, anos futuros e assinatura); regra disponibilizada no envio automático, sem disparar e-mails.
+
 ## E-mail de conferência — formato anterior — 03/12
 - [x] Restaurar sequência mensagem, resumo, despedida e assinatura em blocos separados, sem modificar anexos, modelos ou regras de envio; função de envio atualizada.
 - [x] Vinte testes aprovados; apresentação conferida no navegador sem disparar e-mails. Renderização no Outlook e recebimento real dependem do próximo envio autorizado.
