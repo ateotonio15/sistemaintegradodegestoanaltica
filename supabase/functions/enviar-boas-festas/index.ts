@@ -11,6 +11,8 @@ import { BOAS_FESTAS_JPG_B64 } from "./imagem.ts";
 
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const LIMITE_POR_EXECUCAO = 40;
+const HTML = `<div style="text-align:center"><img src="cid:boasfestas" alt="Boas Festas! O Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações." style="max-width:580px;width:100%;height:auto" /></div>`;
+const TEXTO = "Boas Festas!\n\nO Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações.\n\nAgradecemos pela parceria, confiança e caminhada ao nosso lado ao longo deste ano.\n\nCom carinho,\nGrupo Samel";
 const lista = (t: string | null | undefined) => [...new Set((t ?? "").split(/[,;\s]+/).map(e => e.trim()).filter(e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))];
 
 export function elegivel(tipo: string, hoje: string, ano: number): boolean {
@@ -34,6 +36,27 @@ Deno.serve(async (req) => {
       const { data: r } = await db.from("user_roles").select("role").eq("user_id", u.user.id).eq("role", "admin").maybeSingle();
       if (!r) return json({ error: "Sem permissão" }, 403);
       simular = true;
+    }
+
+    // Teste interno: envia o cartão só para a equipe do Cadastro, sem registrar envio a empresas.
+    if (body?.teste_cadastro === true && !simular) {
+      const { data: rs } = await db.from("user_roles").select("user_id").eq("role", "comum");
+      const ids = [...new Set((rs ?? []).map((r: any) => r.user_id))];
+      const { data: rems } = await db.from("config_email_remetente_usuario").select("user_id, email_remetente").in("user_id", ids);
+      const emails = new Set<string>();
+      for (const id of ids) {
+        const rem = (rems ?? []).find((r: any) => r.user_id === id)?.email_remetente;
+        const { data: au } = await db.auth.admin.getUserById(id);
+        for (const e of [rem, au?.user?.email]) if (e && /@samel\.com\.br$/i.test(e)) { emails.add(e.toLowerCase()); break; }
+      }
+      const para = [...emails];
+      if (!para.length) return json({ error: "Nenhum e-mail do Cadastro encontrado" }, 400);
+      const { data: g } = await db.from("config_email_relatorios").select("nome_remetente, email_remetente, email_resposta").eq("id", 1).maybeSingle();
+      const de = g?.email_remetente || Deno.env.get("SMTP_USER")!;
+      await enviarSmtp({ fromNome: g?.nome_remetente || "Grupo Samel", fromEmail: de, replyTo: g?.email_resposta || de, para,
+        assunto: "[TESTE] Boas Festas! — Grupo Samel", html: HTML, texto: TEXTO, anexos: [],
+        inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: Uint8Array.from(atob(BOAS_FESTAS_JPG_B64), c => c.charCodeAt(0)) }] });
+      return json({ ok: true, teste: true, para });
     }
 
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date());
@@ -86,8 +109,8 @@ Deno.serve(async (req) => {
         await enviarSmtp({
           fromNome: geral?.nome_remetente || "Grupo Samel", fromEmail, replyTo, para, cc,
           bcc: [fromEmail], assunto: "Boas Festas! — Grupo Samel",
-          html: `<div style="text-align:center"><img src="cid:boasfestas" alt="Boas Festas! O Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações." style="max-width:580px;width:100%;height:auto" /></div>`,
-          texto: "Boas Festas!\n\nO Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações.\n\nAgradecemos pela parceria, confiança e caminhada ao nosso lado ao longo deste ano.\n\nCom carinho,\nGrupo Samel",
+          html: HTML,
+          texto: TEXTO,
           anexos: [], inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: imagem }],
         });
         await db.from("boas_festas_envios").update({ status: "enviado", enviado_em: new Date().toISOString() }).eq("empresa_id", empresaId).eq("ano", ano);
