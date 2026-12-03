@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
     if (!hojeRef.startsWith(`${ano}-12-`)) return json({ ok: true, motivo: "Fora de dezembro", enviados: 0 });
 
     const { data: movs, error } = await db.from("movimentacoes")
-      .select("id, empresa_id, tipo_movimentacao, data_envio_financeiro, empresas(nome, codigo_contrato, tipo_movimentacao, status_empresa)")
+      .select("id, empresa_id, tipo_movimentacao, data_envio_financeiro, empresas(nome, codigo_contrato, tipo_movimentacao, status_empresa, responsavel_user_id)")
       .eq("mes_referencia", `${ano}-12`).not("data_envio_financeiro", "is", null);
     if (error) return json({ error: error.message }, 500);
     const { data: ja } = await db.from("boas_festas_envios").select("empresa_id").eq("ano", ano);
@@ -85,6 +85,16 @@ Deno.serve(async (req) => {
     const { data: geral } = await db.from("config_email_relatorios").select("nome_remetente, email_remetente, email_resposta").eq("id", 1).maybeSingle();
     const fromEmail = geral?.email_remetente || Deno.env.get("SMTP_USER")!;
     const replyTo = geral?.email_resposta || geral?.email_remetente || null;
+    const respIds = [...new Set([...porEmpresa.values()].map(ms => ms[0].empresas?.responsavel_user_id).filter(Boolean))];
+    const { data: remsResp } = respIds.length
+      ? await db.from("config_email_remetente_usuario").select("user_id, nome_remetente, email_remetente, email_resposta").in("user_id", respIds)
+      : { data: [] as any[] };
+    // Remetente: o responsável pelo contrato (se tiver e-mail configurado); senão, o remetente geral.
+    const remetenteDe = (uid: string | null) => {
+      const r: any = (remsResp ?? []).find((x: any) => x.user_id === uid && x.email_remetente);
+      return r ? { nome: r.nome_remetente || geral?.nome_remetente || "Grupo Samel", email: r.email_remetente, resposta: r.email_resposta || r.email_remetente }
+        : { nome: geral?.nome_remetente || "Grupo Samel", email: fromEmail, resposta: replyTo };
+    };
     const imagem = Uint8Array.from(atob(BOAS_FESTAS_JPG_B64), c => c.charCodeAt(0));
     const assinatura = !simular && porEmpresa.size ? await carregarAssinaturaBoasFestas() : null;
     const resultado: any[] = [];
@@ -100,7 +110,8 @@ Deno.serve(async (req) => {
       const comEmail = (rels ?? []).filter((r: any) => lista(r.destinatarios).length);
       const rel: any = comEmail.find((r: any) => idsDez.has(r.movimentacao_id)) ?? comEmail[0];
       const para = lista(rel?.destinatarios), cc = lista(rel?.cc).filter(e => !para.includes(e));
-      const item = { contrato: emp.codigo_contrato, empresa: emp.nome, tipo: ms[0].tipo, para, cc };
+      const rem = remetenteDe(emp.responsavel_user_id ?? null);
+      const item = { contrato: emp.codigo_contrato, empresa: emp.nome, tipo: ms[0].tipo, para, cc, remetente: rem.email };
       if (!para.length) { resultado.push({ ...item, situacao: "sem e-mail cadastrado" }); continue; }
       if (simular) { resultado.push({ ...item, situacao: "seria enviado" }); continue; }
 
@@ -110,8 +121,8 @@ Deno.serve(async (req) => {
       if (erroReserva) { resultado.push({ ...item, situacao: "já registrado" }); continue; }
       try {
         await enviarSmtp({
-          fromNome: geral?.nome_remetente || "Grupo Samel", fromEmail, replyTo, para, cc,
-          bcc: [fromEmail], assunto: "Boas Festas! — Grupo Samel",
+          fromNome: rem.nome, fromEmail: rem.email, replyTo: rem.resposta, para, cc,
+          bcc: [rem.email], assunto: "Boas Festas! — Grupo Samel",
           html: HTML,
           texto: TEXTO,
           anexos: [], inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: imagem }, ...(assinatura ? [assinatura] : [])],
