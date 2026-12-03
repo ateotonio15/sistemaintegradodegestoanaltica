@@ -628,7 +628,7 @@ export function ApresentacaoCampanha({ acao, triagens, opcoes: opcoesRelacao = O
           </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="outline" onClick={exportarPdf} disabled={preparandoPdf}><FileDown className="mr-1 h-4 w-4" />{preparandoPdf ? "Preparando PDF…" : "Exportar PDF"}</Button>
-            <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={() => exportRelatorioPptx(acao, triagens, opcoesRelacao)}><FileType className="mr-1 h-4 w-4" />PowerPoint</Button>
+            <Button size="sm" variant="ghost" className="max-sm:hidden" onClick={() => exportRelatorioPptx(acao, triagens, opcoesRelacao)}><FileType className="mr-1 h-4 w-4" />PowerPoint animado</Button>
             <Button size="icon" variant="ghost" aria-label="Sair da apresentação" onClick={sair}><X className="h-5 w-5" /></Button>
           </div>
         </div>

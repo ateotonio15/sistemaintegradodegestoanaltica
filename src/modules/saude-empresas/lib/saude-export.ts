@@ -8,11 +8,19 @@ import bgConteudoAsset from "@/assets/saude_bg_conteudo.png.asset.json";
 async function fetchDataUri(url: string): Promise<string> {
   const res = await fetch(url);
   const blob = await res.blob();
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  // Alguns assets têm extensão .png, mas seus bytes são JPEG. O MIME correto
+  // evita mídias com extensão divergente dentro do PPTX.
+  const mime = bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF
+    ? "image/jpeg"
+    : bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47
+      ? "image/png"
+      : blob.type;
   return await new Promise<string>((resolve, reject) => {
     const r = new FileReader();
     r.onloadend = () => resolve(r.result as string);
     r.onerror = reject;
-    r.readAsDataURL(blob);
+    r.readAsDataURL(new Blob([bytes], { type: mime }));
   });
 }
 
@@ -495,7 +503,7 @@ export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[], 
       ...pg.linhas.map((l) => [
         cel(l.nome, { bold: true }), ...(op.cpfMascarado ? [cel(l.cpf ?? "—")] : []),
         etiqueta(l.pa, l.paClasse), etiqueta(l.glicemia, l.gliClasse),
-        cel(l.situacao, { bold: true, color: l.encaminhado ? C.ATENCAO : C.OK }),
+        cel(l.situacao, { bold: true, color: l.encaminhado ? C.ATENCAO : C.OK, fontSize: 9 }),
       ]),
     ];
     const colW = op.cpfMascarado ? [3.1, 1.4, 3.0, 2.3, 2.333] : [3.9, 3.2, 2.5, 2.533];
@@ -505,5 +513,7 @@ export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[], 
   });
 
   const fname = `Saude_${safeName(acao.empresa?.nome ?? "Empresa")}_${acao.data_acao.split("-").reverse().join("-")}.pptx`;
-  await pptx.writeFile({ fileName: fname });
+  const { adicionarMovimentoPptx, baixarPptx } = await import("./pptx-animacoes");
+  const arquivo = await pptx.write({ outputType: "arraybuffer" }) as ArrayBuffer;
+  baixarPptx(await adicionarMovimentoPptx(arquivo), fname);
 }
