@@ -1,1 +1,2 @@
 - Holiday greeting emails: hourly December cron calls this function with a config_sync token; boas_festas_envios (unique empresa/ano) is claimed before SMTP and released on failure, preventing duplicates.
+- Greeting signatures use the original asset pointer and are fetched once per sending batch, validated and embedded by CID in both internal tests and company emails; simulations never fetch or send them.

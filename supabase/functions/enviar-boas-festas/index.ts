@@ -8,10 +8,11 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { enviarSmtp } from "../_shared/smtp.ts";
 import { BOAS_FESTAS_JPG_B64 } from "./imagem.ts";
+import { carregarAssinaturaBoasFestas } from "./assinatura.ts";
 
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const LIMITE_POR_EXECUCAO = 40;
-const HTML = `<div style="text-align:center"><img src="cid:boasfestas" alt="Boas Festas! O Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações." style="max-width:580px;width:100%;height:auto" /></div>`;
+const HTML = `<div style="text-align:center"><img src="cid:boasfestas" alt="Boas Festas! O Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações." style="max-width:580px;width:100%;height:auto" /></div><div style="text-align:center;margin-top:24px"><img src="cid:assinatura-boas-festas" width="580" alt="Grupo Samel — Planos de Saúde. Contato: (92) 2129-2220." style="display:block;max-width:580px;width:100%;height:auto;margin:0 auto" /></div>`;
 const TEXTO = "Boas Festas!\n\nO Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações.\n\nAgradecemos pela parceria, confiança e caminhada ao nosso lado ao longo deste ano.\n\nCom carinho,\nGrupo Samel";
 const lista = (t: string | null | undefined) => [...new Set((t ?? "").split(/[,;\s]+/).map(e => e.trim()).filter(e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))];
 
@@ -53,9 +54,10 @@ Deno.serve(async (req) => {
       if (!para.length) return json({ error: "Nenhum e-mail do Cadastro encontrado" }, 400);
       const { data: g } = await db.from("config_email_relatorios").select("nome_remetente, email_remetente, email_resposta").eq("id", 1).maybeSingle();
       const de = g?.email_remetente || Deno.env.get("SMTP_USER")!;
+      const assinatura = await carregarAssinaturaBoasFestas();
       await enviarSmtp({ fromNome: g?.nome_remetente || "Grupo Samel", fromEmail: de, replyTo: g?.email_resposta || de, para,
         assunto: "[TESTE] Boas Festas! — Grupo Samel", html: HTML, texto: TEXTO, anexos: [],
-        inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: Uint8Array.from(atob(BOAS_FESTAS_JPG_B64), c => c.charCodeAt(0)) }] });
+        inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: Uint8Array.from(atob(BOAS_FESTAS_JPG_B64), c => c.charCodeAt(0)) }, assinatura] });
       return json({ ok: true, teste: true, para });
     }
 
@@ -84,6 +86,7 @@ Deno.serve(async (req) => {
     const fromEmail = geral?.email_remetente || Deno.env.get("SMTP_USER")!;
     const replyTo = geral?.email_resposta || geral?.email_remetente || null;
     const imagem = Uint8Array.from(atob(BOAS_FESTAS_JPG_B64), c => c.charCodeAt(0));
+    const assinatura = !simular && porEmpresa.size ? await carregarAssinaturaBoasFestas() : null;
     const resultado: any[] = [];
 
     for (const [empresaId, ms] of [...porEmpresa].slice(0, LIMITE_POR_EXECUCAO)) {
@@ -111,7 +114,7 @@ Deno.serve(async (req) => {
           bcc: [fromEmail], assunto: "Boas Festas! — Grupo Samel",
           html: HTML,
           texto: TEXTO,
-          anexos: [], inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: imagem }],
+          anexos: [], inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: imagem }, ...(assinatura ? [assinatura] : [])],
         });
         await db.from("boas_festas_envios").update({ status: "enviado", enviado_em: new Date().toISOString() }).eq("empresa_id", empresaId).eq("ano", ano);
         resultado.push({ ...item, situacao: "enviado" });
