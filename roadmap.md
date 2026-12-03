@@ -1,5 +1,10 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Movimentações — contratos suspensos — 03/12
+- [x] Manter suspensos na geração, lista e resumo; desligados permanecem fora, sem alterar regras de envio.
+- [x] Recuperar movimentações suspensas ausentes em dezembro (120, 2171 e 2432), sem datas/envios; AXES 120 conferida na prévia da Rose em 01–05, agora com 14 contratos.
+- [x] Dezenove testes de visibilidade, primeira competência, Dashboard e regras de suspensos aprovados; prévia sem erros. Sem publicação nesta solicitação.
+
 ## Financeiro — otimização cenário 4 — 02/12
 - [x] Etapa 1: animações contínuas do Natal pausadas só no Financeiro; enfeites estáticos mantidos; outras telas inalteradas.
 - [x] Etapa 2: tabela exibe só linhas próximas da tela, sobre todos os registros; barra horizontal, busca, análise expandida, anexos e edição conferidos com conta de teste (sem salvar).

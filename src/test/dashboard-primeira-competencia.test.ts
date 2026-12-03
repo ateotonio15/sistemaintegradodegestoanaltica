@@ -26,6 +26,7 @@ beforeAll(async () => {
       ('55396822-23ae-4a6c-8522-671edf6b2257','${empresaId}','2026-11','01-05',null,null);
   `);
   await db.exec(readFileSync("drizzle/migrations/0067_dashboard_respeitar_primeira_competencia.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0129_dashboard_incluir_contratos_suspensos.sql", "utf8"));
 }, 30000);
 
 afterAll(async () => { await db.close(); });
@@ -48,5 +49,28 @@ describe("Dashboard Geral — contrato 2548 implantado em 10/10 após corte 05",
     await db.exec("SET test.user_id = ''");
     expect((await db.query("SELECT * FROM dashboard_movimentacoes('2026-11', '2026-11')")).rows).toEqual([]);
     await db.exec(`SET test.user_id = '${empresaId}'`);
+  });
+
+  it("inclui suspensos ativos nos totais sem inventar datas de envio", async () => {
+    await db.exec(`UPDATE empresas SET contrato_suspenso = true WHERE id = '${empresaId}'`);
+    try {
+      expect((await db.query("SELECT mes_referencia, data_envio_empresa, data_envio_financeiro FROM dashboard_movimentacoes('2026-11', '2026-11')")).rows)
+        .toEqual([{ mes_referencia: "2026-11", data_envio_empresa: null, data_envio_financeiro: null }]);
+    } finally {
+      await db.exec(`UPDATE empresas SET contrato_suspenso = false WHERE id = '${empresaId}'`);
+    }
+  });
+
+  it("exclui o desligado no mês da rescisão preservando o histórico anterior", async () => {
+    await db.exec(`UPDATE empresas SET status_empresa = 'Inativa', data_rescisao = '2026-12-03', contrato_suspenso = true WHERE id = '${empresaId}';
+      INSERT INTO movimentacoes VALUES ('6a8b3526-48fd-4e50-a216-f4e3bd605d49','${empresaId}','2026-12','01-05',null,null)`);
+    try {
+      expect((await db.query("SELECT * FROM dashboard_movimentacoes('2026-12', '2026-12')")).rows).toEqual([]);
+      expect((await db.query("SELECT mes_referencia FROM dashboard_movimentacoes('2026-11', '2026-11')")).rows)
+        .toEqual([{ mes_referencia: "2026-11" }]);
+    } finally {
+      await db.exec(`DELETE FROM movimentacoes WHERE id = '6a8b3526-48fd-4e50-a216-f4e3bd605d49';
+        UPDATE empresas SET status_empresa = 'Ativa', data_rescisao = null, contrato_suspenso = false WHERE id = '${empresaId}'`);
+    }
   });
 });

@@ -32,7 +32,7 @@ import {
   isPrioridadeAlertaIntenso,
 } from "@/lib/movimentacao-utils";
 import { formatDateBR } from "@/lib/date-utils";
-import { permiteCompetenciaMovimentacao } from "@/lib/movimentacao-primeira-competencia";
+import { participaMovimentacao } from "@/lib/movimentacao-primeira-competencia";
 import {
   statusFinanceiroColor,
   labelStatusFinanceiro,
@@ -188,13 +188,10 @@ export default function Movimentacoes() {
       if (movErr) throw movErr;
       const jaTem = new Set((existentes ?? []).map((m: any) => m.empresa_id));
 
-      let suspensosGer = 0;
       const novos: TablesInsert<"movimentacoes">[] = [];
       for (const e of (emps ?? []) as any[]) {
-        if (e.status_empresa === "Inativa") continue;
         if (jaTem.has(e.id)) continue;
-        if (e.contrato_suspenso) { suspensosGer++; continue; }
-        if (!permiteCompetenciaMovimentacao(e, filterMes)) continue;
+        if (!participaMovimentacao(e, filterMes)) continue;
 
         const tipo = e.tipo_movimentacao ?? "Fechada";
         let periodo: string | null = null;
@@ -225,7 +222,7 @@ export default function Movimentacoes() {
         description:
           (criadas > 0 || ativados > 0
             ? `${criadas} movimentação(ões) criada(s)${ativados > 0 ? ` • ${ativados} contrato(s) ativado(s)` : ""}.`
-            : "Todos os contratos já possuem movimentação nesta competência.") + (suspensosGer > 0 ? ` ${suspensosGer} contrato(s) suspenso(s) não participa(m).` : ""),
+            : "Todos os contratos já possuem movimentação nesta competência."),
       });
       queryClient.invalidateQueries({ queryKey: ["movimentacoes"] });
       queryClient.invalidateQueries({ queryKey: ["empresas"] });
@@ -626,9 +623,8 @@ export default function Movimentacoes() {
   const filtered = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
     const rows = movimentacoes.filter((m) => {
-      if ((m.empresas as any)?.status_empresa === "Inativa") return false;
       // Esconde contratos recém implantados antes da primeira competência válida
-      if (!permiteCompetenciaMovimentacao(m.empresas, m.mes_referencia)) return false;
+      if (!participaMovimentacao(m.empresas, m.mes_referencia)) return false;
       if (verSomenteSemEmpresa) return !m.empresas;
       const status = calcularStatus(m);
       if (filterPeriodo !== "all" && m.periodo !== filterPeriodo) return false;
@@ -1250,8 +1246,7 @@ export default function Movimentacoes() {
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {PERIODOS.map((p) => {
                 const items = movimentacoes.filter((m) => {
-                  if ((m.empresas as any)?.status_empresa === "Inativa") return false;
-                  if (!permiteCompetenciaMovimentacao(m.empresas, m.mes_referencia)) return false;
+                  if (!participaMovimentacao(m.empresas, m.mes_referencia)) return false;
                   return m.periodo === p;
                 });
                 const done = items.filter((m) => calcularStatus(m) === "Enviado ao financeiro").length;
