@@ -23,6 +23,7 @@ import { exportTriagensExcel } from "../lib/saude-export";
 import { ApresentacaoCampanha } from "../components/apresentacao/ApresentacaoCampanha";
 import { OpcoesApresentacaoDialog } from "../components/apresentacao/OpcoesApresentacaoDialog";
 import { OPCOES_PADRAO, type OpcoesRelacao } from "../lib/relacao-nominal";
+import { estadoTriagens } from "../lib/triagens-disponibilidade";
 
 const PA_ORDER = ["Ótima", "Normal", "PA Elevada", "Hipertensão Estágio 1", "Hipertensão Estágio 2", "Hipertensão Estágio 3", "Não realizado"] as const;
 const PA_COLORS: Record<string, string> = {
@@ -64,7 +65,7 @@ export default function SaudeAcaoTriagens() {
   const [opcoesRelacao, setOpcoesRelacao] = useState<OpcoesRelacao>(OPCOES_PADRAO);
 
   const { data: acao } = useAcao(acaoId);
-  const { data: triagens = [], isLoading } = useTriagens(acaoId);
+  const { data: triagens = [], isLoading, isError } = useTriagens(acaoId);
   const { deleteTriagem, enviarFichaEmail } = useSaudeMutations();
 
   const filteredTriagens = useMemo(() => {
@@ -138,6 +139,29 @@ export default function SaudeAcaoTriagens() {
 
   if (!acao) {
     return <div className="p-6 text-center text-muted-foreground">Carregando ação...</div>;
+  }
+
+  const disponibilidade = estadoTriagens(acao.total_atendidos, triagens.length, isLoading, isError);
+  if (disponibilidade !== "disponivel") {
+    return (
+      <div className="container mx-auto px-4 py-6 space-y-6">
+        <Button variant="ghost" asChild>
+          <Link to={`/saude-empresas/empresa/${acao.empresa_id}`}><ArrowLeft className="mr-2 h-4 w-4" />Voltar à empresa</Link>
+        </Button>
+        <h1 className="text-2xl font-bold">{acao.empresa?.nome} — {formatDateBR(acao.data_acao)}</h1>
+        <p className="text-lg font-semibold">{acao.total_atendidos} atendimentos registrados</p>
+        <div role="status" className="border-l-4 border-primary pl-4 space-y-3">
+          <p className="text-muted-foreground">
+            {disponibilidade === "carregando" ? "Carregando os dados do relatório…"
+              : disponibilidade === "erro" ? "Não foi possível carregar os dados do relatório. Tente atualizar."
+              : "Os atendimentos estão registrados, mas os detalhes não estão disponíveis para sua conta. O relatório não pode ser gerado sem esses dados."}
+          </p>
+          {disponibilidade !== "carregando" && <Button variant="outline" onClick={handleRefresh} disabled={refreshing}>
+            <RefreshCw className="mr-2 h-4 w-4" />Atualizar
+          </Button>}
+        </div>
+      </div>
+    );
   }
 
   const editRow = (t: Triagem) => { setEdit(t); setBioOpen(true); };
