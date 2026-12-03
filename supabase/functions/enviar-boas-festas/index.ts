@@ -1,0 +1,105 @@
+// E-mail automático de Boas Festas para as empresas.
+// Regras: só fechamentos da competência de dezembro do ano corrente, com status
+// "Enviado ao financeiro" (data_envio_financeiro preenchida). Movimentação "Fechada"
+// sai assim que o status muda; "Diária" sai somente no dia 23/12. Um único envio
+// por empresa por ano (tabela boas_festas_envios). Destinatários e cópias são os
+// mesmos usados no envio dos relatórios da movimentação.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { enviarSmtp } from "../_shared/smtp.ts";
+import { BOAS_FESTAS_JPG_B64 } from "./imagem.ts";
+
+const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+const LIMITE_POR_EXECUCAO = 40;
+const lista = (t: string | null | undefined) => [...new Set((t ?? "").split(/[,;\s]+/).map(e => e.trim()).filter(e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))];
+
+export function elegivel(tipo: string, hoje: string, ano: number): boolean {
+  if (!hoje.startsWith(`${ano}-12-`)) return false;
+  return tipo === "Diária" ? hoje === `${ano}-12-23` : true;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  try {
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const body = await req.json().catch(() => ({}));
+    let simular = body?.simular === true;
+    const { data: tk } = await db.from("config_sync").select("valor").eq("chave", "boas_festas_token").maybeSingle();
+    if (!tk?.valor || req.headers.get("x-sync-token") !== tk.valor) {
+      // Usuário Admin pode apenas simular (nunca dispara envios).
+      const auth = req.headers.get("Authorization") ?? "";
+      const { data: u } = await createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } }).auth.getUser();
+      if (!u?.user) return json({ error: "Unauthorized" }, 401);
+      const { data: r } = await db.from("user_roles").select("role").eq("user_id", u.user.id).eq("role", "admin").maybeSingle();
+      if (!r) return json({ error: "Sem permissão" }, 403);
+      simular = true;
+    }
+
+    const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date());
+    const ano = Number(body?.ano_teste && simular ? body.ano_teste : hoje.slice(0, 4));
+    const hojeRef = simular && body?.hoje_teste ? String(body.hoje_teste) : hoje;
+    if (!hojeRef.startsWith(`${ano}-12-`)) return json({ ok: true, motivo: "Fora de dezembro", enviados: 0 });
+
+    const { data: movs, error } = await db.from("movimentacoes")
+      .select("id, empresa_id, tipo_movimentacao, data_envio_financeiro, empresas(nome, codigo_contrato, tipo_movimentacao, status_empresa)")
+      .eq("mes_referencia", `${ano}-12`).not("data_envio_financeiro", "is", null);
+    if (error) return json({ error: error.message }, 500);
+    const { data: ja } = await db.from("boas_festas_envios").select("empresa_id").eq("ano", ano);
+    const enviados = new Set((ja ?? []).map((r: any) => r.empresa_id));
+
+    const porEmpresa = new Map<string, any[]>();
+    for (const m of movs ?? []) {
+      const emp = (m as any).empresas;
+      if (!emp || emp.status_empresa === "Inativa" || enviados.has(m.empresa_id)) continue;
+      const tipo = (m as any).tipo_movimentacao || emp.tipo_movimentacao || "Fechada";
+      if (!elegivel(tipo, hojeRef, ano)) continue;
+      porEmpresa.set(m.empresa_id, [...(porEmpresa.get(m.empresa_id) ?? []), { ...m, tipo }]);
+    }
+
+    const { data: geral } = await db.from("config_email_relatorios").select("nome_remetente, email_remetente, email_resposta").eq("id", 1).maybeSingle();
+    const fromEmail = geral?.email_remetente || Deno.env.get("SMTP_USER")!;
+    const replyTo = geral?.email_resposta || geral?.email_remetente || null;
+    const imagem = Uint8Array.from(atob(BOAS_FESTAS_JPG_B64), c => c.charCodeAt(0));
+    const resultado: any[] = [];
+
+    for (const [empresaId, ms] of [...porEmpresa].slice(0, LIMITE_POR_EXECUCAO)) {
+      const emp = ms[0].empresas;
+      // Destinatários: os do relatório desta movimentação; senão, o último envio de relatório da empresa.
+      const { data: rels } = await db.from("movimentacao_relatorios")
+        .select("movimentacao_id, destinatarios, cc, atualizado_em, movimentacoes!inner(empresa_id)")
+        .eq("movimentacoes.empresa_id", empresaId).not("destinatarios", "is", null)
+        .order("atualizado_em", { ascending: false }).limit(20);
+      const idsDez = new Set(ms.map((m: any) => m.id));
+      const comEmail = (rels ?? []).filter((r: any) => lista(r.destinatarios).length);
+      const rel: any = comEmail.find((r: any) => idsDez.has(r.movimentacao_id)) ?? comEmail[0];
+      const para = lista(rel?.destinatarios), cc = lista(rel?.cc).filter(e => !para.includes(e));
+      const item = { contrato: emp.codigo_contrato, empresa: emp.nome, tipo: ms[0].tipo, para, cc };
+      if (!para.length) { resultado.push({ ...item, situacao: "sem e-mail cadastrado" }); continue; }
+      if (simular) { resultado.push({ ...item, situacao: "seria enviado" }); continue; }
+
+      const { error: erroReserva } = await db.from("boas_festas_envios").insert({
+        empresa_id: empresaId, ano, movimentacao_id: ms[0].id, tipo_movimentacao: ms[0].tipo,
+        destinatarios: para.join(", "), cc: cc.join(", "), status: "enviando" });
+      if (erroReserva) { resultado.push({ ...item, situacao: "já registrado" }); continue; }
+      try {
+        await enviarSmtp({
+          fromNome: geral?.nome_remetente || "Grupo Samel", fromEmail, replyTo, para, cc,
+          bcc: [fromEmail], assunto: "Boas Festas! — Grupo Samel",
+          html: `<div style="text-align:center"><img src="cid:boasfestas" alt="Boas Festas! O Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações." style="max-width:580px;width:100%;height:auto" /></div>`,
+          texto: "Boas Festas!\n\nO Grupo Samel deseja a você, sua família e toda a sua equipe um Natal repleto de paz, amor e esperança, e um Ano Novo cheio de saúde, conquistas e realizações.\n\nAgradecemos pela parceria, confiança e caminhada ao nosso lado ao longo deste ano.\n\nCom carinho,\nGrupo Samel",
+          anexos: [], inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: imagem }],
+        });
+        await db.from("boas_festas_envios").update({ status: "enviado", enviado_em: new Date().toISOString() }).eq("empresa_id", empresaId).eq("ano", ano);
+        resultado.push({ ...item, situacao: "enviado" });
+      } catch (e) {
+        // Falha no envio: libera para tentar de novo na próxima execução.
+        await db.from("boas_festas_envios").delete().eq("empresa_id", empresaId).eq("ano", ano).eq("status", "enviando");
+        resultado.push({ ...item, situacao: "falhou", erro: String(e) });
+      }
+    }
+    return json({ ok: true, hoje: hojeRef, simular, resultado });
+  } catch (e) {
+    return json({ error: String(e) }, 500);
+  }
+});

@@ -911,6 +911,13 @@
       "when": 1796298740150,
       "tag": "0129_dashboard_incluir_contratos_suspensos",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1796308368415,
+      "tag": "0130_boas_festas_envios",
+      "breakpoints": true
     }
   ]
 }

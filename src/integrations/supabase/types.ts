@@ -880,6 +880,46 @@ export type Database = {
         }
         Relationships: []
       }
+      boas_festas_envios: {
+        Row: {
+          ano: number
+          cc: string
+          destinatarios: string
+          empresa_id: string
+          enviado_em: string
+          erro: string | null
+          id: string
+          movimentacao_id: string | null
+          status: string
+          tipo_movimentacao: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ano: number
+          cc?: string
+          destinatarios?: string
+          empresa_id: string
+          enviado_em?: string
+          erro?: string | null
+          id?: string
+          movimentacao_id?: string | null
+          status?: string
+          tipo_movimentacao?: string | null
+        }
+        Update: {
+          ano?: number
+          cc?: string
+          destinatarios?: string
+          empresa_id?: string
+          enviado_em?: string
+          erro?: string | null
+          id?: string
+          movimentacao_id?: string | null
+          status?: string
+          tipo_movimentacao?: string | null
+        }
+        Relationships: []
+      }
       cobrancas: {
         Row: {
           created_at: string
