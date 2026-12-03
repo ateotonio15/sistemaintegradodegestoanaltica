@@ -13,7 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { VARIAVEIS_MODELO } from "@/lib/email-modelos";
 import { CENARIOS_ENVIO, LISTA_CENARIOS, type CenarioEnvio } from "../../../supabase/functions/_shared/cenario-envio";
-import { montarVariaveis, renderizarModelo, corpoParaHtml, temVariavel } from "../../../supabase/functions/_shared/email-modelo-render";
+import { montarVariaveis, renderizarModelo, corpoParaHtml, temVariavel, cssFonteEmail } from "../../../supabase/functions/_shared/email-modelo-render";
+import { separarFechamentoRelatorio, temFechamentoRelatorio } from "../../../supabase/functions/_shared/relatorio-email-layout";
 
 export interface EscolhaCenario { cenario: CenarioEnvio; justificativa: string; motivoAlteracao: string; assuntoEditado?: string; corpoEditado?: string; modeloId?: string; bloqueio?: string | null }
 
@@ -29,7 +30,7 @@ export function CenarioEnvioPainel({ movimentacaoId, sugerido, valor, onChange, 
   const info = CENARIOS_ENVIO[valor.cenario];
   const alterado = valor.cenario !== sugerido;
   const modelos = useQuery({ queryKey: ["email-modelos-ativos"], queryFn: async () => {
-    const { data, error } = await supabase.from("email_modelos").select("id, nome, versao, cenario, assunto, corpo, destino, anexos_esperados, atualizado_em").eq("status", "ativo").order("atualizado_em", { ascending: false });
+    const { data, error } = await supabase.from("email_modelos").select("id, nome, versao, cenario, assunto, corpo, fonte, fechamento, destino, anexos_esperados, atualizado_em").eq("status", "ativo").order("atualizado_em", { ascending: false });
     if (error) throw error; return data ?? [];
   } });
   const emailsFin = useQuery({ queryKey: ["config-emails-financeiro"], enabled: valor.cenario === "financeiro", queryFn: async () => {
@@ -51,6 +52,10 @@ export function CenarioEnvioPainel({ movimentacaoId, sugerido, valor, onChange, 
   }, [modelo, fonte.data, perfil.data, valor.cenario, valor.justificativa, corte]);
   const assunto = valor.assuntoEditado ?? r?.assunto ?? "";
   const corpo = valor.corpoEditado ?? r?.corpo ?? "";
+  const partes = separarFechamentoRelatorio(corpo);
+  const fechamento = valor.corpoEditado !== undefined && temFechamentoRelatorio(valor.corpoEditado)
+    ? partes.fechamento
+    : (r?.fechamento ?? partes.fechamento);
   const editado = valor.assuntoEditado !== undefined || valor.corpoEditado !== undefined;
   const faltando = editado ? [] : (r?.faltando ?? []).filter(k => !(k === "justificativa_envio" && valor.cenario === "financeiro"));
   const esperados = (modelo?.anexos_esperados ?? []) as string[];
@@ -110,7 +115,10 @@ export function CenarioEnvioPainel({ movimentacaoId, sugerido, valor, onChange, 
         {cc.trim() && <p><span className="text-muted-foreground">CC: </span>{cc}</p>}
         <p><span className="text-muted-foreground">Assunto: </span><span className="font-medium">{assunto}</span></p>
       </div>
-      <div className="max-h-[45vh] overflow-y-auto rounded-md border p-3 text-sm [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: corpoParaHtml(corpo) }} />
+      <div className="max-h-[45vh] overflow-y-auto rounded-md border p-3 text-sm [&_ul]:list-disc [&_ul]:pl-5" style={{ fontFamily: cssFonteEmail(modelo?.fonte) }}>
+        <div dangerouslySetInnerHTML={{ __html: corpoParaHtml(partes.mensagem) }} />
+        <div dangerouslySetInnerHTML={{ __html: corpoParaHtml(fechamento) }} />
+      </div>
       <p className="text-sm"><span className="text-muted-foreground">Anexos ({anexos.length}): </span>{anexos.join(", ") || "nenhum"}</p>
       <DialogFooter><Button variant="outline" onClick={() => setVer(false)}>Fechar</Button></DialogFooter>
     </DialogContent></Dialog>

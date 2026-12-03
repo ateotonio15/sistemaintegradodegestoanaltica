@@ -5,6 +5,18 @@
  */
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
+/** Fontes seguras e amplamente suportadas pelos leitores de e-mail. */
+export const FONTES_EMAIL = [
+  { valor: "Arial", rotulo: "Arial", css: "Arial,sans-serif" },
+  { valor: "Times New Roman", rotulo: "Times New Roman", css: "'Times New Roman',Times,serif" },
+  { valor: "Georgia", rotulo: "Georgia", css: "Georgia,serif" },
+  { valor: "Verdana", rotulo: "Verdana", css: "Verdana,sans-serif" },
+  { valor: "Calibri", rotulo: "Calibri (Corpo)", css: "Calibri,'Segoe UI',sans-serif" },
+] as const;
+
+export const cssFonteEmail = (fonte?: string | null) =>
+  FONTES_EMAIL.find(f => f.valor === fonte)?.css ?? FONTES_EMAIL[0].css;
+
 export interface FonteVariaveis {
   empresa?: string | null; razaoSocial?: string | null; contrato?: string | number | null;
   mesReferencia?: string | null; periodo?: string | null; corte?: string | null;
@@ -40,14 +52,20 @@ export function montarVariaveis(f: FonteVariaveis): Record<string, string> {
 
 const RE = /\{\{\s*([^{}]*?)\s*\}\}/g;
 
-export function renderizarModelo(modelo: { assunto: string; corpo: string }, dados: Record<string, string>) {
+export function renderizarModelo(modelo: { assunto: string; corpo: string; fechamento?: string | null }, dados: Record<string, string>) {
   const faltando = new Set<string>();
   const trocar = (s: string) => (s ?? "").replace(RE, (_o, k: string) => {
     const v = dados[k];
     if (!v) faltando.add(k);
     return v ?? "";
   });
-  return { assunto: trocar(modelo.assunto).replace(/\s+/g, " ").trim(), corpo: trocar(modelo.corpo), faltando: [...faltando] };
+  return {
+    assunto: trocar(modelo.assunto).replace(/\s+/g, " ").trim(),
+    corpo: trocar(modelo.corpo),
+    // Null preserva modelos antigos: a despedida continua sendo lida do próprio corpo.
+    fechamento: modelo.fechamento == null ? null : trocar(modelo.fechamento),
+    faltando: [...faltando],
+  };
 }
 
 export const temVariavel = (s: string) => /\{\{[^{}]*\}\}/.test(s ?? "");

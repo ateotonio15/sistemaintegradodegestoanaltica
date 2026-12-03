@@ -5,7 +5,7 @@ import { z } from "npm:zod@3";
 import { enviarSmtp, type Anexo } from "../_shared/smtp.ts";
 import { dataCorteMovimentacao } from "../_shared/data-corte.ts";
 import { montarVariaveis, renderizarModelo, temVariavel } from "../_shared/email-modelo-render.ts";
-import { montarLayoutRelatorio } from "../_shared/relatorio-email-layout.ts";
+import { montarLayoutRelatorio, temFechamentoRelatorio } from "../_shared/relatorio-email-layout.ts";
 import { CENARIOS_ENVIO, montarEmailCenario, sugerirCenario, validarEscolhaCenario } from "../_shared/cenario-envio.ts";
 import { baixarRelatorioPortal, validarContratoPortal, RELATORIOS_PORTAL } from "../_shared/portal-empresa-relatorios.ts";
 import { concluirEnvioRelatorio } from "../_shared/registrar-envio-relatorio.ts";
@@ -149,10 +149,12 @@ Deno.serve(async (req) => {
     if (emp.contrato_suspenso && cenario !== "financeiro") return json({ error: "Contrato suspenso — envio para empresa não aplicável." }, 409);
     const { data: perfilEnvio } = await admin.from("profiles").select("display_name").eq("user_id", u.user.id).maybeSingle();
     let assunto: string; let texto: string;
+    let fonte = "Arial";
+    let fechamento: string | null = null;
     let modeloInfo: { id: string | null; nome: string; versao: number | null; editado: boolean } = { id: null, nome: CENARIOS_ENVIO[cenario].modelo, versao: null, editado: false };
     if (parsed.data.cenario) {
       // Modelo ATIVO do cenário (Configurações > Modelos de E-mail). Sem modelo, não envia.
-      const base = admin.from("email_modelos").select("id, nome, versao, assunto, corpo").eq("status", "ativo");
+      const base = admin.from("email_modelos").select("id, nome, versao, assunto, corpo, fonte, fechamento").eq("status", "ativo");
       const { data: modelo } = parsed.data.modelo_id
         ? await base.eq("id", parsed.data.modelo_id).maybeSingle()
         : await base.eq("cenario", cenario).order("atualizado_em", { ascending: false }).limit(1).maybeSingle();
@@ -166,7 +168,10 @@ Deno.serve(async (req) => {
       const editado = !!(parsed.data.assunto_editado || parsed.data.corpo_editado);
       assunto = parsed.data.assunto_editado ?? r.assunto;
       texto = parsed.data.corpo_editado ?? r.corpo;
-      if (temVariavel(assunto) || temVariavel(texto)) return json({ error: "O e-mail ainda contém códigos de variável ({{...}}). Corrija antes de enviar." }, 400);
+      fonte = modelo.fonte;
+      // Uma despedida digitada neste envio tem prioridade; sem ela, mantém a do modelo.
+      fechamento = parsed.data.corpo_editado !== undefined && temFechamentoRelatorio(parsed.data.corpo_editado) ? null : r.fechamento;
+      if (temVariavel(assunto) || temVariavel(texto) || temVariavel(fechamento ?? "")) return json({ error: "O e-mail ainda contém códigos de variável ({{...}}). Corrija antes de enviar." }, 400);
       // Variável sem dado só bloqueia se o texto final ainda depende dela (sem edição manual).
       if (r.faltando.length && !editado) return json({ error: "Existem informações obrigatórias não preenchidas.", faltando: r.faltando }, 400);
       modeloInfo = { id: modelo.id, nome: modelo.nome, versao: modelo.versao, editado };
@@ -187,7 +192,7 @@ Deno.serve(async (req) => {
     if (!assinatura) assinatura = Uint8Array.from(atob(ASSINATURA_PADRAO_B64), (c) => c.charCodeAt(0));
     // Resumo (última página do relatório) vai no corpo, entre o texto e a assinatura.
     const cidResumo = `resumo-${crypto.randomUUID()}@samel`;
-    const { html, textoCompleto } = montarLayoutRelatorio(texto, resumoPng ? cidResumo : null);
+    const { html, textoCompleto } = montarLayoutRelatorio(texto, resumoPng ? cidResumo : null, { fonte, fechamento });
 
     // Reconfere imediatamente antes do SMTP: alteração de contrato durante download bloqueia o envio.
     const { data: atual, error: erroAtual } = await userClient.from("movimentacoes").select("empresas(codigo_contrato)").eq("id", movimentacao_id).maybeSingle();

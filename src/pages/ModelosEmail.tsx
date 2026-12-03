@@ -18,14 +18,17 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ANEXOS_MODELO, CENARIOS_MODELO, DADOS_DEMONSTRACAO, DESTINOS_MODELO, VARIAVEIS_MODELO, corpoParaHtml, rotuloCenario, substituirVariaveis, variaveisNaoReconhecidas } from "@/lib/email-modelos";
+import { cssFonteEmail, FONTES_EMAIL } from "../../supabase/functions/_shared/email-modelo-render";
+import { separarFechamentoRelatorio } from "../../supabase/functions/_shared/relatorio-email-layout";
 
 interface Modelo {
   id: string; nome: string; descricao: string | null; cenario: string; destino: string; assunto: string; corpo: string;
-  anexos_esperados: string[]; cc_padrao: string | null; assinatura_tipo: string; assinatura_texto: string | null; status: string;
+  anexos_esperados: string[]; cc_padrao: string | null; assinatura_tipo: string; assinatura_texto: string | null; fonte: string; fechamento: string | null; status: string;
   versao: number; utilizado: boolean; criado_em: string; criado_por_nome: string | null; atualizado_em: string; atualizado_por_nome: string | null;
 }
-type Form = Pick<Modelo, "nome" | "descricao" | "cenario" | "destino" | "assunto" | "corpo" | "anexos_esperados" | "cc_padrao" | "assinatura_tipo" | "assinatura_texto" | "status">;
-const VAZIO: Form = { nome: "", descricao: "", cenario: "dentro_periodo", destino: "Empresa", assunto: "", corpo: "", anexos_esperados: [], cc_padrao: "", assinatura_tipo: "padrao", assinatura_texto: "", status: "ativo" };
+type Form = Pick<Modelo, "nome" | "descricao" | "cenario" | "destino" | "assunto" | "corpo" | "anexos_esperados" | "cc_padrao" | "assinatura_tipo" | "assinatura_texto" | "fonte" | "fechamento" | "status">;
+export const FECHAMENTO_PADRAO = "Permanecerei à disposição.\n\nCordialmente,";
+const VAZIO: Form = { nome: "", descricao: "", cenario: "dentro_periodo", destino: "Empresa", assunto: "", corpo: "", anexos_esperados: [], cc_padrao: "", assinatura_tipo: "padrao", assinatura_texto: "", fonte: "Arial", fechamento: FECHAMENTO_PADRAO, status: "ativo" };
 const dataHora = (s: string) => new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const dataCurta = (s: string) => new Date(s).toLocaleDateString("pt-BR");
 
@@ -36,11 +39,16 @@ function StatusBadge({ status }: { status: string }) {
 function Previa({ form }: { form: Form }) {
   const assunto = substituirVariaveis(form.assunto, DADOS_DEMONSTRACAO);
   const corpo = substituirVariaveis(form.corpo, DADOS_DEMONSTRACAO);
+  const partes = separarFechamentoRelatorio(corpo);
+  const fechamento = substituirVariaveis(form.fechamento ?? partes.fechamento, DADOS_DEMONSTRACAO);
   return <div className="space-y-3 text-sm">
     <p><span className="text-muted-foreground">Para: </span>{form.destino === "Financeiro" ? "Financeiro" : form.destino === "Empresa + Financeiro" ? "Empresa Exemplo; Financeiro" : form.destino === "Outro" ? "Destinatário informado no envio" : "Empresa Exemplo"}</p>
     {form.cc_padrao?.trim() && <p><span className="text-muted-foreground">Cc: </span>{form.cc_padrao}</p>}
     <p><span className="text-muted-foreground">Assunto: </span><span className="font-medium">{assunto || "—"}</span></p>
-    <div className="rounded-md border bg-card p-4 [&_a]:text-primary [&_a]:underline [&_p]:mb-2 [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" dangerouslySetInnerHTML={{ __html: corpoParaHtml(corpo) }} />
+    <div className="rounded-md border bg-card p-4 [&_a]:text-primary [&_a]:underline [&_p]:mb-2 [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-5" style={{ fontFamily: cssFonteEmail(form.fonte) }}>
+      <div dangerouslySetInnerHTML={{ __html: corpoParaHtml(partes.mensagem) }} />
+      <div data-testid="previa-fechamento" dangerouslySetInnerHTML={{ __html: corpoParaHtml(fechamento) }} />
+    </div>
     <p className="text-xs text-muted-foreground">{form.assinatura_tipo === "padrao" ? "Assinatura: padrão do SIGA (imagem do remetente) é adicionada no envio." : `Assinatura: ${form.assinatura_texto || "—"}`}</p>
     {form.anexos_esperados.length > 0 && <p className="text-xs text-muted-foreground">Anexos esperados: {form.anexos_esperados.join(", ")}</p>}
     <p className="text-xs text-muted-foreground">Prévia com dados de demonstração.</p>
@@ -54,7 +62,7 @@ function Editor({ inicial, titulo, onClose, onSave, salvando }: { inicial: Form;
   const assuntoRef = useRef<HTMLInputElement>(null);
   const [foco, setFoco] = useState<"assunto" | "corpo">("corpo");
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm(f => ({ ...f, [k]: v }));
-  const desconhecidas = variaveisNaoReconhecidas(form.assunto, form.corpo, form.assinatura_texto ?? "");
+  const desconhecidas = variaveisNaoReconhecidas(form.assunto, form.corpo, form.fechamento ?? "", form.assinatura_texto ?? "");
   const inserir = (antes: string, depois = "") => {
     const el = foco === "assunto" ? assuntoRef.current : corpoRef.current;
     const campo = foco;
@@ -94,6 +102,21 @@ function Editor({ inicial, titulo, onClose, onSave, salvando }: { inicial: Form;
             <div className="space-y-2"><Label>Anexos esperados</Label>{ANEXOS_MODELO.map(a => <label key={a} className="flex items-center gap-2 text-sm"><Checkbox checked={form.anexos_esperados.includes(a)} onCheckedChange={c => set("anexos_esperados", c ? [...form.anexos_esperados, a] : form.anexos_esperados.filter(x => x !== a))} />{a}</label>)}<p className="text-xs text-muted-foreground">Somente informativo nesta etapa.</p></div>
             <div className="space-y-1"><Label htmlFor="m-cc">CC padrão</Label><Textarea id="m-cc" rows={3} value={form.cc_padrao ?? ""} placeholder="E-mails separados por vírgula (opcional)" onChange={e => set("cc_padrao", e.target.value)} /></div>
           </div>
+          <div className="grid gap-4 rounded-md border bg-muted/20 p-4 sm:grid-cols-[240px_1fr]">
+            <div className="space-y-1">
+              <Label htmlFor="m-fonte">Fonte do e-mail</Label>
+              <Select value={form.fonte} onValueChange={v => set("fonte", v)}>
+                <SelectTrigger id="m-fonte"><SelectValue /></SelectTrigger>
+                <SelectContent>{FONTES_EMAIL.map(f => <SelectItem key={f.valor} value={f.valor}><span style={{ fontFamily: f.css }}>{f.rotulo}</span></SelectItem>)}</SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Aplicada ao texto da mensagem e da despedida.</p>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="m-fechamento">Texto acima da assinatura</Label>
+              <Textarea id="m-fechamento" rows={4} value={form.fechamento ?? ""} placeholder="Ex.: Permanecerei à disposição.&#10;&#10;Cordialmente," onChange={e => set("fechamento", e.target.value)} />
+              <p className="text-xs text-muted-foreground">Aparece depois do resumo do relatório e imediatamente antes da assinatura. Deixe vazio para não exibir despedida.</p>
+            </div>
+          </div>
           <div className="space-y-2"><Label>Assinatura do e-mail</Label>
             <RadioGroup value={form.assinatura_tipo} onValueChange={v => set("assinatura_tipo", v)} className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="padrao" />Usar assinatura padrão do SIGA</label>
@@ -101,7 +124,7 @@ function Editor({ inicial, titulo, onClose, onSave, salvando }: { inicial: Form;
             </RadioGroup>
             {form.assinatura_tipo === "personalizada" && <Textarea rows={3} value={form.assinatura_texto ?? ""} onChange={e => set("assinatura_texto", e.target.value)} />}
           </div>
-          <div className="space-y-1"><Label>Status</Label><Select value={form.status} onValueChange={v => set("status", v)}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ativo">Ativo</SelectItem><SelectItem value="inativo">Inativo</SelectItem></SelectContent></Select></div>
+          <div className="space-y-1"><Label htmlFor="m-status">Status</Label><Select value={form.status} onValueChange={v => set("status", v)}><SelectTrigger id="m-status" className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ativo">Ativo</SelectItem><SelectItem value="inativo">Inativo</SelectItem></SelectContent></Select></div>
         </div>
         <aside className="space-y-2 rounded-md border bg-muted/30 p-3 lg:sticky lg:top-0 lg:max-h-[70vh] lg:overflow-y-auto">
           <h3 className="text-sm font-semibold">Variáveis disponíveis</h3>
@@ -153,7 +176,7 @@ export default function ModelosEmail() {
   const filtrada = useMemo(() => (lista.data ?? []).filter(m => verStatus === "todos" || m.status === verStatus), [lista.data, verStatus]);
   const salvar = useMutation({
     mutationFn: async ({ id, form }: { id?: string; form: Form }) => {
-      const dados = { ...form, nome: form.nome.trim(), assunto: form.assunto.trim(), descricao: form.descricao?.trim() || null, cc_padrao: form.cc_padrao?.trim() || null, assinatura_texto: form.assinatura_tipo === "personalizada" ? form.assinatura_texto?.trim() || null : null };
+      const dados = { ...form, nome: form.nome.trim(), assunto: form.assunto.trim(), corpo: form.corpo.trim(), descricao: form.descricao?.trim() || null, cc_padrao: form.cc_padrao?.trim() || null, fechamento: form.fechamento?.trim() ?? "", assinatura_texto: form.assinatura_tipo === "personalizada" ? form.assinatura_texto?.trim() || null : null };
       const { error } = id ? await supabase.from("email_modelos").update(dados).eq("id", id) : await supabase.from("email_modelos").insert(dados);
       if (error) throw error;
     },
@@ -170,7 +193,10 @@ export default function ModelosEmail() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["email-modelos"] }); toast.success("Modelo excluído"); },
     onError: (e: Error) => toast.error(e.message),
   });
-  const paraForm = (m: Modelo): Form => ({ nome: m.nome, descricao: m.descricao, cenario: m.cenario, destino: m.destino, assunto: m.assunto, corpo: m.corpo, anexos_esperados: m.anexos_esperados ?? [], cc_padrao: m.cc_padrao, assinatura_tipo: m.assinatura_tipo, assinatura_texto: m.assinatura_texto, status: m.status });
+  const paraForm = (m: Modelo): Form => {
+    const partes = separarFechamentoRelatorio(m.corpo);
+    return { nome: m.nome, descricao: m.descricao, cenario: m.cenario, destino: m.destino, assunto: m.assunto, corpo: partes.mensagem.trimEnd(), anexos_esperados: m.anexos_esperados ?? [], cc_padrao: m.cc_padrao, assinatura_tipo: m.assinatura_tipo, assinatura_texto: m.assinatura_texto, fonte: m.fonte ?? "Arial", fechamento: m.fechamento ?? partes.fechamento, status: m.status };
+  };
 
   return <div className="space-y-6 p-4 md:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -217,7 +243,7 @@ export default function ModelosEmail() {
       </CardContent>
     </Card>
     {editor && <Editor key={editor.id ?? editor.titulo} inicial={editor.form} titulo={editor.titulo} salvando={salvar.isPending} onClose={() => setEditor(null)} onSave={form => {
-      const avisos = variaveisNaoReconhecidas(form.assunto, form.corpo, form.assinatura_texto ?? "");
+      const avisos = variaveisNaoReconhecidas(form.assunto, form.corpo, form.fechamento ?? "", form.assinatura_texto ?? "");
       if (avisos.length && !window.confirm(`Variável não reconhecida: ${avisos.join(", ")}\nSalvar mesmo assim?`)) return;
       salvar.mutate({ id: editor.id, form });
     }} />}

@@ -918,6 +918,13 @@
       "when": 1796308368415,
       "tag": "0130_boas_festas_envios",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1796315373596,
+      "tag": "0131_personalizar_fonte_fechamento_modelos_email",
+      "breakpoints": true
     }
   ]
 }

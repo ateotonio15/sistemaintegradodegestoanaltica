@@ -22,4 +22,9 @@ describe("preenchimento do modelo", () => {
     expect(r.corpo).toBe("Resp: ");
     expect(r.faltando).toEqual(["responsavel_contrato"]);
   });
+  it("preenche também a despedida acima da assinatura", () => {
+    const r = renderizarModelo({ assunto: "x", corpo: "Mensagem", fechamento: "Atenciosamente,\n{{responsavel_movimentacao}}" }, { ...dados, responsavel_movimentacao: "Junior Vieira" });
+    expect(r.fechamento).toBe("Atenciosamente,\nJunior Vieira");
+    expect(r.faltando).toEqual([]);
+  });
 });

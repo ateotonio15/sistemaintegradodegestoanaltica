@@ -2638,6 +2638,8 @@ export type Database = {
           criado_por_nome: string | null
           descricao: string | null
           destino: string
+          fechamento: string | null
+          fonte: string
           id: string
           nome: string
           status: string
@@ -2661,6 +2663,8 @@ export type Database = {
           criado_por_nome?: string | null
           descricao?: string | null
           destino?: string
+          fechamento?: string | null
+          fonte?: string
           id?: string
           nome: string
           status?: string
@@ -2683,6 +2687,8 @@ export type Database = {
           criado_por_nome?: string | null
           descricao?: string | null
           destino?: string
+          fechamento?: string | null
+          fonte?: string
           id?: string
           nome?: string
           status?: string
