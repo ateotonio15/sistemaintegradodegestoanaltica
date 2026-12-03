@@ -1,5 +1,9 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Relatório de saúde — acesso Executivo — 03/12
+- [x] Liberar leitura das triagens individuais somente quando a empresa tem o usuário como Executiva Responsável; preservar escrita e demais perfis.
+- [x] Nove testes aprovados: isolamento por empresa, escrita bloqueada, demais perfis preservados e prevenção de relatório vazio. Banco confirmou 49 registros acessíveis para exec.jaina e zero empresas de outros Executivos. Apresentação real conferida com a sessão disponível (Admin); acesso à sessão exec.jaina não permitido para este usuário, portanto navegação com esse perfil não verificada.
+
 ## Análise de saúde — PDF CORPRINT — 03/12
 - [x] Isolar a disposição fixa das folhas do PDF dos tamanhos de tela e aguardar fontes/imagens; preservar dados, tela e Excel.
 - [x] Botão de impressão conferido em 890px e 1568px; seis páginas revisadas sem sobreposição, gráficos contidos nos quadros e disposição idêntica. Doze testes existentes aprovados; dados anônimos reproduziram os totais do PDF enviado porque a conta atual não lê as triagens individuais. Nenhum registro alterado; sem publicação.
