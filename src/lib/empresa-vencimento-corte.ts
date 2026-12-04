@@ -7,13 +7,16 @@ const REGRAS: Record<number, { data_corte: number; periodo_movimentacao: string 
   30: { data_corte: 20, periodo_movimentacao: "15-20" },
 };
 
+export const DIAS_VENCIMENTO_TABELA = [5, 10, 15, 20, 25, 30] as const;
+
 /** Only explicit draft changes apply the supplied table; saved rows are untouched. */
 export function movimentacaoPorVencimento(
   vencimento: number | "",
   tipoMovimentacao: string | null | undefined,
   tipoContrato: string | null | undefined,
+  particularidade = false,
 ): { data_corte?: number; periodo_movimentacao?: string } {
-  if (tipoContrato === "ADMINISTRADORA" || vencimento === "") return {};
+  if (particularidade || tipoContrato === "ADMINISTRADORA" || vencimento === "") return {};
   const regra = REGRAS[vencimento];
   if (!regra) return {};
   if (tipoMovimentacao === "Diária") return { data_corte: regra.data_corte };

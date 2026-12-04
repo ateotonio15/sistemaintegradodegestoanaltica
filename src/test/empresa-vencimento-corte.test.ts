@@ -16,4 +16,8 @@ describe("Vencimento e movimentação conforme tabela", () => {
     expect(movimentacaoPorVencimento("", "Fechada", "EMPRESARIAL")).toEqual({});
     expect(movimentacaoPorVencimento(10, "Diária", "ADMINISTRADORA")).toEqual({});
   });
+  it("Outro permite particularidade mesmo em um vencimento da tabela", () => {
+    expect(movimentacaoPorVencimento(10, "Diária", "EMPRESARIAL", true)).toEqual({});
+    expect(movimentacaoPorVencimento(10, "Fechada", "EMPRESARIAL", true)).toEqual({});
+  });
 });

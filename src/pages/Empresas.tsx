@@ -57,7 +57,7 @@ import { ConsultarCnpj, SeloSituacaoCnpj, SituacaoCnpjLista } from "@/components
 import { divergenciaCnpj, SituacaoCnpjRegistro } from "@/lib/consulta-cnpj";
 import { DadosCnpj, camposFormularioCnpj, enderecosComDadosCnpj } from "@/lib/consulta-cnpj";
 import { nomeExecutivaResponsavel } from "@/lib/empresa-responsaveis";
-import { movimentacaoPorVencimento } from "@/lib/empresa-vencimento-corte";
+import { DIAS_VENCIMENTO_TABELA, movimentacaoPorVencimento } from "@/lib/empresa-vencimento-corte";
 
 type Empresa = Tables<"empresas">;
 
@@ -213,7 +213,9 @@ export default function Empresas() {
   const [enderecos, setEnderecos] = useState(() => carregarEnderecos("", null));
   const [dataImplantacao, setDataImplantacao] = useState("");
   const [dataVencimentoFatura, setDataVencimentoFatura] = useState<number | "">("");
+  const [vencimentoOutro, setVencimentoOutro] = useState(false);
   const alterarVencimentoFatura = (dia: number | "") => {
+    setVencimentoOutro(dia !== "" && !DIAS_VENCIMENTO_TABELA.some((valor) => valor === dia));
     setDataVencimentoFatura(dia);
     setForm((prev) => ({
       ...prev,
@@ -763,6 +765,7 @@ export default function Empresas() {
     setDraftEmpresaId(null);
     setDataImplantacao("");
     setDataVencimentoFatura("");
+    setVencimentoOutro(false);
     setDataEmissaoFatura("");
     setRespUnlocked(false);
   };
@@ -823,6 +826,13 @@ export default function Empresas() {
     } as any);
     setDataImplantacao((e as any).data_implantacao ?? "");
     setDataVencimentoFatura((e as any).data_vencimento_fatura ?? "");
+    const diaVencimento = e.data_vencimento_fatura ?? "";
+    const regraVencimento = movimentacaoPorVencimento(diaVencimento, e.tipo_movimentacao, e.tipo_contrato);
+    setVencimentoOutro(diaVencimento !== "" && (
+      !DIAS_VENCIMENTO_TABELA.some((dia) => dia === diaVencimento)
+      || (regraVencimento.data_corte !== undefined && regraVencimento.data_corte !== e.data_corte)
+      || (regraVencimento.periodo_movimentacao !== undefined && regraVencimento.periodo_movimentacao !== e.periodo_movimentacao)
+    ));
     setDataEmissaoFatura((e as any).data_emissao_fatura ?? "");
     setDialogOpen(true);
 
@@ -1415,7 +1425,22 @@ export default function Empresas() {
                       </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Dia Vencimento Fatura (1-31) *</Label>
-                         <Input type="number" min={1} max={31} value={dataVencimentoFatura} onChange={(e) => alterarVencimentoFatura(e.target.value ? Number(e.target.value) : "")} required placeholder="Ex: 10" className="rounded-lg" />
+                        <Select
+                          value={vencimentoOutro ? "outro" : dataVencimentoFatura === "" ? "" : String(dataVencimentoFatura)}
+                          onValueChange={(valor) => {
+                            if (valor === "outro") setVencimentoOutro(true);
+                            else alterarVencimentoFatura(Number(valor));
+                          }}
+                        >
+                          <SelectTrigger aria-label="Dia Vencimento Fatura" className="rounded-lg"><SelectValue placeholder="Selecione" /></SelectTrigger>
+                          <SelectContent>
+                            {DIAS_VENCIMENTO_TABELA.map((dia) => <SelectItem key={dia} value={String(dia)}>Dia {String(dia).padStart(2, "0")}</SelectItem>)}
+                            <SelectItem value="outro">Outro</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {vencimentoOutro && (
+                          <Input aria-label="Outro dia de vencimento" type="number" min={1} max={31} value={dataVencimentoFatura} onChange={(e) => setDataVencimentoFatura(e.target.value ? Number(e.target.value) : "")} required placeholder="Informe o dia" className="rounded-lg" />
+                        )}
                        </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Competência do Vencimento</Label>
@@ -1482,7 +1507,7 @@ export default function Empresas() {
                       {(form as any).tipo_contrato !== "ADMINISTRADORA" && (
                         <div className="space-y-2 animate-fade-in">
                           <Label className="text-sm font-medium">Tipo de Movimentação *</Label>
-                          <Select value={form.tipo_movimentacao ?? "Fechada"} onValueChange={(v) => setForm((prev) => ({ ...prev, tipo_movimentacao: v, ...movimentacaoPorVencimento(dataVencimentoFatura, v, prev.tipo_contrato) }))}>
+                          <Select value={form.tipo_movimentacao ?? "Fechada"} onValueChange={(v) => setForm((prev) => ({ ...prev, tipo_movimentacao: v, ...movimentacaoPorVencimento(dataVencimentoFatura, v, prev.tipo_contrato, vencimentoOutro) }))}>
                             <SelectTrigger className="rounded-lg"><SelectValue /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="Diária">Diário</SelectItem>
