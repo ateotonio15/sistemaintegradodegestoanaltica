@@ -305,3 +305,7 @@
 ## Cards da tela inicial — 26/11
 - [x] "Uber Corporativo" e "Produção de Guias" escondidos para o login izabelle.santos, mantendo os demais cards do perfil Executivo. Regra em `negarUsuarios` por seção (admin sempre vê). Páginas continuam acessíveis por endereço direto, conforme confirmado.
 - [x] 4 testes aprovados e conferido no navegador com conta de teste Executivo: com o login na lista, os dois cards somem e Demandas/Plantões permanecem; sem o login, os dois aparecem.
+
+## Pedidos de 04/12 — anexos e PSA
+- [x] Anexos compactos com data e autoria; contrato 2552 conferido com dois arquivos reais, sem gravações e sem erros na tela.
+- [x] PSA permite selecionar 2027 mantendo novembro/dezembro; feriados nacionais de novembro, municipal de dezembro e lista anual de Manaus/AM conferidos. Cinco testes aprovados; somente prévia, sem publicação.

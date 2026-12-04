@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Upload, FileText, Download, Trash2, Paperclip, RefreshCw, Check, Eye } from "lucide-react";
+import { Upload, FileText, FileSpreadsheet, Download, Trash2, Paperclip, RefreshCw, Check, Eye, CalendarDays, UserRound } from "lucide-react";
+import { formatDateBR } from "@/lib/date-utils";
 import { gerarRelatoriosPortal } from "@/services/portalEmpresaRelatorios";
 import { toast } from "sonner";
 
@@ -45,11 +46,23 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("implantacao_anexos" as any)
-        .select("id, tipo, nome_arquivo, storage_path, mime_type, created_at")
+        .select("id, tipo, nome_arquivo, storage_path, mime_type, created_at, uploaded_by")
         .eq("empresa_id", empresaId)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return (data as any[]) ?? [];
+    },
+  });
+
+  const autoresIds = Array.from(new Set(anexos.map((a) => a.uploaded_by).filter((id): id is string => typeof id === "string" && !!id))).sort();
+  const { data: autores, isLoading: carregandoAutores } = useQuery({
+    queryKey: ["implantacao-anexos-autores", autoresIds],
+    enabled: autoresIds.length > 0,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_user_display_names", { _ids: autoresIds });
+      if (error) throw error;
+      return new Map((data ?? []).map((u) => [u.user_id, u.display_name]));
     },
   });
 
@@ -130,7 +143,7 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
   };
 
   return (
-    <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
+    <div className="space-y-3 border-t border-border pt-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <Paperclip className="h-4 w-4 text-primary" />
@@ -187,7 +200,7 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
         </div>
 
       ) : (
-        <div className="divide-y divide-border/60 rounded-lg bg-background/50">
+        <div className="divide-y divide-border">
           {anexos.map((a) => {
             const nome = String(a.nome_arquivo || "");
             const isPdf = /\.pdf$/i.test(nome) || a.mime_type === "application/pdf";
@@ -195,32 +208,43 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
             const titulo = isPdf ? (/vidas/i.test(nome) ? "Relatório de Vidas" : "Documento PDF") : isExcel ? (/mensalidade/i.test(nome) ? "OPS - Mensalidades" : "Planilha Excel") : "Arquivo";
             const formato = isPdf ? "PDF" : isExcel ? "Excel (.xlsx)" : "Arquivo";
             return (
-              <div key={a.id} className="space-y-2 p-4">
+              <div key={a.id} className="flex items-start gap-3 py-4">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted text-primary" aria-hidden="true">
+                  {isExcel ? <FileSpreadsheet className="h-5 w-5" /> : <FileText className="h-5 w-5" />}
+                </div>
+                <div className="min-w-0 flex-1 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs font-medium uppercase text-muted-foreground">{titulo}</p>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <p className="text-xs font-medium text-muted-foreground">{titulo}</p>
+                    <Badge variant="outline" className="text-[10px]">{formato}</Badge>
+                  </div>
                   {!readOnly && (
                     <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleDelete(a)} title="Remover">
                       <Trash2 className="h-3.5 w-3.5 text-destructive" />
                     </Button>
                   )}
                 </div>
-                <p className="flex items-center gap-2 text-sm text-primary"><Check className="h-4 w-4 shrink-0" />Relatório disponível</p>
-                <p className="text-xs font-medium text-muted-foreground">{formato}</p>
-                <p className="break-all text-sm">{nome}</p>
+                <p className="break-words text-sm font-medium [overflow-wrap:anywhere]">{nome}</p>
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 shrink-0" />Anexado em {formatDateBR(a.created_at)}</span>
+                  <span className="flex min-w-0 items-start gap-1.5"><UserRound className="h-3.5 w-3.5 shrink-0" /><span className="break-words">Anexado por: {a.uploaded_by ? (autores?.get(a.uploaded_by) || (carregandoAutores ? "Carregando..." : "Não identificado")) : "Não informado"}</span></span>
+                </div>
+                <p className="flex items-center gap-1.5 text-xs text-primary"><Check className="h-3.5 w-3.5 shrink-0" />Relatório disponível</p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   {isPdf && (
-                    <Button type="button" className="h-11 border border-primary/40 px-5" onClick={() => handleDownload(a)}>
+                    <Button type="button" size="sm" variant="outline" onClick={() => handleDownload(a)}>
                       <Eye className="mr-1.5 h-4 w-4" />Visualizar PDF
                     </Button>
                   )}
                   <Button
                     type="button"
-                    variant={isPdf ? "outline" : "default"}
-                    className={isPdf ? "h-11 border-primary/30 bg-primary/10 px-5 text-foreground hover:border-primary/60 hover:bg-primary/20 hover:text-foreground" : "h-11 border border-primary/40 px-5"}
+                    variant="outline"
+                    size="sm"
                     onClick={() => handleBaixar(a)}
                   >
                     <Download className="mr-1.5 h-4 w-4" />{isPdf ? "Baixar PDF" : isExcel ? "Baixar Excel" : "Baixar"}
                   </Button>
+                </div>
                 </div>
               </div>
             );

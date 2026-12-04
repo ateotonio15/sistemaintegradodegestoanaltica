@@ -106,9 +106,9 @@ function CalendarioTipo({ tipo, onBack }: { tipo: AcaoPreventivaTipo; onBack: ()
   const psaLocked = tipo === "psa";
   const initialCursor = psaLocked ? new Date(today.getFullYear(), 10, 1) : startOfMonth(today);
   const [cursor, setCursorState] = useState<Date>(initialCursor);
-  // PSA: navegação livre apenas entre novembro e dezembro do ano corrente
+  // PSA: novembro e dezembro de qualquer ano selecionado.
   const setCursor = (d: Date) => {
-    if (psaLocked && (d.getFullYear() !== today.getFullYear() || !psaMesPermitido(d))) return;
+    if (psaLocked && !psaMesPermitido(d)) return;
     setCursorState(startOfMonth(d));
   };
   const [selectedDay, setSelectedDay] = useState<Date>(today);
@@ -327,6 +327,24 @@ function CalendarioTipo({ tipo, onBack }: { tipo: AcaoPreventivaTipo; onBack: ()
           </Button>
         </div>
       </Card>
+
+      {psaLocked && (
+        <div className="flex items-center gap-3">
+          <label htmlFor="psa-ano" className="text-sm font-medium">Ano do calendário</label>
+          <Select value={String(cursor.getFullYear())} onValueChange={(value) => {
+            const data = new Date(Number(value), cursor.getMonth(), 1);
+            setCursor(data);
+            setSelectedDay(data);
+          }}>
+            <SelectTrigger id="psa-ano" className="w-28"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {Array.from({ length: 8 }, (_, i) => today.getFullYear() - 2 + i).map((ano) => (
+                <SelectItem key={ano} value={String(ano)}>{ano}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
 
       <AgendaCalendar
         month={cursor} onMonthChange={setCursor} selected={selectedDay} onSelect={setSelectedDay}
