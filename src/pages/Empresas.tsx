@@ -2573,6 +2573,14 @@ export default function Empresas() {
                     </dl>
                   </section>
 
+                  <EmpresaAnexosImplantacao
+                    key={detailEmpresa.id}
+                    empresaId={detailEmpresa.id}
+                    contrato={detailEmpresa.codigo_contrato}
+                    readOnly
+                    required={false}
+                  />
+
                   {/* Financeiro */}
                   <section>
                     <h3 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-widest mb-3">

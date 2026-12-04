@@ -39,7 +39,7 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
     }
   };
 
-  const { data: anexos = [], isLoading } = useQuery<any[]>({
+  const { data: anexos = [], isLoading, isError } = useQuery<any[]>({
     queryKey: ["empresa-anexos-impl", empresaId],
     enabled: !!empresaId,
     queryFn: async () => {
@@ -86,14 +86,18 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
   };
 
   const handleDownload = async (a: any) => {
+    const janela = window.open("", "_blank");
+    if (janela) janela.opener = null;
     const { data: signed, error } = await supabase.storage
       .from("anexos-implantacao")
       .createSignedUrl(a.storage_path, 60);
     if (error || !signed?.signedUrl) {
+      janela?.close();
       toast.error("Não foi possível abrir o arquivo");
       return;
     }
-    window.open(signed.signedUrl, "_blank");
+    if (janela) janela.location.href = signed.signedUrl;
+    else toast.error("Permita abrir novas janelas para visualizar o PDF.");
   };
 
   const handleBaixar = async (a: any) => {
@@ -106,8 +110,10 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
     const link = document.createElement("a");
     link.href = url;
     link.download = a.nome_arquivo;
+    document.body.appendChild(link);
     link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
   };
 
   const handleDelete = async (a: any) => {
@@ -132,9 +138,9 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
           <Badge variant="outline" className="h-5 text-[10px]">
             {anexos.length}
           </Badge>
-          <span className="text-xs text-muted-foreground">
+          {!readOnly && <span className="text-xs text-muted-foreground">
             (visíveis em Recém Implantados para o Financeiro)
-          </span>
+          </span>}
         </div>
         {!readOnly && (
           <div className="flex items-center gap-2">
@@ -168,11 +174,13 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
 
       {isLoading ? (
         <p className="text-xs text-muted-foreground">Carregando...</p>
+      ) : isError ? (
+        <p className="text-xs text-destructive">Não foi possível carregar os anexos da implantação.</p>
       ) : anexos.length === 0 ? (
         <div className={`rounded-lg border border-dashed ${required ? "border-destructive/40" : "border-muted-foreground/30"} bg-background/50 p-6 text-center`}>
           <FileText className="h-6 w-6 mx-auto mb-2 text-muted-foreground/60" />
           <p className="text-xs text-muted-foreground">
-            {required
+            {readOnly ? "Nenhum arquivo anexado." : required
               ? "Nenhum arquivo anexado. É obrigatório anexar pelo menos 1 arquivo para salvar."
               : "Nenhum arquivo anexado. Anexos são opcionais até preencher a Data de Implantação."}
           </p>
