@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Upload, FileText, Download, Trash2, Paperclip, RefreshCw } from "lucide-react";
+import { Upload, FileText, Download, Trash2, Paperclip, RefreshCw, Check, Eye } from "lucide-react";
 import { gerarRelatoriosPortal } from "@/services/portalEmpresaRelatorios";
 import { toast } from "sonner";
 
@@ -96,6 +96,20 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
     window.open(signed.signedUrl, "_blank");
   };
 
+  const handleBaixar = async (a: any) => {
+    const { data, error } = await supabase.storage.from("anexos-implantacao").download(a.storage_path);
+    if (error || !data) {
+      toast.error("Não foi possível baixar o arquivo");
+      return;
+    }
+    const url = URL.createObjectURL(data);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = a.nome_arquivo;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const handleDelete = async (a: any) => {
     if (!confirm(`Remover "${a.nome_arquivo}"?`)) return;
     try {
@@ -165,40 +179,44 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
         </div>
 
       ) : (
-        <div className="space-y-1">
-          {anexos.map((a) => (
-            <div
-              key={a.id}
-              className="flex items-center justify-between bg-background rounded px-3 py-2 text-xs"
-            >
-              <span className="flex items-center gap-2 truncate">
-                <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span className="truncate">{a.nome_arquivo}</span>
-              </span>
-              <div className="flex gap-0.5 shrink-0">
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-7 w-7"
-                  onClick={() => handleDownload(a)}
-                  title="Baixar"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                </Button>
-                {!readOnly && (
+        <div className="divide-y divide-border/60 rounded-lg bg-background/50">
+          {anexos.map((a) => {
+            const nome = String(a.nome_arquivo || "");
+            const isPdf = /\.pdf$/i.test(nome) || a.mime_type === "application/pdf";
+            const isExcel = /\.xlsx?$/i.test(nome);
+            const titulo = isPdf ? (/vidas/i.test(nome) ? "Relatório de Vidas" : "Documento PDF") : isExcel ? (/mensalidade/i.test(nome) ? "OPS - Mensalidades" : "Planilha Excel") : "Arquivo";
+            const formato = isPdf ? "PDF" : isExcel ? "Excel (.xlsx)" : "Arquivo";
+            return (
+              <div key={a.id} className="space-y-2 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-medium uppercase text-muted-foreground">{titulo}</p>
+                  {!readOnly && (
+                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleDelete(a)} title="Remover">
+                      <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                    </Button>
+                  )}
+                </div>
+                <p className="flex items-center gap-2 text-sm text-primary"><Check className="h-4 w-4 shrink-0" />Relatório disponível</p>
+                <p className="text-xs font-medium text-muted-foreground">{formato}</p>
+                <p className="break-all text-sm">{nome}</p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {isPdf && (
+                    <Button type="button" className="h-11 border border-primary/40 px-5" onClick={() => handleDownload(a)}>
+                      <Eye className="mr-1.5 h-4 w-4" />Visualizar PDF
+                    </Button>
+                  )}
                   <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-7 w-7"
-                    onClick={() => handleDelete(a)}
-                    title="Remover"
+                    type="button"
+                    variant={isPdf ? "outline" : "default"}
+                    className={isPdf ? "h-11 border-primary/30 bg-primary/10 px-5 text-foreground hover:border-primary/60 hover:bg-primary/20 hover:text-foreground" : "h-11 border border-primary/40 px-5"}
+                    onClick={() => handleBaixar(a)}
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                    <Download className="mr-1.5 h-4 w-4" />{isPdf ? "Baixar PDF" : isExcel ? "Baixar Excel" : "Baixar"}
                   </Button>
-                )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
