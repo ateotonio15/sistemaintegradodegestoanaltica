@@ -939,6 +939,13 @@
       "when": 1796330618442,
       "tag": "0133_financeiro_exige_anexos_movimentacao",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1796386254715,
+      "tag": "0134_resumo_arquivos_financeiro",
+      "breakpoints": true
     }
   ]
 }

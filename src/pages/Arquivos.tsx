@@ -61,6 +61,13 @@ import {
   formatBRLCentavos,
   origemDoLancamento,
 } from "@/lib/retroativos-espelho";
+import {
+  CLASSE_ARQUIVOS_SEM_ANIMACOES,
+  contarResumo,
+  deveCarregarPorEmpresa,
+  devePausarAnimacoesArquivos,
+  type ResumoLinha,
+} from "@/lib/arquivos-desempenho";
 
 const CATEGORIAS = ["Mensalidade", "Reajuste", "Implantação", "Retroativo", "Retorno Reaj.", "Fluxo", "Aporte"] as const;
 type Categoria = (typeof CATEGORIAS)[number];
@@ -150,7 +157,15 @@ function formatDateTime(iso: string): string {
 
 export default function Arquivos() {
   const queryClient = useQueryClient();
-  const { canEditFinanceiro, user } = useAuth();
+  const { canEditFinanceiro, user, isFinanceiro } = useAuth();
+  // Protótipo (prévia): somente o perfil Financeiro. Reversões independentes em arquivos-desempenho.ts
+  const porEmpresa = deveCarregarPorEmpresa(isFinanceiro);
+  useEffect(() => {
+    if (!devePausarAnimacoesArquivos(isFinanceiro)) return;
+    const raiz = document.documentElement;
+    raiz.classList.add(CLASSE_ARQUIVOS_SEM_ANIMACOES);
+    return () => raiz.classList.remove(CLASSE_ARQUIVOS_SEM_ANIMACOES);
+  }, [isFinanceiro]);
   const [conferindo, setConferindo] = useState<string | null>(null);
   const [acaoPendente, setAcaoPendente] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -180,8 +195,9 @@ export default function Arquivos() {
     },
   });
 
-  const { data: arquivosRaw = [], isLoading } = useQuery({
-    queryKey: ["financeiro-arquivos"],
+  const { data: arquivosRaw = [], isLoading: carregandoArquivos } = useQuery({
+    queryKey: porEmpresa ? ["financeiro-arquivos", "empresa", selectedEmpresaId] : ["financeiro-arquivos"],
+    enabled: !porEmpresa || !!selectedEmpresaId,
     queryFn: async () => {
       const pageSize = 1000;
       const all: ArquivoRow[] = [];
@@ -190,11 +206,14 @@ export default function Arquivos() {
       // e garantir que arquivos antigos (competências anteriores) também apareçam.
       // eslint-disable-next-line no-constant-condition
       while (true) {
-        const { data, error } = await supabase
+        let q = supabase
           .from("financeiro_arquivos")
           .select("*")
-          .eq("status", "ativo")
+          .eq("status", "ativo");
+        if (porEmpresa) q = q.eq("empresa_id", selectedEmpresaId!);
+        const { data, error } = await q
           .order("created_at", { ascending: false })
+          .order("id")
           .range(from, from + pageSize - 1);
         if (error) throw error;
         const batch = (data ?? []) as ArquivoRow[];
@@ -205,6 +224,18 @@ export default function Arquivos() {
       return all;
     },
   });
+
+  // Protótipo: totais gerais por consulta resumida (contagem por empresa/categoria).
+  const { data: resumo = [], isLoading: carregandoResumo } = useQuery({
+    queryKey: ["financeiro-arquivos", "resumo"],
+    enabled: porEmpresa,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("resumo_financeiro_arquivos");
+      if (error) throw error;
+      return (data ?? []) as ResumoLinha[];
+    },
+  });
+  const isLoading = porEmpresa ? carregandoResumo || carregandoArquivos : carregandoArquivos;
 
   // Lançamentos de cobrança retroativa/devolução — os mesmos exibidos na aba Financeiro
   const { data: lancamentos = [] } = useQuery({
@@ -236,17 +267,22 @@ export default function Arquivos() {
   });
 
   const { data: aportes = [] } = useQuery({
-    queryKey: ["financeiro-aportes"],
+    queryKey: ["financeiro-aportes", porEmpresa ? "resumo" : "completo"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("financeiro_aportes")
-        .select("id, arquivo_id, parcelas, financeiro_aporte_parcelas(id, numero, competencia, valor)");
+        .select(
+          porEmpresa
+            ? "id, arquivo_id, parcelas, financeiro_aporte_parcelas(id, numero, competencia, valor), financeiro_arquivos(empresa_id, categoria, competencia, status)"
+            : "id, arquivo_id, parcelas, financeiro_aporte_parcelas(id, numero, competencia, valor)",
+        );
       if (error) throw error;
       return (data ?? []).map((a: any) => ({
         id: a.id as string,
         arquivo_id: a.arquivo_id as string,
         parcelas_total: a.parcelas as number,
         parcelas: (a.financeiro_aporte_parcelas ?? []) as { id: string; numero: number; competencia: string; valor: number }[],
+        arquivo: (a.financeiro_arquivos ?? null) as { empresa_id: string; categoria: string; competencia: string; status: string } | null,
       }));
     },
   });
@@ -370,11 +406,36 @@ export default function Arquivos() {
   }, [arquivos, categoriaFiltro]);
 
   // Total de arquivos por categoria (para os chips de pasta)
+  const contagemResumo = useMemo(
+    () => (porEmpresa ? contarResumo(resumo, lancamentos, aportes) : null),
+    [porEmpresa, resumo, lancamentos, aportes],
+  );
+
   const totaisPorCategoria = useMemo(() => {
     const m = new Map<string, number>();
+    if (contagemResumo) {
+      for (const cats of contagemResumo.values()) for (const [c, n] of cats) m.set(c, (m.get(c) ?? 0) + n);
+      return m;
+    }
     for (const a of arquivos) m.set(a.categoria, (m.get(a.categoria) ?? 0) + 1);
     return m;
-  }, [arquivos]);
+  }, [arquivos, contagemResumo]);
+
+  const totalGeralArquivos = contagemResumo
+    ? Array.from(totaisPorCategoria.values()).reduce((a, b) => a + b, 0)
+    : arquivos.length;
+
+  const totalDaEmpresa = (id: string): number => {
+    if (contagemResumo) {
+      const cats = contagemResumo.get(id);
+      if (!cats) return 0;
+      if (categoriaFiltro) return cats.get(categoriaFiltro) ?? 0;
+      let t = 0;
+      for (const n of cats.values()) t += n;
+      return t;
+    }
+    return arquivosPorEmpresa.get(id)?.length ?? 0;
+  };
 
 
   // Lista de empresas (todas + com arquivos), filtrada pela busca
@@ -383,7 +444,7 @@ export default function Arquivos() {
     return empresas
       .map((e) => ({
         ...e,
-        total: arquivosPorEmpresa.get(e.id)?.length ?? 0,
+        total: totalDaEmpresa(e.id),
       }))
       .filter((e) => {
         if (categoriaFiltro && e.total === 0) return false;
@@ -401,7 +462,8 @@ export default function Arquivos() {
         }
         return a.nome.localeCompare(b.nome);
       });
-  }, [empresas, arquivosPorEmpresa, searchEmpresa, categoriaFiltro]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empresas, arquivosPorEmpresa, contagemResumo, searchEmpresa, categoriaFiltro]);
 
   // Auto-seleciona a primeira empresa com arquivos
   useEffect(() => {
@@ -590,7 +652,12 @@ export default function Arquivos() {
 
   return (
     <>
-      <div className="p-4 md:p-6 space-y-4">
+      <div
+        className="p-4 md:p-6 space-y-4"
+        data-arquivos-estado={isLoading ? "carregando" : "pronto"}
+        data-arquivos-empresa={selectedEmpresaId ?? ""}
+        data-arquivos-modo={porEmpresa ? "por-empresa" : "completo"}
+      >
         {/* Header com pastas */}
         <header className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-primary/[0.04] to-transparent p-4 md:p-5">
           <div className="pointer-events-none absolute -top-16 -right-16 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
@@ -605,7 +672,7 @@ export default function Arquivos() {
                   <p className="text-xs text-muted-foreground mt-0.5">
                     <span className="font-semibold text-foreground">{empresas.length}</span> empresas
                     <span className="mx-1.5 text-muted-foreground/50">·</span>
-                    <span className="font-semibold text-foreground">{arquivos.length}</span> arquivos
+                    <span className="font-semibold text-foreground">{totalGeralArquivos}</span> arquivos
                   </p>
                 </div>
               </div>
@@ -631,7 +698,7 @@ export default function Arquivos() {
                 )}
               >
                 <FolderArchive className="h-3.5 w-3.5" />
-                Todas ({arquivos.length})
+                Todas ({totalGeralArquivos})
               </button>
               {CATEGORIAS.map((cat) => {
                 const total = totaisPorCategoria.get(cat) ?? 0;

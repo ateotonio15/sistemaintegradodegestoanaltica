@@ -8579,6 +8579,14 @@ export type Database = {
             }
             Returns: string
           }
+      resumo_financeiro_arquivos: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          categoria: string
+          empresa_id: string
+          total: number
+        }[]
+      }
       salvar_programacao_anual: {
         Args: { p_ano: number; p_itens: Json }
         Returns: {

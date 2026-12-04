@@ -1306,3 +1306,16 @@ html.financeiro-sem-animacoes .natal-empresas-treno { animation: none !important
 html.financeiro-sem-animacoes .natal-treno { animation: none !important; display: none; }
 html.financeiro-sem-animacoes .natal-floco { display: none; }
 html.financeiro-sem-animacoes .natal-empresas-treno { left: calc(50% - 41px); }
+
+/* Arquivos (perfil Financeiro): pausa só o movimento contínuo; enfeites e carregamentos seguem visíveis.
+   Ver src/lib/arquivos-desempenho.ts */
+html.arquivos-sem-animacoes .natal-luz,
+html.arquivos-sem-animacoes .natal-floco,
+html.arquivos-sem-animacoes .natal-treno,
+html.arquivos-sem-animacoes .natal-treno-balanco,
+html.arquivos-sem-animacoes .natal-rena,
+html.arquivos-sem-animacoes .natal-pata-a,
+html.arquivos-sem-animacoes .natal-pata-b,
+html.arquivos-sem-animacoes .natal-brilho,
+html.arquivos-sem-animacoes .natal-luz-bola,
+html.arquivos-sem-animacoes .natal-empresas-treno { animation: none !important; }
