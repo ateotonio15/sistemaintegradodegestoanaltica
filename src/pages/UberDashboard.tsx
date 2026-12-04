@@ -46,7 +46,6 @@ const fmtPct = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigi
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const brData = (s: string) => { const [y, m, d] = s.split("-"); return `${d}/${m}/${y}`; };
 const verde = (a: number) => `hsl(var(--primary) / ${a})`;
-const COR_SERIE = ["hsl(var(--primary))", "hsl(var(--bi-acento))", "hsl(var(--bi-terciaria))", "hsl(var(--primary) / 0.6)", "hsl(var(--bi-acento) / 0.6)", "hsl(var(--bi-terciaria) / 0.6)"];
 const CINZA = "hsl(var(--muted-foreground) / 0.45)";
 const PERIODO_ICON: Record<PeriodoKey, any> = { madrugada: Moon, manha: Sunrise, tarde: Sun, noite: Sunset };
 const PERIODO_TOM: Record<PeriodoKey, number> = { madrugada: 0.55, manha: 0.3, tarde: 0.42, noite: 0.55 };
@@ -56,11 +55,9 @@ type Facet = Exclude<keyof FiltrosDash, "de" | "ate">;
 
 function atalhos(hoje: Date) {
   const y = hoje.getFullYear(), m = hoje.getMonth();
-  const menos = (n: number) => ymd(new Date(y, m, hoje.getDate() - n));
   return [
     { label: "Este mês", de: ymd(new Date(y, m, 1)), ate: ymd(hoje) },
     { label: "Mês anterior", de: ymd(new Date(y, m - 1, 1)), ate: ymd(new Date(y, m, 0)) },
-    { label: "Últimos 30 dias", de: menos(29), ate: ymd(hoje) },
     { label: "Este ano", de: ymd(new Date(y, 0, 1)), ate: ymd(hoje) },
   ];
 }
@@ -308,24 +305,6 @@ export default function UberDashboard() {
               <RankingResp linhas={ranking} sel={f.responsavel} onPick={(n) => toggleFacet("responsavel", n)} />
             </Bloco>
           </div>
-
-          {/* Participação por responsável */}
-          <Bloco titulo="Participação por responsável" sub="Quanto cada responsável representa do gasto total · clique para filtrar">
-            {ranking.length === 0 ? <Vazio texto="Sem corridas no período" /> : (
-              <ResponsiveContainer width="100%" height={Math.max(160, ranking.length * 44)}>
-                <BarChart data={ranking} layout="vertical" margin={{ top: 4, right: 120, left: 8, bottom: 4 }}
-                  onClick={(e: any) => { const p = e?.activePayload?.[0]?.payload; if (p) toggleFacet("responsavel", p.nome); }}>
-                  <XAxis type="number" hide />
-                  <YAxis type="category" dataKey="nome" width={140} tick={{ fontSize: 12, fill: "hsl(var(--foreground))" }} axisLine={false} tickLine={false} />
-                  <RTooltip cursor={{ fill: "hsl(var(--muted) / 0.4)" }} content={<RespTip />} />
-                  <Bar dataKey="valor" radius={[0, 6, 6, 0]} className="cursor-pointer" barSize={22}
-                    label={{ position: "right", fontSize: 11, fill: "hsl(var(--foreground))", formatter: (v: number) => fmtMoney(v) } as any}>
-                    {ranking.map((r, i) => <Cell key={r.nome} fill={r.naoInformado ? CINZA : COR_SERIE[i % COR_SERIE.length]} stroke={f.responsavel === r.nome ? "hsl(var(--foreground))" : undefined} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </Bloco>
 
           {/* Destaques */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -712,19 +691,6 @@ function RankingResp({ linhas, sel, onPick }: { linhas: { nome: string; qtd: num
         ))}
       </TableBody>
     </Table>
-  );
-}
-
-function RespTip({ active, payload }: any) {
-  if (!active || !payload?.length) return null;
-  const r = payload[0].payload;
-  return (
-    <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md tabular-nums">
-      <div className="font-semibold mb-1">{r.nome}</div>
-      <div>Valor gasto: <b>{fmtMoney(r.valor)}</b></div>
-      <div>Participação: <b>{fmtPct(r.pct)}</b></div>
-      <div>Corridas: <b>{fmtNum(r.qtd)}</b></div>
-    </div>
   );
 }
 
