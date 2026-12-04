@@ -3,19 +3,41 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Upload, FileText, Download, Trash2, Paperclip } from "lucide-react";
+import { Upload, FileText, Download, Trash2, Paperclip, RefreshCw } from "lucide-react";
+import { gerarRelatoriosPortal } from "@/services/portalEmpresaRelatorios";
 import { toast } from "sonner";
 
 interface Props {
   empresaId: string;
   readOnly?: boolean;
   required?: boolean;
+  contrato?: string | number | null;
 }
 
-export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true }: Props) {
+export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true, contrato }: Props) {
 
   const qc = useQueryClient();
   const [uploading, setUploading] = useState(false);
+  const [buscando, setBuscando] = useState(false);
+
+  const buscarRelatorios = async () => {
+    if (!contrato || !String(contrato).trim()) {
+      toast.error("Preencha o CÓD. CONTRATO antes de buscar os relatórios.");
+      return;
+    }
+    setBuscando(true);
+    try {
+      const arquivos = await gerarRelatoriosPortal(String(contrato).trim(), new AbortController().signal);
+      for (const a of arquivos) {
+        await handleUpload(new File([a.blob], a.nome_arquivo, { type: a.blob.type || (a.tipo === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") }));
+      }
+      toast.success("Relatórios de vidas (PDF e Excel) anexados atualizados");
+    } catch (e: any) {
+      toast.error(e?.message || "Não foi possível buscar os relatórios do sistema.");
+    } finally {
+      setBuscando(false);
+    }
+  };
 
   const { data: anexos = [], isLoading } = useQuery<any[]>({
     queryKey: ["empresa-anexos-impl", empresaId],
@@ -101,6 +123,11 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true 
           </span>
         </div>
         {!readOnly && (
+          <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" className="h-8" disabled={buscando || uploading} onClick={buscarRelatorios}>
+            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${buscando ? "animate-spin" : ""}`} />
+            {buscando ? "Buscando relatórios..." : "Buscar relatórios do sistema"}
+          </Button>
           <label className="cursor-pointer">
             <input
               type="file"
@@ -121,6 +148,7 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true 
               </span>
             </Button>
           </label>
+          </div>
         )}
       </div>
 
