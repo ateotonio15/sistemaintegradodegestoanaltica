@@ -350,14 +350,14 @@ export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[], 
     { v: String(m.total), c: C.PETROLEO, l: "Colaboradores triados", sub: "Participação na ação" },
     { v: `${r.pctPaAlt}%`, c: C.PRIORIDADE, l: "Com PA alterada", sub: `${r.paAlt} de ${r.basePa} aferidos` },
     { v: `${r.pctGliAlt}%`, c: C.PRIORIDADE, l: "Com glicemia alterada", sub: `${r.gliAlt} de ${r.baseGli} avaliados` },
-    { v: String(m.encaminhamentos), c: C.ATENCAO, l: "Encaminhamentos", sub: `${r.pctEnc}% do total triado` },
+    { v: String(m.encaminhamentos), c: C.ATENCAO, l: "Necessidade de acompanhamento", sub: `${r.pctEnc}% do total triado` },
   ];
   const g2 = 0.3, kW = (CW - g2 * 3) / 4, kH = 3.6, kY = TOP + 0.35;
   kpis.forEach((k, i) => {
     const x = MX + i * (kW + g2);
     cartao(s2, x, kY, kW, kH);
     s2.addText(k.v, { x: x + 0.2, y: kY + 0.45, w: kW - 0.4, h: 1.4, fontSize: 64, bold: true, color: k.c, fontFace: FONT, align: "center", valign: "middle", fit: "shrink" });
-    s2.addText(k.l, { x: x + 0.2, y: kY + 2.0, w: kW - 0.4, h: 0.5, fontSize: 17, bold: true, color: C.PETROLEO, fontFace: FONT, align: "center" });
+    s2.addText(k.l, { x: x + 0.2, y: kY + 2.0, w: kW - 0.4, h: 0.55, fontSize: 17, bold: true, color: C.PETROLEO, fontFace: FONT, align: "center", fit: "shrink" });
     s2.addText(k.sub, { x: x + 0.2, y: kY + 2.55, w: kW - 0.4, h: 0.6, fontSize: 14, color: C.CINZA, fontFace: FONT, align: "center", valign: "top" });
   });
   nota(s2, `Base de cálculo: ${r.basePa} aferições de PA e ${r.baseGli} de glicemia. Resultados referem-se exclusivamente aos colaboradores avaliados nesta ação. Triagem não substitui avaliação médica.`);
@@ -430,17 +430,17 @@ export async function exportRelatorioPptx(acao: AcaoSaude, triagens: Triagem[], 
   if (r.paPrimeiro) { paginaPa(); paginaGlicemia(); } else { paginaGlicemia(); paginaPa(); }
 
   // ---------------- 5. ONDE AGIR PRIMEIRO ----------------
-  const s5 = novaPagina(`Onde agir primeiro: ${m.encaminhamentos} ${plural(m.encaminhamentos, "colaborador foi encaminhado", "colaboradores foram encaminhados")}`);
+  const s5 = novaPagina(`Onde agir primeiro: ${m.encaminhamentos} ${plural(m.encaminhamentos, "colaborador com necessidade de acompanhamento", "colaboradores com necessidade de acompanhamento")}`);
   {
     const lw = CW * 0.36, h = BOTTOM - TOP;
     cartao(s5, MX, TOP, lw, h);
     const naoEnc = Math.max(0, m.total - m.encaminhamentos);
     rosca(s5, MX + 0.3, TOP + 0.2, lw - 0.6, h - 1.4, [
-      { l: "Encaminhados", v: m.encaminhamentos, c: C.ATENCAO },
-      { l: "Não encaminhados", v: naoEnc, c: C.OK },
+      { l: "Necessidade de acompanhamento", v: m.encaminhamentos, c: C.ATENCAO },
+      { l: "Dentro do esperado", v: naoEnc, c: C.OK },
     ], { showLegend: false, showValue: false, holeSize: 70 });
     s5.addText(`${r.pctEnc}%`, { x: MX + 0.3, y: TOP + 0.2 + (h - 1.4) / 2 - 0.45, w: lw - 0.6, h: 0.9, fontSize: 36, bold: true, color: C.PETROLEO, fontFace: FONT, align: "center", valign: "middle" });
-    s5.addText("do total triado foi encaminhado para acompanhamento", { x: MX + 0.3, y: TOP + h - 1.15, w: lw - 0.6, h: 0.9, fontSize: 14, color: C.CINZA, fontFace: FONT, align: "center", valign: "middle" });
+    s5.addText("do total triado apresenta necessidade de acompanhamento", { x: MX + 0.3, y: TOP + h - 1.15, w: lw - 0.6, h: 0.9, fontSize: 14, color: C.CINZA, fontFace: FONT, align: "center", valign: "middle" });
 
     const rx = MX + lw + 0.3, rw = CW - lw - 0.3, ch = (h - 0.4) / 3;
     const diab = gl["Diabetes"] ?? 0, pre = gl["Pré-Diabetes"] ?? 0, gNorm = gl["Normal"] ?? 0;

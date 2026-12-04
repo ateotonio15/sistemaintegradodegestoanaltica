@@ -170,8 +170,8 @@ function SlideNumeros({ d, n, ativo, estatico }: { d: Dados; n: number; ativo: b
       exp: "Colaboradores com pressão elevada ou em faixa de hipertensão identificada na triagem. Sugere acompanhamento.", base: `Base: ${r.basePa} aferições de PA. ${r.paNR} sem aferição ficaram fora do cálculo.` },
     { v: r.pctGliAlt, s: "%", cor: COR.prioridade, l: "Com glicemia alterada", sub: `${r.gliAlt} de ${r.baseGli} avaliados`,
       exp: "Colaboradores com glicemia em faixa de pré-diabetes, alterada pós-prandial ou diabetes identificada na triagem.", base: `Base: ${r.baseGli} avaliações de glicemia. ${r.gliNR} sem aferição ficaram fora do cálculo.` },
-    { v: c.encaminhamentos, s: "", cor: COR.atencao, l: "Encaminhamentos", sub: `${r.pctEnc}% do total triado`,
-      exp: "Colaboradores com ao menos uma alteração (PA ou glicemia) encaminhados para acompanhamento.", base: `Base: ${c.total} triados. Cada colaborador conta uma vez.` },
+    { v: c.encaminhamentos, s: "", cor: COR.atencao, l: "Necessidade de acompanhamento", sub: `${r.pctEnc}% do total triado`,
+      exp: "Colaboradores com ao menos uma alteração (PA ou glicemia) que apresentam necessidade de acompanhamento.", base: `Base: ${c.total} triados. Cada colaborador conta uma vez.` },
   ];
   return (
     <Pagina titulo={r.tituloNumeros} n={n} nota={<>Base de cálculo: {r.basePa} aferições de PA e {r.baseGli} de glicemia. Resultados referem-se exclusivamente aos colaboradores avaliados nesta ação. <strong>Triagem não substitui avaliação médica.</strong></>}>
@@ -372,7 +372,7 @@ function SlideAgir({ d, n, filtro, pequeno, estatico }: { d: Dados; n: number; f
   const [hover, setHover] = useState<number | null>(null);
   const g = c.gliCounts, p = c.paCounts;
   const naoEnc = Math.max(0, c.total - c.encaminhamentos);
-  const rosca = [{ l: "Encaminhados", v: c.encaminhamentos, cor: COR.atencao }, { l: "Não encaminhados", v: naoEnc, cor: COR.ok }].filter((x) => x.v > 0);
+  const rosca = [{ l: "Necessidade de acompanhamento", v: c.encaminhamentos, cor: COR.atencao }, { l: "Dentro do esperado", v: naoEnc, cor: COR.ok }].filter((x) => x.v > 0);
   const faixas = [
     { cor: COR.prioridade, t: "PRIORIDADE CLÍNICA", a: `${g["Diabetes"] ?? 0} na faixa de diabetes · ${r.paGrave} com hipertensão estágio 2 ou 3`,
       acao: "Sugere avaliação clínica e acompanhamento formal pela Medicina do Trabalho",
@@ -384,7 +384,7 @@ function SlideAgir({ d, n, filtro, pequeno, estatico }: { d: Dados; n: number; f
       acao: "Manter o monitoramento periódico",
       quebra: [["Glicemia normal", g["Normal"] ?? 0], ["PA ótima", p["Ótima"] ?? 0], ["PA normal", p["Normal"] ?? 0]] },
   ] as const;
-  const titulo = `Onde agir primeiro: ${c.encaminhamentos} ${pl(c.encaminhamentos, "colaborador foi encaminhado", "colaboradores foram encaminhados")}`;
+  const titulo = `Onde agir primeiro: ${c.encaminhamentos} ${pl(c.encaminhamentos, "colaborador com necessidade de acompanhamento", "colaboradores com necessidade de acompanhamento")}`;
   return (
     <Pagina titulo={pequeno ? "Onde agir primeiro" : titulo} n={n} filtro={filtro}
       nota={!pequeno && "Contagens por indicador; um mesmo colaborador pode aparecer em mais de uma linha."}>
@@ -402,10 +402,10 @@ function SlideAgir({ d, n, filtro, pequeno, estatico }: { d: Dados; n: number; f
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
                 <span className="text-4xl font-bold" style={{ color: COR.petroleo }}>{hover !== null && rosca[hover] ? pctDe(rosca[hover].v, c.total) : r.pctEnc}%</span>
-                <span className="text-xs" style={{ color: COR.cinza }}>{hover !== null && rosca[hover] ? `${rosca[hover].v} ${rosca[hover].l.toLowerCase()}` : "encaminhados"}</span>
+                <span className="max-w-[60%] text-xs leading-tight" style={{ color: COR.cinza }}>{hover !== null && rosca[hover] ? `${rosca[hover].v} · ${rosca[hover].l}` : "Necessidade de acompanhamento"}</span>
               </div>
             </div>
-            <p className="mt-2 text-center text-sm" style={{ color: COR.cinza }}>do total triado foi encaminhado para acompanhamento</p>
+            <p className="mt-2 text-center text-sm" style={{ color: COR.cinza }}>do total triado apresenta necessidade de acompanhamento</p>
           </Cartao>
           <div className="grid grid-cols-1 gap-3">
             {faixas.map((k, i) => (

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resumoApresentacao } from "@/modules/saude-empresas/lib/apresentacao-saude";
+import { contarTriagens, resumoApresentacao } from "@/modules/saude-empresas/lib/apresentacao-saude";
 
 const base = {
   total: 20,
@@ -14,6 +14,18 @@ describe("apresentação da campanha", () => {
     expect(r.basePa).toBe(18);
     expect(r.baseGli).toBe(15);
     expect(r.pctGliAlt).toBe(40);
+  });
+  it("preserva o quantitativo e o percentual de necessidade de acompanhamento", () => {
+    expect(resumoApresentacao(base).pctEnc).toBe(50);
+    expect(resumoApresentacao({ ...base, total: 0, encaminhamentos: 0 }).pctEnc).toBe(0);
+  });
+  it("conta uma só vez o colaborador com PA e glicemia alteradas", () => {
+    const c = contarTriagens([
+      { pas_mmhg: 160, pad_mmhg: 100, glicemia_mg_dl: 180, jejum: true },
+      { pas_mmhg: 110, pad_mmhg: 70, glicemia_mg_dl: 90, jejum: true },
+    ]);
+    expect(c.encaminhamentos).toBe(1);
+    expect(resumoApresentacao(c).pctEnc).toBe(50);
   });
   it("títulos são conclusões calculadas", () => {
     const r = resumoApresentacao(base);

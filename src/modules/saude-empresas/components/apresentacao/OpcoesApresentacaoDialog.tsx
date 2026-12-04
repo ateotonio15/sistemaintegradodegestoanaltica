@@ -26,7 +26,7 @@ export function OpcoesApresentacaoDialog({ open, onOpenChange, opcoes, onChange,
         </DialogHeader>
         <div className="space-y-3">
           {item("incluirRelacao", "Incluir relação nominal dos colaboradores")}
-          {item("somenteEncaminhados", "Incluir somente os encaminhados", !opcoes.incluirRelacao)}
+          {item("somenteEncaminhados", "Incluir somente colaboradores com necessidade de acompanhamento", !opcoes.incluirRelacao)}
           {item("cpfMascarado", "Mostrar CPF mascarado", !opcoes.incluirRelacao)}
         </div>
         {opcoes.incluirRelacao && (
