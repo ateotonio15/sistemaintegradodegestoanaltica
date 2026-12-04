@@ -1,6 +1,7 @@
 // Read-only aggregations for the Uber dashboard. Dates/times are used exactly as stored (Manaus local).
 import type { UberCorrida } from "@/hooks/useUberCorridas";
 import { nomeUnificadoColaborador } from "@/lib/uber-colaborador";
+import { RESPONSAVEIS_UBER } from "@/lib/uber-business-csv";
 
 export const NAO_INFORMADO = "Não informado";
 export const SEM_SERVICO = "Histórico sem tipo";
@@ -39,10 +40,17 @@ export const periodoDe = (h: number | null): PeriodoKey | null =>
 
 export const servicoDe = (c: UberCorrida) => (c.servico_uber?.trim() || SEM_SERVICO);
 export const colabDe = (c: UberCorrida) => nomeUnificadoColaborador(c.colaborador) || NAO_INFORMADO;
+/** Responsible is the ride's real link (stored `responsavel`, also for spreadsheet imports), never who created/imported it. */
+export const respDe = (c: Pick<UberCorrida, "responsavel">) => {
+  const r = (c.responsavel ?? "").trim();
+  if (!r) return NAO_INFORMADO;
+  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return RESPONSAVEIS_UBER.find((n) => norm(n) === norm(r)) ?? r;
+};
 
 export interface FiltrosDash {
   de: string; ate: string;
-  colab?: string; motivo?: string; tipo?: string; empresa?: string; criadoPor?: string;
+  colab?: string; motivo?: string; tipo?: string; empresa?: string; responsavel?: string;
   servico?: string; periodo?: PeriodoKey; hora?: number; dia?: number;
 }
 
@@ -52,7 +60,7 @@ export function passaFacetas(c: UberCorrida, f: FiltrosDash) {
   if (f.motivo && (c.motivo || NAO_INFORMADO) !== f.motivo) return false;
   if (f.tipo && (c.tipo ?? "") !== f.tipo) return false;
   if (f.empresa && (c.empresa || NAO_INFORMADO) !== f.empresa) return false;
-  if (f.criadoPor && (c.criado_por ?? "") !== f.criadoPor) return false;
+  if (f.responsavel && respDe(c) !== f.responsavel) return false;
   if (f.servico && servicoDe(c) !== f.servico) return false;
   const h = horaDe(c.horario);
   if (f.periodo && periodoDe(h) !== f.periodo) return false;
@@ -92,8 +100,41 @@ export function periodoAnterior(de: string, ate: string) {
   const p = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const ini = p(de), fim = p(ate);
+  // Whole months (e.g. September) compare with the same number of whole months before (August).
+  if (ini.getDate() === 1 && new Date(fim.getFullYear(), fim.getMonth(), fim.getDate() + 1).getDate() === 1) {
+    const n = (fim.getFullYear() - ini.getFullYear()) * 12 + fim.getMonth() - ini.getMonth() + 1;
+    return { de: ymd(new Date(ini.getFullYear(), ini.getMonth() - n, 1)), ate: ymd(new Date(ini.getFullYear(), ini.getMonth(), 0)) };
+  }
   const dias = Math.round((fim.getTime() - ini.getTime()) / 86400000);
   const antFim = new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() - 1);
   const antIni = new Date(antFim.getFullYear(), antFim.getMonth(), antFim.getDate() - dias);
   return { de: ymd(antIni), ate: ymd(antFim) };
+}
+
+export type OrdemRanking = "maior_valor" | "maior_qtd" | "menor_valor";
+export interface LinhaRanking extends Linha { pos: number; pct: number }
+/** Ranking by responsible: % over the total of the same filtered rows; "Não informado" always last, without position. */
+export function rankingResponsaveis(rows: UberCorrida[], ordem: OrdemRanking = "maior_valor"): LinhaRanking[] {
+  const total = rows.reduce((s, c) => s + liquido(c), 0);
+  const linhas = agrupar(rows, respDe);
+  const cmp = (a: Linha, b: Linha) =>
+    ordem === "maior_qtd" ? b.qtd - a.qtd || b.valor - a.valor
+    : ordem === "menor_valor" ? a.valor - b.valor || a.qtd - b.qtd
+    : b.valor - a.valor || b.qtd - a.qtd;
+  const ok = linhas.filter((l) => !l.naoInformado).sort(cmp);
+  const ni = linhas.filter((l) => l.naoInformado);
+  return [...ok, ...ni].map((l, i) => ({ ...l, pos: l.naoInformado ? 0 : i + 1, pct: total ? (l.valor / total) * 100 : 0 }));
+}
+
+/** Months (YYYY-MM) covered by [de, ate]; with fewer than `minimo`, extends backwards from `ate`. */
+export function mesesDoIntervalo(de: string, ate: string, minimo = 6): string[] {
+  const [ya, ma] = ate.split("-").map(Number);
+  const [yd, md] = (de || ate).split("-").map(Number);
+  let n = (ya - yd) * 12 + (ma - md) + 1;
+  if (!Number.isFinite(n) || n < minimo) n = minimo;
+  n = Math.min(n, 36);
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(ya, ma - 1 - (n - 1 - i), 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
 }

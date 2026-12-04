@@ -1319,3 +1319,19 @@ html.arquivos-sem-animacoes .natal-pata-b,
 html.arquivos-sem-animacoes .natal-brilho,
 html.arquivos-sem-animacoes .natal-luz-bola,
 html.arquivos-sem-animacoes .natal-empresas-treno { animation: none !important; }
+
+/* Uber dashboard: corporate blue BI palette scoped to the page only. */
+.uber-bi {
+  --primary: 214 84% 46%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 214 84% 46%;
+  --bi-acento: 199 89% 48%;
+  --bi-terciaria: 232 55% 58%;
+}
+.dark .uber-bi {
+  --primary: 213 90% 60%;
+  --primary-foreground: 222 47% 11%;
+  --ring: 213 90% 60%;
+  --bi-acento: 195 85% 55%;
+  --bi-terciaria: 235 70% 70%;
+}
