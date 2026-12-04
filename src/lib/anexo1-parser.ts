@@ -1,5 +1,12 @@
 import { supabase } from "@/integrations/supabase/client";
 import mammoth from "mammoth";
+import {
+  mesclarFaixasDoAnexo,
+  normalizarFaixasEtarias,
+  selecionarPaginasTabela,
+  valoresDiretosAusentes,
+  type FaixasEtariasImportadas,
+} from "./anexo1-faixas";
 
 // Polyfill ReadableStream async iterator (Safari iOS não suporta nativamente,
 // e o pdf.js v5 depende de `for await ... of stream`).
@@ -33,18 +40,38 @@ export type Anexo1Data = {
   dia_vencimento: number | null;
   valor_enfermaria_reais: number | null;
   valor_apartamento_reais: number | null;
+  faixas_etarias: FaixasEtariasImportadas | null;
 };
 
-async function extractPdfText(file: File): Promise<string> {
+async function extractPdfText(file: File) {
   const buf = await file.arrayBuffer();
   const pdf = await (pdfjsLib as any).getDocument({ data: buf }).promise;
-  let out = "";
+  const paginas: string[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
-    out += content.items.map((it: any) => it.str).join(" ") + "\n";
+    paginas.push(content.items.map((it: any) => it.str).join(" "));
   }
-  return out;
+  return { pdf, paginas, text: paginas.join("\n") };
+}
+
+async function renderizarPaginas(pdf: any, indices: number[]): Promise<string[]> {
+  const imagens: string[] = [];
+  for (const indice of indices) {
+    const page = await pdf.getPage(indice + 1);
+    const viewport = page.getViewport({ scale: 1.6 });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Não foi possível preparar a leitura da tabela de adesão.");
+    await page.render({ canvasContext: context, viewport, background: "#ffffff" }).promise;
+    imagens.push(canvas.toDataURL("image/jpeg", 0.85));
+    canvas.width = 0;
+    canvas.height = 0;
+    page.cleanup();
+  }
+  return imagens;
 }
 
 async function extractDocxText(file: File): Promise<string> {
@@ -53,22 +80,56 @@ async function extractDocxText(file: File): Promise<string> {
   return result.value || "";
 }
 
-export async function parseAnexo1(file: File): Promise<Anexo1Data> {
-  const name = file.name.toLowerCase();
-  let text = "";
-  if (name.endsWith(".pdf") || file.type === "application/pdf") {
-    text = await extractPdfText(file);
-  } else if (name.endsWith(".docx") || file.type.includes("word")) {
-    text = await extractDocxText(file);
-  } else {
-    throw new Error("Formato não suportado. Envie PDF ou DOCX.");
-  }
-
-  if (!text.trim()) throw new Error("Não foi possível extrair texto do arquivo.");
-
+async function extrairDados(text: string, images: string[] = []) {
   const { data, error } = await supabase.functions.invoke("parse-anexo1", {
-    body: { text },
+    body: { text, images },
   });
   if (error) throw error;
   return (data?.data ?? {}) as Anexo1Data;
+}
+
+export async function parseAnexo1(file: File): Promise<Anexo1Data> {
+  const name = file.name.toLowerCase();
+  const isPdf = name.endsWith(".pdf") || file.type === "application/pdf";
+  if (!isPdf && !name.endsWith(".docx") && !file.type.includes("word")) {
+    throw new Error("Formato não suportado. Envie PDF ou DOCX.");
+  }
+
+  let pdf: any = null;
+  try {
+    let text = "";
+    let paginas: string[] = [];
+    if (isPdf) {
+      const extraido = await extractPdfText(file);
+      pdf = extraido.pdf;
+      paginas = extraido.paginas;
+      text = extraido.text;
+    } else {
+      text = await extractDocxText(file);
+    }
+
+    if (!text.trim() && !isPdf) throw new Error("Não foi possível extrair texto do arquivo.");
+
+    // PDF digitalizado já começa pela leitura visual. Nos demais, a imagem só é
+    // usada quando os dois campos diretos dos planos estão realmente vazios.
+    if (!text.trim()) {
+      const images = await renderizarPaginas(pdf, selecionarPaginasTabela(paginas));
+      const resultado = await extrairDados("Texto não disponível; leia as imagens do Anexo I.", images);
+      return { ...resultado, faixas_etarias: normalizarFaixasEtarias(resultado.faixas_etarias) };
+    }
+
+    const inicial = await extrairDados(text);
+    if (!isPdf || !valoresDiretosAusentes(inicial)) {
+      return { ...inicial, faixas_etarias: normalizarFaixasEtarias(inicial.faixas_etarias) };
+    }
+
+    const images = await renderizarPaginas(pdf, selecionarPaginasTabela(paginas));
+    const complemento = await extrairDados(text, images);
+    const resultado = mesclarFaixasDoAnexo(inicial, complemento);
+    return { ...resultado, faixas_etarias: normalizarFaixasEtarias(resultado.faixas_etarias) };
+  } catch (erro: any) {
+    throw new Error(erro?.message || "Não foi possível ler o Anexo I e a tabela de adesão.");
+  } finally {
+    if (pdf) await pdf.destroy();
+  }
 }

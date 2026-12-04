@@ -1259,10 +1259,18 @@ export default function Empresas() {
                                     data.valor_apartamento_reais != null
                                       ? Math.round(data.valor_apartamento_reais * 100)
                                       : prev.valor_apartamento_centavos,
+                                  ...(data.faixas_etarias
+                                    ? { contrato_faixa_etaria: true, faixas_etarias: data.faixas_etarias }
+                                    : {}),
                                 }));
                                 if (data.data_implantacao) setDataImplantacao(data.data_implantacao);
                                 if (data.dia_vencimento) setDataVencimentoFatura(data.dia_vencimento);
-                                toast({ title: "Anexo 1 importado", description: "Confira os campos preenchidos automaticamente." });
+                                toast({
+                                  title: "Anexo 1 importado",
+                                  description: data.faixas_etarias
+                                    ? "Valores por faixa etária localizados na Tabela de Adesão. Confira os campos preenchidos."
+                                    : "Confira os campos preenchidos automaticamente.",
+                                });
                               } catch (err: any) {
                                 console.error(err);
                                 toast({ title: "Erro ao importar Anexo 1", description: err?.message ?? "Falha ao processar o arquivo.", variant: "destructive" });
