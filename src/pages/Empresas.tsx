@@ -57,6 +57,7 @@ import { ConsultarCnpj, SeloSituacaoCnpj, SituacaoCnpjLista } from "@/components
 import { divergenciaCnpj, SituacaoCnpjRegistro } from "@/lib/consulta-cnpj";
 import { DadosCnpj, camposFormularioCnpj, enderecosComDadosCnpj } from "@/lib/consulta-cnpj";
 import { nomeExecutivaResponsavel } from "@/lib/empresa-responsaveis";
+import { movimentacaoPorVencimento } from "@/lib/empresa-vencimento-corte";
 
 type Empresa = Tables<"empresas">;
 
@@ -212,6 +213,13 @@ export default function Empresas() {
   const [enderecos, setEnderecos] = useState(() => carregarEnderecos("", null));
   const [dataImplantacao, setDataImplantacao] = useState("");
   const [dataVencimentoFatura, setDataVencimentoFatura] = useState<number | "">("");
+  const alterarVencimentoFatura = (dia: number | "") => {
+    setDataVencimentoFatura(dia);
+    setForm((prev) => ({
+      ...prev,
+      ...movimentacaoPorVencimento(dia, prev.tipo_movimentacao, prev.tipo_contrato),
+    }));
+  };
   const [dataEmissaoFatura, setDataEmissaoFatura] = useState<number | "">("");
   const [suspensaoEmpresa, setSuspensaoEmpresa] = useState<Empresa | null>(null);
   const [valoresEmpresa, setValoresEmpresa] = useState<Empresa | null>(null);
@@ -1264,7 +1272,7 @@ export default function Empresas() {
                                     : {}),
                                 }));
                                 if (data.data_implantacao) setDataImplantacao(data.data_implantacao);
-                                if (data.dia_vencimento) setDataVencimentoFatura(data.dia_vencimento);
+                                if (data.dia_vencimento) alterarVencimentoFatura(data.dia_vencimento);
                                 toast({
                                   title: "Anexo 1 importado",
                                   description: data.faixas_etarias
@@ -1407,7 +1415,7 @@ export default function Empresas() {
                       </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Dia Vencimento Fatura (1-31) *</Label>
-                         <Input type="number" min={1} max={31} value={dataVencimentoFatura} onChange={(e) => setDataVencimentoFatura(e.target.value ? Number(e.target.value) : "")} required placeholder="Ex: 10" className="rounded-lg" />
+                         <Input type="number" min={1} max={31} value={dataVencimentoFatura} onChange={(e) => alterarVencimentoFatura(e.target.value ? Number(e.target.value) : "")} required placeholder="Ex: 10" className="rounded-lg" />
                        </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Competência do Vencimento</Label>
@@ -1474,7 +1482,7 @@ export default function Empresas() {
                       {(form as any).tipo_contrato !== "ADMINISTRADORA" && (
                         <div className="space-y-2 animate-fade-in">
                           <Label className="text-sm font-medium">Tipo de Movimentação *</Label>
-                          <Select value={form.tipo_movimentacao ?? "Fechada"} onValueChange={(v) => setForm({ ...form, tipo_movimentacao: v })}>
+                          <Select value={form.tipo_movimentacao ?? "Fechada"} onValueChange={(v) => setForm((prev) => ({ ...prev, tipo_movimentacao: v, ...movimentacaoPorVencimento(dataVencimentoFatura, v, prev.tipo_contrato) }))}>
                             <SelectTrigger className="rounded-lg"><SelectValue /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="Diária">Diário</SelectItem>
