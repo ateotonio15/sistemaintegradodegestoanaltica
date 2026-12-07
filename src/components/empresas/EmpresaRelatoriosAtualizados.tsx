@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, FileSpreadsheet, FileText, RefreshCw } from "lucide-react";
+import { CheckCircle2, Download, FileSpreadsheet, FileText, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { formatDateBR } from "@/lib/date-utils";
@@ -71,59 +71,61 @@ export function EmpresaRelatoriosAtualizados({ contrato }: Props) {
   };
 
   return (
-    <section className="rounded-lg border bg-card p-4 space-y-4" aria-labelledby="relatorios-atualizados-titulo">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+    <section className="space-y-3 border-t pt-4" aria-labelledby="relatorios-atualizados-titulo" aria-busy={buscando}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1">
           <h3 id="relatorios-atualizados-titulo" className="flex items-center gap-2 text-sm font-semibold">
             <FileText className="h-4 w-4 text-primary" />
             Relatórios atualizados do sistema
           </h3>
-          <p className="text-xs text-muted-foreground">
-            Somente download em PDF e Excel. Esta consulta não altera os Anexos da Implantação.
-          </p>
+          <p className="text-xs text-muted-foreground">PDF de vidas · Excel de mensalidades</p>
         </div>
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant={arquivos.length ? "outline" : "default"}
+          className="h-auto min-h-9 shrink-0 self-start whitespace-normal text-left sm:self-auto"
           disabled={!contrato || !String(contrato).trim() || buscando}
           onClick={buscarRelatorios}
         >
-          <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${buscando ? "animate-spin" : ""}`} />
-          {buscando ? "Buscando relatórios..." : arquivos.length ? "Atualizar relatórios" : "Buscar relatórios atualizados"}
+          <RefreshCw className={`mr-1.5 h-3.5 w-3.5 shrink-0 ${buscando ? "animate-spin motion-reduce:animate-none" : ""}`} />
+          {buscando ? "Buscando..." : arquivos.length ? "Atualizar relatórios" : "Buscar relatórios atualizados"}
         </Button>
       </div>
 
       {!contrato || !String(contrato).trim() ? (
         <p className="text-sm text-muted-foreground">Informe o CÓD. CONTRATO no cadastro para baixar os relatórios.</p>
       ) : erro ? (
-        <div role="alert" className="space-y-2">
+        <div role="alert" className="border-l-2 border-destructive pl-3 space-y-1">
           <p className="text-sm text-destructive">{erro}</p>
           <p className="text-xs text-muted-foreground">Nenhum arquivo foi anexado ou substituído.</p>
         </div>
       ) : arquivos.length ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="divide-y rounded-md border bg-muted/20">
           {arquivos.map((arquivo) => {
             const isPdf = arquivo.tipo === "pdf";
             return (
-              <div key={arquivo.job_id} className="min-w-0 rounded-md border bg-background/50 p-3 space-y-3">
-                <div className="flex items-start gap-2">
+              <div key={arquivo.job_id} className="flex min-w-0 flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                   {isPdf ? (
-                    <FileText className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <FileText className="h-4 w-4" />
                   ) : (
-                    <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <FileSpreadsheet className="h-4 w-4" />
                   )}
+                  </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-muted-foreground">
+                    <p className="text-sm font-medium">
                       {isPdf ? "Relatório de Vidas · PDF" : "OPS - Mensalidades · Excel"}
                     </p>
-                    <p className="mt-1 break-words text-sm [overflow-wrap:anywhere]">{arquivo.nome_arquivo}</p>
-                    {arquivo.atualizado_em && (
-                      <p className="mt-1 text-xs text-muted-foreground">Atualizado em {formatDateBR(arquivo.atualizado_em)}</p>
-                    )}
+                    <p className="mt-0.5 break-words text-xs text-muted-foreground [overflow-wrap:anywhere]">{arquivo.nome_arquivo}</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1 text-primary"><CheckCircle2 className="h-3 w-3" />Disponível</span>
+                      {arquivo.atualizado_em && <span>Atualizado em {formatDateBR(arquivo.atualizado_em)}</span>}
+                    </div>
                   </div>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => baixar(arquivo)}>
+                <Button type="button" variant="outline" size="sm" className="shrink-0 self-end sm:self-auto" onClick={() => baixar(arquivo)}>
                   <Download className="mr-1.5 h-4 w-4" />
                   {isPdf ? "Baixar PDF" : "Baixar Excel"}
                 </Button>
@@ -131,8 +133,8 @@ export function EmpresaRelatoriosAtualizados({ contrato }: Props) {
             );
           })}
         </div>
-      ) : !buscando ? (
-        <p className="text-sm text-muted-foreground">Busque os relatórios mais recentes deste contrato para baixar.</p>
+      ) : buscando ? (
+        <p role="status" className="text-xs text-muted-foreground">Consultando o sistema interno…</p>
       ) : null}
     </section>
   );
