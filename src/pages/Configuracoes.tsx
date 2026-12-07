@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { systemVersion, lastSystemUpdate } from "@/config/system";
 import { EmailRelatoriosForm } from "@/components/configuracoes/EmailRelatoriosForm";
 import { MeuRemetenteForm } from "@/components/configuracoes/MeuRemetenteForm";
+import { ConviteConfigForm } from "@/components/configuracoes/ConviteConfigForm";
 
 const TEMAS: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Modo Claro", icon: Sun },
@@ -229,6 +230,7 @@ export default function Configuracoes() {
       </Card>
       <EmailRelatoriosForm />
       <MeuRemetenteForm />
+      <ConviteConfigForm />
 
       {/* 1. Aparência e Preferências */}
       <section className="space-y-4">

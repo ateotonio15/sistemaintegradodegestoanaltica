@@ -946,6 +946,13 @@
       "when": 1796386254715,
       "tag": "0134_resumo_arquivos_financeiro",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1796682139815,
+      "tag": "0135_configurar_convite_sistema",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,10 @@ import { ConviteConfraternizacao } from '@/components/ConviteConfraternizacao';
 
 const auth = vi.hoisted(() => ({ role: 'comum' as string | null }));
 
+vi.mock('@/hooks/useConviteConfig', () => ({ useConviteConfig: () => ({ data: {
+ config: { id: true, ativo: true, titulo: 'Confraternização de Final de Ano', mensagem: 'Convite', inicio: '2026-12-01', fim: '2026-12-07', perfis: ['comum','executivo','executivo_externo'], avatar: 'elfo', imagem_path: null, avatar_path: null }, imagem: null, avatarImagem: null,
+} }) }));
+
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({
     user: { id: 'teste-elfo', last_sign_in_at: 'sessao' },
@@ -21,6 +25,7 @@ describe('convite pelo saco de presentes', () => {
     sessionStorage.clear();
     auth.role = 'comum';
     vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T22:21:00Z'));
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });

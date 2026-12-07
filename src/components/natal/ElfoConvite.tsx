@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 
-export function ElfoConvite({ onOpen }: { onOpen: () => void }) {
+export function ElfoConvite({ onOpen, titulo = 'Confraternização de Final de Ano' }: { onOpen: () => void; titulo?: string }) {
   return <div className="convite-elfo-cena">
     <svg viewBox="0 0 300 170" aria-hidden="true" className="convite-elfo-arte">
       <ellipse cx="157" cy="155" rx="132" ry="5" className="elfo-sombra" />
@@ -45,8 +45,8 @@ export function ElfoConvite({ onOpen }: { onOpen: () => void }) {
       </g>
     </svg>
     <Button variant="ghost" className="convite-saco-botao" onClick={onOpen}
-      aria-label="Abrir convite da Confraternização de Final de Ano" title="Confraternização de Final de Ano">
-      <span className="sr-only">Abrir convite da Confraternização de Final de Ano</span>
+      aria-label={`Abrir convite da ${titulo}`} title={titulo}>
+      <span className="sr-only">Abrir convite da {titulo}</span>
     </Button>
   </div>;
 }

@@ -1,5 +1,10 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Convites configuráveis — 07/12
+- [ ] Encerrar convite atual em 07/12/2026, inclusive, horário de Manaus.
+- [ ] Configurações de convite, período, perfis e avatar, editáveis por Administrador.
+- [ ] Testar datas, permissões, salvamento e visualização; não publicar sem autorização.
+
 ## Fechamento sem OK — anexos obrigatórios — 03/12
 - [x] Envio direto ao Financeiro anexa os mesmos bytes atualizados de PDF/Excel de cada contrato antes do SMTP; preserva versões, deduplica e bloqueia membro sem movimentação no mesmo período. Função atualizada sem disparar e-mails.
 - [x] Proteção no servidor para todas as novas datas Financeiro; Administradoras anexa antes da data, grupo com OK atualiza em uma única operação e novas movimentações do grupo ficam sem data até receber anexos.

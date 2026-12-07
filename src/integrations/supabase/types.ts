@@ -1340,6 +1340,49 @@ export type Database = {
           },
         ]
       }
+      config_convite: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          avatar: string
+          avatar_path: string | null
+          fim: string
+          id: boolean
+          imagem_path: string | null
+          inicio: string
+          mensagem: string
+          perfis: Database["public"]["Enums"]["app_role"][]
+          titulo: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          avatar?: string
+          avatar_path?: string | null
+          fim: string
+          id?: boolean
+          imagem_path?: string | null
+          inicio: string
+          mensagem?: string
+          perfis?: Database["public"]["Enums"]["app_role"][]
+          titulo: string
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          avatar?: string
+          avatar_path?: string | null
+          fim?: string
+          id?: boolean
+          imagem_path?: string | null
+          inicio?: string
+          mensagem?: string
+          perfis?: Database["public"]["Enums"]["app_role"][]
+          titulo?: string
+        }
+        Relationships: []
+      }
       config_email_relatorios: {
         Row: {
           atualizado_em: string
