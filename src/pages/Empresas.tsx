@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 import { IsoDatePicker } from "@/components/ui/iso-date-picker";
 import { GrupoFinanceiroSection } from "@/components/empresas/GrupoFinanceiroSection";
 import { EmpresaAnexosImplantacao } from "@/components/empresas/EmpresaAnexosImplantacao";
+import { EmpresaRelatoriosAtualizados } from "@/components/empresas/EmpresaRelatoriosAtualizados";
 import { PrioridadeBadge } from "@/components/prioridade/PrioridadeBadge";
 import { PrioridadeDialog } from "@/components/prioridade/PrioridadeDialog";
 import { PrioridadeInfoCard } from "@/components/prioridade/PrioridadeInfoCard";
@@ -2572,6 +2573,11 @@ export default function Empresas() {
                       )}
                     </dl>
                   </section>
+
+                  <EmpresaRelatoriosAtualizados
+                    key={`relatorios-${detailEmpresa.id}`}
+                    contrato={detailEmpresa.codigo_contrato}
+                  />
 
                   <EmpresaAnexosImplantacao
                     key={detailEmpresa.id}
