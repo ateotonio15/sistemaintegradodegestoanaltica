@@ -2256,11 +2256,11 @@ export default function Empresas() {
                                   {temPrioridade && <PrioridadeBadge variant="compact" intense={isPrioridadeAlertaIntenso(e as any)} />}
                                   {(e as any).contrato_via_portal && (
                                     <span
-                                      className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400"
+                                      className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-medium text-primary"
                                       title="Movimentação realizada pelo portal"
                                     >
-                                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                      Portal
+                                      <FileText className="h-3.5 w-3.5 shrink-0" />
+                                      Contrato pelo Portal
                                     </span>
                                   )}
                                   {faixa && <Badge variant="outline" className="rounded-md text-[10px]">Faixa Etária</Badge>}
@@ -2292,8 +2292,8 @@ export default function Empresas() {
                             <div className="flex flex-wrap items-center gap-1">
                               <Badge variant="outline" className="rounded-md">{e.tipo_movimentacao === "Diária" ? "Diário" : "Período"}</Badge>
                               {(e as any).contrato_via_portal && (
-                                <Badge className="rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/20" title="Movimentação realizada pelo portal">
-                                  Portal
+                                <Badge variant="outline" className="rounded-md border-primary/30 bg-primary/10 text-primary" title="Movimentação realizada pelo portal">
+                                  Contrato pelo Portal
                                 </Badge>
                               )}
                             </div>
@@ -2505,7 +2505,7 @@ export default function Empresas() {
                           {detailEmpresa.status_empresa ?? "Ativa"}
                         </Badge>
                         {(detailEmpresa as any).contrato_via_portal && (
-                          <Badge variant="outline" className="rounded-md border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Contrato via Portal</Badge>
+                          <Badge variant="outline" className="rounded-md border-primary/30 bg-primary/10 text-primary">Contrato pelo Portal</Badge>
                         )}
                         {(detailEmpresa as any).contrato_faixa_etaria && (
                           <Badge variant="outline" className="rounded-md">Faixa Etária</Badge>
