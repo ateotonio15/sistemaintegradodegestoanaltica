@@ -4,6 +4,17 @@ export type UsuarioResponsavel = {
   username?: string | null;
 };
 
+export function nomeResponsavelContrato(
+  empresa: { responsavel_user_id?: string | null; responsavel_contrato?: string | null },
+  usuarios: UsuarioResponsavel[],
+): string {
+  if (empresa.responsavel_user_id) {
+    const usuario = usuarios.find((u) => u.user_id === empresa.responsavel_user_id);
+    if (usuario) return usuario.display_name || "—";
+  }
+  return empresa.responsavel_contrato || "—";
+}
+
 export function nomeExecutivaResponsavel(
   empresa: { executiva_user_id?: string | null },
   usuarios: UsuarioResponsavel[],

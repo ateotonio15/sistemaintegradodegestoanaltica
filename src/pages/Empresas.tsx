@@ -57,7 +57,7 @@ import { CLASSIFICACAO_OPTIONS as CLASSIFICACAO_OPCOES, SEM_CLASSIFICACAO, norma
 import { ConsultarCnpj, SeloSituacaoCnpj, SituacaoCnpjLista } from "@/components/empresas/ConsultarCnpj";
 import { divergenciaCnpj, SituacaoCnpjRegistro } from "@/lib/consulta-cnpj";
 import { DadosCnpj, camposFormularioCnpj, enderecosComDadosCnpj } from "@/lib/consulta-cnpj";
-import { nomeExecutivaResponsavel } from "@/lib/empresa-responsaveis";
+import { nomeExecutivaResponsavel, nomeResponsavelContrato } from "@/lib/empresa-responsaveis";
 import { DIAS_VENCIMENTO_TABELA, movimentacaoPorVencimento } from "@/lib/empresa-vencimento-corte";
 
 type Empresa = Tables<"empresas">;
@@ -895,14 +895,7 @@ export default function Empresas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [verParam, isLoading, empresas]);
 
-  const getResponsavelName = (empresa: Empresa) => {
-    const userId = (empresa as any).responsavel_user_id;
-    if (userId) {
-      const u = usuarios.find((u) => u.user_id === userId);
-      if (u) return u.display_name || "—";
-    }
-    return empresa.responsavel_contrato || "—";
-  };
+  const getResponsavelName = (empresa: Empresa) => nomeResponsavelContrato(empresa, usuarios);
 
   const getExecutivaName = (empresa: Empresa) =>
     nomeExecutivaResponsavel(empresa, usuarios) || "Não definida";
@@ -1058,7 +1051,6 @@ export default function Empresas() {
       return;
     }
 
-    const userMap = new Map(usuarios.map((u: any) => [u.user_id, u.display_name]));
     const dia = (v: any) => (v == null || v === "" ? "" : String(v).padStart(2, "0"));
     const reais = (c: any) => (c == null ? "" : Number(c) / 100);
     const cols: { header: string; width: number; get: (e: any) => any }[] = [
@@ -1069,9 +1061,8 @@ export default function Empresas() {
       { header: "Contrato via Portal", width: 18, get: (e) => (e.contrato_via_portal ? "Sim" : "Não") },
       { header: "Status", width: 12, get: (e) => e.status_empresa ?? "" },
       { header: "Vidas", width: 10, get: (e) => e.vidas ?? 0 },
-      { header: "Responsável Contrato", width: 28, get: (e) => e.responsavel_contrato ?? "" },
+      { header: "Responsável Contrato", width: 28, get: (e) => getResponsavelName(e) },
       { header: "Executiva Responsável", width: 32, get: (e) => nomeExecutivaResponsavel(e, usuarios) },
-      { header: "Responsável Cadastro", width: 26, get: (e) => (e.responsavel_user_id ? userMap.get(e.responsavel_user_id) ?? "" : "") },
       { header: "Corretora / Operadora", width: 24, get: (e) => e.operadora_plano ?? "" },
       { header: "Tipo Movimentação", width: 18, get: (e) => e.tipo_movimentacao ?? "" },
       { header: "Dia Corte", width: 10, get: (e) => dia(e.data_corte) },
@@ -1100,8 +1091,8 @@ export default function Empresas() {
         cols.forEach((c, i) => { row[`c${i}`] = c.get(e); });
         ws.addRow(row);
       });
+    ws.getColumn(17).numFmt = '#,##0.00';
     ws.getColumn(18).numFmt = '#,##0.00';
-    ws.getColumn(19).numFmt = '#,##0.00';
 
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: ws.columns.length } };
     ws.views = [{ state: "frozen", ySplit: 1 }];
