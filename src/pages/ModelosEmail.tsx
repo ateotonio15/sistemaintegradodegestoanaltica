@@ -19,6 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ANEXOS_MODELO, CENARIO_PORTAL, MODELO_ACESSO_PORTAL, CENARIOS_MODELO, DADOS_DEMONSTRACAO, DESTINOS_MODELO, VARIAVEIS_MODELO, corpoParaHtml, rotuloCenario, substituirVariaveis, variaveisNaoReconhecidas } from "@/lib/email-modelos";
 import { cssFonteEmail, FONTES_EMAIL } from "../../supabase/functions/_shared/email-modelo-render";
+import { AcessosPortal } from "@/components/portal/AcessosPortal";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { separarFechamentoRelatorio } from "../../supabase/functions/_shared/relatorio-email-layout";
 
 interface Modelo {
@@ -208,6 +210,9 @@ export default function ModelosEmail() {
       </div>
       {pode && <Button onClick={() => setEditor({ form: VAZIO, titulo: "Novo modelo" })}><Plus className="mr-2 h-4 w-4" />Novo modelo</Button>}
     </div>
+    <Tabs defaultValue="modelos"><TabsList><TabsTrigger value="modelos">Modelos</TabsTrigger>{pode && <TabsTrigger value="acessos">Acessos do Portal</TabsTrigger>}</TabsList>
+    {pode && <TabsContent value="acessos"><AcessosPortal /></TabsContent>}
+    <TabsContent value="modelos" className="space-y-6">
     {pode && <section className="flex flex-wrap items-center justify-between gap-4 border-y border-primary/20 bg-primary/5 px-4 py-5">
       <div className="flex items-start gap-3"><BookOpen className="mt-1 h-6 w-6 shrink-0 text-primary" /><div><h2 className="text-lg font-semibold">Portal de Movimentações</h2><p className="text-sm text-muted-foreground">Manual e dados de acesso para as empresas</p><p className="mt-1 text-xs text-muted-foreground">Envio pendente: criar os acessos no Portal Samel e vincular o manual. Nenhum e-mail será enviado ao salvar.</p></div></div>
       <Button variant="outline" onClick={() => setEditor({ form: { ...VAZIO, ...MODELO_ACESSO_PORTAL, anexos_esperados: [...MODELO_ACESSO_PORTAL.anexos_esperados] }, titulo: "Modelo de acesso ao Portal" })}><Plus className="mr-2 h-4 w-4" />Preparar modelo do Portal</Button>
@@ -247,6 +252,7 @@ export default function ModelosEmail() {
         </Table>
       </CardContent>
     </Card>
+    </TabsContent></Tabs>
     {editor && <Editor key={editor.id ?? editor.titulo} inicial={editor.form} titulo={editor.titulo} salvando={salvar.isPending} onClose={() => setEditor(null)} onSave={form => {
       const avisos = variaveisNaoReconhecidas(form.assunto, form.corpo, form.fechamento ?? "", form.assinatura_texto ?? "");
       if (avisos.length && !window.confirm(`Variável não reconhecida: ${avisos.join(", ")}\nSalvar mesmo assim?`)) return;

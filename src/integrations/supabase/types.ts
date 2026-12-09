@@ -6521,6 +6521,54 @@ export type Database = {
         }
         Relationships: []
       }
+      portal_acessos: {
+        Row: {
+          atualizado_em: string
+          atualizado_por: string | null
+          criado_em: string
+          email_destino: string | null
+          empresa_id: string
+          enviado_em: string | null
+          id: string
+          rastreamento_id: string | null
+          senha_inicial: string
+          usuario: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          criado_em?: string
+          email_destino?: string | null
+          empresa_id: string
+          enviado_em?: string | null
+          id?: string
+          rastreamento_id?: string | null
+          senha_inicial: string
+          usuario: string
+        }
+        Update: {
+          atualizado_em?: string
+          atualizado_por?: string | null
+          criado_em?: string
+          email_destino?: string | null
+          empresa_id?: string
+          enviado_em?: string | null
+          id?: string
+          rastreamento_id?: string | null
+          senha_inicial?: string
+          usuario?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_acessos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: true
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       process_jobs: {
         Row: {
           completed_at: string | null
