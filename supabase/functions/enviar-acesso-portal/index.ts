@@ -36,13 +36,13 @@ Deno.serve(async (req) => {
     const { empresa_id, assunto: assuntoModelo, corpo, fechamento, fonte } = parsed.data;
 
     // Leituras com a permissão de quem envia.
-    const { data: acesso } = await userClient.from("portal_acessos").select("id, usuario, senha_inicial").eq("empresa_id", empresa_id).maybeSingle();
+    const { data: acesso } = await userClient.from("portal_acessos").select("id, usuario, senha_inicial, email_destino").eq("empresa_id", empresa_id).maybeSingle();
     if (!acesso?.usuario || !acesso?.senha_inicial) return json({ error: "Usuário e senha não preenchidos" }, 400);
     const { data: emp } = await userClient.from("empresas").select("id, nome, razao_social, codigo_contrato, responsavel_contrato, email_empresa, status_empresa").eq("id", empresa_id).maybeSingle();
     if (!emp || emp.status_empresa !== "Ativa") return json({ error: "Empresa não encontrada ou inativa" }, 400);
     const { data: ult } = await userClient.from("movimentacao_relatorios").select("destinatarios, atualizado_em, movimentacoes!inner(empresa_id)")
       .eq("movimentacoes.empresa_id", empresa_id).neq("destinatarios", "").order("atualizado_em", { ascending: false }).limit(1);
-    const bruto = (ult?.[0] as any)?.destinatarios || emp.email_empresa || "";
+    const bruto = acesso.email_destino?.trim() || (ult?.[0] as any)?.destinatarios || emp.email_empresa || "";
     const para = [...new Set(String(bruto).split(/[,;\s]+/).map(e => e.trim()).filter(e => EMAIL.test(e)))];
     if (!para.length) return json({ error: "Empresa sem e-mail de destino" }, 400);
 
