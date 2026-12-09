@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { AcessosPortal } from "@/components/portal/AcessosPortal";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -1271,6 +1272,13 @@ export default function Movimentacoes() {
               >
                 {verSomenteSemEmpresa ? "Mostrar todas" : "Ver sem empresa"}
               </Button>
+              {(isAdmin || role === "comum" || role === "administradoras") && <Dialog>
+                <DialogTrigger asChild><Button variant="outline" size="sm" className="rounded-lg">Portal de Movimentações</Button></DialogTrigger>
+                <DialogContent className="max-h-[90vh] max-w-6xl overflow-y-auto">
+                  <DialogHeader><DialogTitle>Portal de Movimentações</DialogTitle><DialogDescription>Usuário, senha, e-mail de destino e se a empresa viu o e-mail do Portal.</DialogDescription></DialogHeader>
+                  <AcessosPortal />
+                </DialogContent>
+              </Dialog>}
             </div>
           </CardContent>
         </Card>
