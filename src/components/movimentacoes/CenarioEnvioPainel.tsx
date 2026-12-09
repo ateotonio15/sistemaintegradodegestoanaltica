@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { VARIAVEIS_MODELO } from "@/lib/email-modelos";
+import { CENARIO_PORTAL, VARIAVEIS_MODELO } from "@/lib/email-modelos";
 import { CENARIOS_ENVIO, LISTA_CENARIOS, type CenarioEnvio } from "../../../supabase/functions/_shared/cenario-envio";
 import { montarVariaveis, renderizarModelo, corpoParaHtml, temVariavel, cssFonteEmail } from "../../../supabase/functions/_shared/email-modelo-render";
 import { separarFechamentoRelatorio, resolverFechamentoEnvio } from "../../../supabase/functions/_shared/relatorio-email-layout";
@@ -30,7 +30,7 @@ export function CenarioEnvioPainel({ movimentacaoId, sugerido, valor, onChange, 
   const info = CENARIOS_ENVIO[valor.cenario];
   const alterado = valor.cenario !== sugerido;
   const modelos = useQuery({ queryKey: ["email-modelos-ativos"], queryFn: async () => {
-    const { data, error } = await supabase.from("email_modelos").select("id, nome, versao, cenario, assunto, corpo, fonte, fechamento, destino, anexos_esperados, atualizado_em").eq("status", "ativo").order("atualizado_em", { ascending: false });
+    const { data, error } = await supabase.from("email_modelos").select("id, nome, versao, cenario, assunto, corpo, fonte, fechamento, destino, anexos_esperados, atualizado_em").eq("status", "ativo").neq("cenario", CENARIO_PORTAL).order("atualizado_em", { ascending: false });
     if (error) throw error; return data ?? [];
   } });
   const emailsFin = useQuery({ queryKey: ["config-emails-financeiro"], enabled: valor.cenario === "financeiro", queryFn: async () => {
@@ -92,7 +92,7 @@ export function CenarioEnvioPainel({ movimentacaoId, sugerido, valor, onChange, 
     {(modelos.data?.length ?? 0) > 0 && <div className="space-y-1"><Label htmlFor="modelo-envio">Modelo de e-mail</Label>
       <Select disabled={disabled} value={modelo?.id ?? ""} onValueChange={id => onChange({ ...valor, modeloId: id, assuntoEditado: undefined, corpoEditado: undefined, fechamentoEditado: undefined })}>
         <SelectTrigger id="modelo-envio"><SelectValue placeholder="Escolha o modelo" /></SelectTrigger>
-        <SelectContent>{modelos.data!.map(m => <SelectItem key={m.id} value={m.id}>{m.nome} (v{m.versao}) — {CENARIOS_ENVIO[m.cenario as CenarioEnvio]?.rotulo ?? m.cenario}</SelectItem>)}</SelectContent>
+        <SelectContent>{modelos.data?.map(m => <SelectItem key={m.id} value={m.id}>{m.nome} (v{m.versao}) — {CENARIOS_ENVIO[m.cenario as CenarioEnvio]?.rotulo ?? m.cenario}</SelectItem>)}</SelectContent>
       </Select>
     </div>}
     {valor.cenario === "financeiro" && <div className="space-y-1"><Label htmlFor="cenario-justificativa">Justificativa do envio direto ao Financeiro *</Label>

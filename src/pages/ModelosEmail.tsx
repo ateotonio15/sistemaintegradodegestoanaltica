@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bold, Copy, Eye, History, Italic, Link2, List, Mail, MoreHorizontal, Pencil, Plus, Power, Trash2, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Bold, Copy, Eye, History, Italic, Link2, List, Mail, MoreHorizontal, Pencil, Plus, Power, Trash2, AlertTriangle, BookOpen, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { ANEXOS_MODELO, CENARIOS_MODELO, DADOS_DEMONSTRACAO, DESTINOS_MODELO, VARIAVEIS_MODELO, corpoParaHtml, rotuloCenario, substituirVariaveis, variaveisNaoReconhecidas } from "@/lib/email-modelos";
+import { ANEXOS_MODELO, CENARIO_PORTAL, MODELO_ACESSO_PORTAL, CENARIOS_MODELO, DADOS_DEMONSTRACAO, DESTINOS_MODELO, VARIAVEIS_MODELO, corpoParaHtml, rotuloCenario, substituirVariaveis, variaveisNaoReconhecidas } from "@/lib/email-modelos";
 import { cssFonteEmail, FONTES_EMAIL } from "../../supabase/functions/_shared/email-modelo-render";
 import { separarFechamentoRelatorio } from "../../supabase/functions/_shared/relatorio-email-layout";
 
@@ -98,6 +98,7 @@ function Editor({ inicial, titulo, onClose, onSave, salvando }: { inicial: Form;
             <p className="text-xs text-muted-foreground">**negrito**, *itálico*, "- " para listas e [texto](https://link).</p>
           </div>
           {desconhecidas.length > 0 && <div className="flex gap-2 rounded-md border border-warning/50 bg-warning/10 p-3 text-sm"><AlertTriangle className="h-4 w-4 shrink-0 text-warning" /><div>{desconhecidas.map(v => <p key={v}>Variável não reconhecida: {v}</p>)}</div></div>}
+          {form.cenario === CENARIO_PORTAL && <div className="flex gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm"><ShieldCheck className="h-4 w-4 shrink-0 text-primary" /><p>Mantenha as variáveis de acesso no texto. Não escreva senhas reais no modelo: elas ficariam no histórico. O manual e os acessos de cada empresa serão definidos antes do envio.</p></div>}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2"><Label>Anexos esperados</Label>{ANEXOS_MODELO.map(a => <label key={a} className="flex items-center gap-2 text-sm"><Checkbox checked={form.anexos_esperados.includes(a)} onCheckedChange={c => set("anexos_esperados", c ? [...form.anexos_esperados, a] : form.anexos_esperados.filter(x => x !== a))} />{a}</label>)}<p className="text-xs text-muted-foreground">Somente informativo nesta etapa.</p></div>
             <div className="space-y-1"><Label htmlFor="m-cc">CC padrão</Label><Textarea id="m-cc" rows={3} value={form.cc_padrao ?? ""} placeholder="E-mails separados por vírgula (opcional)" onChange={e => set("cc_padrao", e.target.value)} /></div>
@@ -128,9 +129,9 @@ function Editor({ inicial, titulo, onClose, onSave, salvando }: { inicial: Form;
         </div>
         <aside className="space-y-2 rounded-md border bg-muted/30 p-3 lg:sticky lg:top-0 lg:max-h-[70vh] lg:overflow-y-auto">
           <h3 className="text-sm font-semibold">Variáveis disponíveis</h3>
-          {VARIAVEIS_MODELO.map(v => <button key={v.chave} type="button" onClick={() => inserir(`{{${v.chave}}}`)} className="block w-full rounded px-2 py-1 text-left hover:bg-primary/10">
+          {VARIAVEIS_MODELO.filter(v => form.cenario === CENARIO_PORTAL || !v.chave.startsWith("portal_")).map(v => <Button key={v.chave} type="button" variant="ghost" onClick={() => inserir(`{{${v.chave}}}`)} className="block h-auto w-full whitespace-normal rounded px-2 py-1 text-left hover:bg-primary/10">
             <code className="text-xs text-primary">{`{{${v.chave}}}`}</code><span className="block text-xs text-muted-foreground">{v.descricao}</span>
-          </button>)}
+          </Button>)}
         </aside>
       </div>
       <DialogFooter className="gap-2">
@@ -203,10 +204,14 @@ export default function ModelosEmail() {
       <div className="flex items-center gap-3">
         <Button asChild variant="ghost" size="icon"><Link to="/configuracoes" aria-label="Voltar"><ArrowLeft className="h-4 w-4" /></Link></Button>
         <div><h1 className="flex items-center gap-2 text-2xl font-semibold"><Mail className="h-6 w-6 text-primary" />Modelos de E-mail</h1>
-          <p className="text-sm text-muted-foreground">Textos usados nos e-mails das Movimentações, com versões e histórico.</p></div>
+          <p className="text-sm text-muted-foreground">Movimentações e acesso ao Portal</p></div>
       </div>
       {pode && <Button onClick={() => setEditor({ form: VAZIO, titulo: "Novo modelo" })}><Plus className="mr-2 h-4 w-4" />Novo modelo</Button>}
     </div>
+    {pode && <section className="flex flex-wrap items-center justify-between gap-4 border-y border-primary/20 bg-primary/5 px-4 py-5">
+      <div className="flex items-start gap-3"><BookOpen className="mt-1 h-6 w-6 shrink-0 text-primary" /><div><h2 className="text-lg font-semibold">Portal de Movimentações</h2><p className="text-sm text-muted-foreground">Manual e dados de acesso para as empresas</p><p className="mt-1 text-xs text-muted-foreground">Pendente: manual, endereço do Portal e acessos por empresa. Nenhum e-mail será enviado ao salvar.</p></div></div>
+      <Button variant="outline" onClick={() => setEditor({ form: { ...VAZIO, ...MODELO_ACESSO_PORTAL, anexos_esperados: [...MODELO_ACESSO_PORTAL.anexos_esperados] }, titulo: "Modelo de acesso ao Portal" })}><Plus className="mr-2 h-4 w-4" />Preparar modelo do Portal</Button>
+    </section>}
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
         <div><CardTitle className="text-base">Modelos cadastrados</CardTitle><CardDescription>Modelos inativos ficam no histórico e não aparecem para novos envios.</CardDescription></div>
