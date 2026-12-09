@@ -3,7 +3,7 @@
 ## Saber se a empresa abriu o e-mail — 09/12
 - [x] Tabela `email_rastreamentos` com leitura por movimentação/empresa (RLS), função pública `rastrear-email` (pixel 1x1) e RPC `registrar_evento_email` só para o serviço; marca invisível incluída no corpo do e-mail de conferência.
 - [x] Dezessete testes aprovados; abertura, cliques e programa automático conferidos no próprio sistema, com registro de teste apagado.
-- [x] "Visto em ..." na tela de Movimentações, com aviso honesto quando imagens estão bloqueadas ou a abertura veio de programa automático.
+- [x] "Visto em ..." direto na lista de Movimentações, embaixo do selo do relatório, e também nos dois diálogos do relatório; aviso honesto quando imagens estão bloqueadas ou a abertura veio de programa automático.
 - [ ] Marcar o e-mail do Portal (manual + usuário e senha) quando ele passar a ser enviado: depende dos acessos por empresa ainda não criados no Portal Samel.
 
 ## Modelo de acesso ao Portal — 09/12

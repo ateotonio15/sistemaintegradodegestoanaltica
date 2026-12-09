@@ -163,6 +163,7 @@ export function RelatorioManualDialog({ movimentacaoId, empresaId = null, nome, 
       <p className="break-words font-semibold">Empresa: {nome} | Contrato: #{contrato ?? "Não informado"}</p>
       {grupo.data?.papel === "principal" && grupo.data.contratos.length > 0 && <p className="rounded-md border p-3 text-sm">Contrato principal do grupo "{grupo.data.nomeGrupo}". O e-mail também leva o PDF e o Excel dos contratos: {grupo.data.contratos.map(c => `#${c}`).join(", ")}.</p>}
       {ehMembro && <p className="rounded-md border border-warning p-3 text-sm">Este contrato faz parte do grupo "{grupo.data?.nomeGrupo}". O relatório dele vai no e-mail do contrato principal.</p>}
+      <HistoricoEnvioRelatorio movimentacaoId={movimentacaoId} dataEnvioEmpresa={dataEnvioEmpresa || registro?.data_envio} />
       <RelatoriosPortal contrato={contrato} nome={nome} onArquivos={setArquivos} onBusy={setArquivosOcupados} />
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
         <div className="space-y-2"><Label htmlFor="relatorio-status">Status do Relatório</Label>

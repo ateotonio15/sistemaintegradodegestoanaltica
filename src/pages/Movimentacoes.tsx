@@ -51,6 +51,7 @@ import { GrupoTag } from "@/components/financeiro/GrupoTag";
 import { RelatorioManualDialog } from "@/components/movimentacoes/RelatorioManualDialog";
 import { RELATORIO_VAZIO, classificarPreparacao, relatorioFinalizado, resumoEnvioRelatorios, resumoLoteEnvio, selecionarLoteRelatorios } from "@/lib/movimentacao-relatorio";
 import { RelatorioStatusBadge } from "@/components/movimentacoes/RelatorioStatusBadge";
+import { descreverLeituraEmail, mapearLeiturasPorMovimentacao, type LeituraEmailComMovimento } from "@/lib/email-leitura";
 import { contratoSuspenso, separarSuspensos, mensagemSuspensosIgnorados, TITULO_CONTRATO_SUSPENSO, MENSAGEM_CONTRATO_SUSPENSO } from "@/lib/contrato-suspenso";
 import { useEncaminhamentosSuspensos, SuspensosEncaminhadosPainel } from "@/components/movimentacoes/SuspensosEncaminhados";
 import { RelatorioLoteDialog } from "@/components/movimentacoes/RelatorioLoteDialog";
@@ -363,6 +364,24 @@ export default function Movimentacoes() {
     },
   });
   const relatoriosMap = new Map(relatorios.map(r => [r.movimentacao_id, r]));
+
+  // Última abertura registrada de cada e-mail de conferência (marca invisível).
+  const { data: leituras = [] } = useQuery({
+    queryKey: ["email-leitura-lista", user?.id, movimentacoes.map(m => m.id)],
+    enabled: !!user && movimentacoes.length > 0,
+    queryFn: async () => {
+      const rows: LeituraEmailComMovimento[] = [];
+      for (let i = 0; i < movimentacoes.length; i += 100) {
+        const { data, error } = await supabase.from("email_rastreamentos")
+          .select("id, movimentacao_id, criado_em, aberto_em, aberto_vezes, cliques, ultimo_evento_em, suspeito, destinatarios")
+          .in("movimentacao_id", movimentacoes.slice(i, i + 100).map(m => m.id));
+        if (error) throw error;
+        rows.push(...((data ?? []) as LeituraEmailComMovimento[]));
+      }
+      return rows;
+    },
+  });
+  const leiturasMap = useMemo(() => mapearLeiturasPorMovimentacao(leituras), [leituras]);
 
   // Mapa do módulo Faturamento: (empresa_id|mes|periodo) -> { nota, status, por }
   type FinInfo = {
@@ -1406,6 +1425,7 @@ export default function Movimentacoes() {
                       const prioIntensa = prioAtiva && isPrioridadeAlertaIntenso(m.empresas as any);
                       const grupoLinha = m.empresa_id ? empresaGrupoMap?.get(m.empresa_id) ?? null : null;
                       const relatorio = relatoriosMap.get(m.id) ?? RELATORIO_VAZIO;
+                      const leituraVista = descreverLeituraEmail(leiturasMap.get(m.id));
                       return (
                         <TableRow
                           key={m.id}
@@ -1518,6 +1538,7 @@ export default function Movimentacoes() {
                               desabilitado={carregandoRelatorios || erroRelatorios}
                               rotulo={carregandoRelatorios ? "Carregando..." : "Indisponível"}
                             />}
+                            {leituraVista && <p className="mt-1 flex items-center gap-1 text-[11px] leading-tight text-muted-foreground"><Eye className="h-3 w-3 shrink-0" aria-hidden="true" />{leituraVista}</p>}
                           </TableCell>
                           {canImportarRepositorio && (
                           <TableCell>

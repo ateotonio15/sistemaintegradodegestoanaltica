@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { montarLinhaRastreio, urlPixelRastreio, urlPixelConfiavel } from "../../supabase/functions/_shared/email-rastreamento";
 import { montarLayoutRelatorio } from "../../supabase/functions/_shared/relatorio-email-layout";
-import { descreverLeituraEmail, leituraEmailRecente, avisoLeituraEmail, type LeituraEmail } from "@/lib/email-leitura";
+import { descreverLeituraEmail, leituraEmailRecente, avisoLeituraEmail, mapearLeiturasPorMovimentacao, type LeituraEmail, type LeituraEmailComMovimento } from "@/lib/email-leitura";
 
 const linha = (dados: Partial<LeituraEmail>): LeituraEmail => ({
   id: "00000000-0000-4000-8000-000000000001",
@@ -76,5 +76,17 @@ describe("marca invisível de leitura de e-mail", () => {
     expect(avisoLeituraEmail(linha({ aberto_em: null }))).toBeNull();
     expect(avisoLeituraEmail(linha({ aberto_em: "2026-12-09T18:00:00Z" }))).toContain("imagens bloqueadas");
     expect(avisoLeituraEmail(linha({ aberto_em: "2026-12-09T18:00:00Z", suspeito: true }))).toContain("programa automático");
+  });
+
+  it("guarda só a linha mais recente de cada movimentação para a lista", () => {
+    const comMovimento = (dados: Partial<LeituraEmail> & { movimentacao_id: string }): LeituraEmailComMovimento => ({ ...linha(dados), ...dados });
+    const mapa = mapearLeiturasPorMovimentacao([
+      comMovimento({ movimentacao_id: "m1", id: "velha", criado_em: "2026-12-01T12:00:00Z" }),
+      comMovimento({ movimentacao_id: "m1", id: "nova", criado_em: "2026-12-09T12:00:00Z" }),
+      comMovimento({ movimentacao_id: "m2", id: "outra", criado_em: "2026-12-05T12:00:00Z" }),
+    ]);
+    expect(mapa.get("m1")?.id).toBe("nova");
+    expect(mapa.get("m2")?.id).toBe("outra");
+    expect(mapa.size).toBe(2);
   });
 });

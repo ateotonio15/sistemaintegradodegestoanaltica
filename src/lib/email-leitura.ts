@@ -16,6 +16,18 @@ export function leituraEmailRecente(linhas: LeituraEmail[]): LeituraEmail | null
   return [...linhas].sort((a, b) => Date.parse(b.criado_em) - Date.parse(a.criado_em))[0] ?? null;
 }
 
+export type LeituraEmailComMovimento = LeituraEmail & { movimentacao_id: string };
+
+/** Última linha de cada movimentação, para exibir a leitura direto na lista. */
+export function mapearLeiturasPorMovimentacao(linhas: LeituraEmailComMovimento[]): Map<string, LeituraEmail> {
+  const mapa = new Map<string, LeituraEmail>();
+  for (const l of linhas) {
+    const atual = mapa.get(l.movimentacao_id);
+    if (!atual || Date.parse(l.criado_em) > Date.parse(atual.criado_em)) mapa.set(l.movimentacao_id, l);
+  }
+  return mapa;
+}
+
 /**
  * Descreve o que a marca invisível viu. `null` = não aberta (ou imagem bloqueada),
  * nunca uma afirmação de que a empresa não leu.
