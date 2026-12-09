@@ -316,11 +316,14 @@ export type Database = {
           bucket: string
           cobranca_retroativa_id: string | null
           compartilhado_grupo: boolean
+          competencia_cobranca: string | null
+          conteudo_sha256: string | null
           contrato_origem_id: string | null
           created_at: string
           financeiro_movimentacao_id: string
           grupo_id: string | null
           id: string
+          lote: string | null
           mime_type: string | null
           nome_arquivo: string
           origem: string
@@ -333,11 +336,14 @@ export type Database = {
           bucket?: string
           cobranca_retroativa_id?: string | null
           compartilhado_grupo?: boolean
+          competencia_cobranca?: string | null
+          conteudo_sha256?: string | null
           contrato_origem_id?: string | null
           created_at?: string
           financeiro_movimentacao_id: string
           grupo_id?: string | null
           id?: string
+          lote?: string | null
           mime_type?: string | null
           nome_arquivo: string
           origem?: string
@@ -349,11 +355,14 @@ export type Database = {
           bucket?: string
           cobranca_retroativa_id?: string | null
           compartilhado_grupo?: boolean
+          competencia_cobranca?: string | null
+          conteudo_sha256?: string | null
           contrato_origem_id?: string | null
           created_at?: string
           financeiro_movimentacao_id?: string
           grupo_id?: string | null
           id?: string
+          lote?: string | null
           mime_type?: string | null
           nome_arquivo?: string
           origem?: string
@@ -6864,6 +6873,52 @@ export type Database = {
           },
         ]
       }
+      robo_faturamento_log: {
+        Row: {
+          anexo_id: string | null
+          codigo_contrato: string | null
+          competencia_movimentacao: string | null
+          correlation_id: string | null
+          created_at: string
+          financeiro_movimentacao_id: string | null
+          funcao: string
+          id: string
+          lote: string | null
+          periodo: string | null
+          resultado: string
+          status_http: number
+        }
+        ComputedFields: never
+        Insert: {
+          anexo_id?: string | null
+          codigo_contrato?: string | null
+          competencia_movimentacao?: string | null
+          correlation_id?: string | null
+          created_at?: string
+          financeiro_movimentacao_id?: string | null
+          funcao: string
+          id?: string
+          lote?: string | null
+          periodo?: string | null
+          resultado: string
+          status_http: number
+        }
+        Update: {
+          anexo_id?: string | null
+          codigo_contrato?: string | null
+          competencia_movimentacao?: string | null
+          correlation_id?: string | null
+          created_at?: string
+          financeiro_movimentacao_id?: string | null
+          funcao?: string
+          id?: string
+          lote?: string | null
+          periodo?: string | null
+          resultado?: string
+          status_http?: number
+        }
+        Relationships: []
+      }
       security_locks: {
         Row: {
           created_at: string
@@ -8630,6 +8685,7 @@ export type Database = {
           total: number
         }[]
       }
+      robo_status_faturamento: { Args: { p_mov: string }; Returns: string }
       salvar_programacao_anual: {
         Args: { p_ano: number; p_itens: Json }
         Returns: {

@@ -953,6 +953,13 @@
       "when": 1796682139815,
       "tag": "0135_configurar_convite_sistema",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1796818943516,
+      "tag": "0136_robo_anexar_faturamento",
+      "breakpoints": true
     }
   ]
 }
