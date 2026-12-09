@@ -9,6 +9,7 @@ export const PERIODOS_FIN = ["01-05", "05-10", "10-15", "15-20", "20-25", "25-30
 /** Tipos de cobrança usados exclusivamente no setor Financeiro */
 export const TIPOS_FINANCEIRO = [
   "NÃO-PRORATA",
+  "NÃO-PRORATA/COPAR",
   "INCLUSÃO",
   "INCLUSÃO/EXCLUSÃO",
   "INCLUSÃO/EXCLUSÃO/COPAR",

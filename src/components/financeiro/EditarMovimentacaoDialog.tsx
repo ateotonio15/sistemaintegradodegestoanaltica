@@ -425,13 +425,7 @@ export function EditarMovimentacaoDialog({ open, onOpenChange, movimentacao, emp
     return { payload, envioAlterado, vencimentoAlterado, ddaAlterado, diaEmissaoAlterado, novoDiaEmissao, dataVencimentoIso };
   };
 
-  const TIPOS_FIN_VALIDOS = new Set([
-    "NÃO-PRORATA",
-    "INCLUSÃO",
-    "INCLUSÃO/EXCLUSÃO",
-    "INCLUSÃO/EXCLUSÃO/COPAR",
-    "TAXA ADESÃO",
-  ]);
+  const TIPOS_FIN_VALIDOS = new Set<string>(TIPOS_FINANCEIRO);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
