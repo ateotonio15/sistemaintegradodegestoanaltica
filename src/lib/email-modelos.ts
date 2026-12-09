@@ -18,7 +18,7 @@ export const MODELO_ACESSO_PORTAL = {
     "Prezados!", "",
     "Disponibilizamos o acesso ao **Portal de Movimentações** para a empresa **{{empresa}}**, contrato **{{contrato}}.", "",
     "**Dados de acesso**",
-    "Portal: {{portal_url}}",
+    "Portal: [Acessar o Portal Samel](https://portalempresa.samel.com.br/#/login)",
     "Usuário: {{portal_usuario}}",
     "Senha inicial: {{portal_senha_inicial}}", "",
     "**Manual do Portal**",
@@ -48,7 +48,7 @@ export const VARIAVEIS_MODELO: { chave: string; descricao: string; exemplo: stri
   { chave: "data_envio", descricao: "Data do envio", exemplo: "23/11/2026" },
   { chave: "usuario", descricao: "Usuário do SIGA que realizou o envio", exemplo: "Junior Vieira" },
   { chave: "justificativa_envio", descricao: "Justificativa do envio direto ao Financeiro", exemplo: "Encaminhamento realizado sem retorno da empresa." },
-  { chave: "portal_url", descricao: "Endereço do Portal da empresa", exemplo: "[endereço do Portal]" },
+  { chave: "portal_url", descricao: "Endereço do Portal da empresa", exemplo: "https://portalempresa.samel.com.br/#/login" },
   { chave: "portal_usuario", descricao: "Usuário de acesso da empresa ao Portal", exemplo: "[usuário da empresa]" },
   { chave: "portal_senha_inicial", descricao: "Senha inicial exclusiva da empresa (somente no envio)", exemplo: "••••••••" },
 ];

@@ -209,7 +209,7 @@ export default function ModelosEmail() {
       {pode && <Button onClick={() => setEditor({ form: VAZIO, titulo: "Novo modelo" })}><Plus className="mr-2 h-4 w-4" />Novo modelo</Button>}
     </div>
     {pode && <section className="flex flex-wrap items-center justify-between gap-4 border-y border-primary/20 bg-primary/5 px-4 py-5">
-      <div className="flex items-start gap-3"><BookOpen className="mt-1 h-6 w-6 shrink-0 text-primary" /><div><h2 className="text-lg font-semibold">Portal de Movimentações</h2><p className="text-sm text-muted-foreground">Manual e dados de acesso para as empresas</p><p className="mt-1 text-xs text-muted-foreground">Pendente: manual, endereço do Portal e acessos por empresa. Nenhum e-mail será enviado ao salvar.</p></div></div>
+      <div className="flex items-start gap-3"><BookOpen className="mt-1 h-6 w-6 shrink-0 text-primary" /><div><h2 className="text-lg font-semibold">Portal de Movimentações</h2><p className="text-sm text-muted-foreground">Manual e dados de acesso para as empresas</p><p className="mt-1 text-xs text-muted-foreground">Envio pendente: criar os acessos no Portal Samel e vincular o manual. Nenhum e-mail será enviado ao salvar.</p></div></div>
       <Button variant="outline" onClick={() => setEditor({ form: { ...VAZIO, ...MODELO_ACESSO_PORTAL, anexos_esperados: [...MODELO_ACESSO_PORTAL.anexos_esperados] }, titulo: "Modelo de acesso ao Portal" })}><Plus className="mr-2 h-4 w-4" />Preparar modelo do Portal</Button>
     </section>}
     <Card>

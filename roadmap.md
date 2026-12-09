@@ -4,7 +4,8 @@
 - [x] Preparar modelo editável em Modelos de E-mail com manual, endereço e variáveis de acesso por empresa; manter inativo e separado dos e-mails de conferência.
 - [x] Dez testes aprovados; conta de teste Cadastro salvou e reabriu o modelo sem enviar mensagens. Modelo e autorização temporários removidos.
 - [x] Receber e conferir o manual informado: PDF de oito páginas de movimentação de beneficiários.
-- [ ] Vincular o manual ao envio e preparar destinatários/acessos exclusivos: aguardam as respostas abertas sobre endereço do Portal e origem dos usuários/senhas; não armazenar senhas reais nos modelos versionados nem enviar e-mails nesta etapa.
+- [x] Incluir no modelo o endereço confirmado https://portalempresa.samel.com.br/#/login.
+- [ ] Vincular o manual ao envio e preparar destinatários/acessos exclusivos: Junior confirmou que ainda precisa criar os acessos no Portal Samel externo; aguarda criação e disponibilização dos acessos por empresa. Nenhum acesso externo criado, senha real armazenada ou e-mail enviado nesta etapa.
 
 ## Início de faturamento pela API — 09/12
 - [x] Criar `robo-iniciar-faturamento` com HMAC, usuário fixo `j.victor`, validação da configuração, idempotência, grupo, avisos e Orbit sem alterar a RPC da tela.
