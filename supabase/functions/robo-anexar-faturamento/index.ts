@@ -5,8 +5,6 @@ import {
   registrarLog, RE_COMPETENCIA, RE_PERIODO, sha256hex,
 } from "../_shared/robo-faturamento.ts";
 
-import { gerarEAnexarRelatorio } from "../_shared/gerar-relatorio-cliente.ts";
-
 const FUNCAO = "robo-anexar-faturamento";
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_BODY = MAX_BYTES + 64 * 1024;
@@ -126,22 +124,14 @@ export async function handler(req: Request): Promise<Response> {
     }
     log.anexo_id = ins.id;
 
-    let relatorioId: string | null = null;
-    let motivoRelatorio: string | null = null;
-    try {
-      const gerado = await gerarEAnexarRelatorio(db(), ins.id, null);
-      relatorioId = gerado.relatorio_id;
-    } catch (e) {
-      motivoRelatorio = e instanceof Error ? e.message : "Falha ao gerar relatório do cliente.";
-    }
+    // O relatório do cliente é gerado pelo robô via robo-gerar-relatorio-cliente.
     const { data: status } = await db().rpc("robo_status_faturamento", { p_mov: mov.id });
     const body = {
       anexo_id: ins.id, financeiro_movimentacao_id: mov.id, periodo: mov.periodo,
-      relatorio_id: relatorioId, motivo_nao_gerado: motivoRelatorio,
       status_faturamento: status ?? null, competencia_cobranca: compCobranca, lote,
       compartilhado_grupo: !!grupoId, correlation_id: correlationId,
     };
-    await registrarLog({ ...log, status_http: 201, resultado: relatorioId ? "ANEXADO_COM_RELATORIO" : "ANEXADO" });
+    await registrarLog({ ...log, status_http: 201, resultado: "ANEXADO" });
     return json(body, correlationId, 201);
   } catch (e) {
     const err = e instanceof ApiError ? e : new ApiError(500, "ERRO_INTERNO", "Erro interno", "Erro inesperado");

@@ -3,18 +3,10 @@
 ## Elegibilidade e autorização
 - Contrato elegível: `empresas.tipo_financeiro = 'NÃO-PRORATA'`. Não há campo separado denominado “Isenção de Mensalidade Proporcional”. O servidor revalida o valor salvo; rascunhos não autorizam geração.
 - Manual: `gerar-relatorio-cliente`, POST com `{ "anexo_id": "<UUID do original>" }`, JWT válido e papel Admin ou Financeiro. O anexo deve ser acessível sob as políticas atuais.
-- Robô: após gravar o Excel original, reutiliza o mesmo serviço de geração. Autenticação HMAC existente permanece inalterada. Não modifica `siga-api`.
+- Robô: `robo-anexar-faturamento` só anexa o original. O robô dispara a geração chamando `robo-gerar-relatorio-cliente` (POST JSON `{ "anexo_id" }`, mesmo HMAC `ROBO_FATURAMENTO_SECRET`, cliente `robo-faturamento`, mesmo log). Não modifica `siga-api`.
 
-## Resposta do robô
-A resposta HTTP 201 existente passa a incluir:
-```json
-{
-  "anexo_id": "<original>",
-  "relatorio_id": "<gerado ou null>",
-  "motivo_nao_gerado": null
-}
-```
-Se o contrato não for elegível, o Excel estiver fora do padrão ou a conciliação falhar, `relatorio_id` é `null` e `motivo_nao_gerado` explica a falha. O original continua anexado. A falha de geração não muda o status; o original mantém exatamente seu comportamento anterior.
+## Resposta do robô (`robo-gerar-relatorio-cliente`)
+201 `{ "relatorio_anexo_id", "nome_arquivo", "total_original", "total_relatorio", "substituiu_anterior" }`. Erros em `application/problem+json`: 404 ANEXO_NAO_ENCONTRADO, 415 NAO_XLSX, 422 CONTRATO_NAO_SUPORTADO, 422 TOTAIS_DIVERGENTES (diferença em R$ no `detail` e em `diferenca`), 422 EXCEL_INVALIDO/BLOQUEADO_PELO_SIGA. Exemplo de chamada em `Robo_faturamento_API.md`.
 
 ## Arquivo e conciliação
 - Transformador puro: `src/lib/relatorio-cliente.ts`, entrada bytes XLSX, saída bytes + nome, competência, totais original/tratado e quantidade de mensalidades.
