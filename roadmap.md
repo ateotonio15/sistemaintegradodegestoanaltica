@@ -1,5 +1,12 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Início de faturamento pela API — 09/12
+- [x] Criar `robo-iniciar-faturamento` com HMAC, usuário fixo `j.victor`, validação da configuração, idempotência, grupo, avisos e Orbit sem alterar a RPC da tela.
+- [x] Padronizar anexos originais e relatórios da API como ações do usuário configurado, inclusive os três registros existentes; listagem passa a informar `tipo`.
+- [x] Exibir quem iniciou também em Faturado, Aguardando validação, Nota emitida e Enviada, sem alterar cálculo de status ou permissões.
+- [x] Vinte e nove testes Vitest e três testes Deno aprovados; RPC real validada em transação desfeita, grants restritos ao serviço, 401 sem assinatura e AVANÇO 2194 conferida na prévia com autoria correta nos status e anexos. Acesso temporário removido.
+- [ ] Primeira chamada externa real do novo endpoint: depende do robô usar o HMAC válido; não executada para evitar início operacional e notificação do Orbit durante a homologação.
+
 ## Relatório do cliente — 09/12
 - [x] Transformação pura do Excel não pró-rata, conciliação em centavos e testes das regras solicitadas; elegibilidade confirmada por empresas.tipo_financeiro = NÃO-PRORATA.
 - [x] Geração automática pelo robô e manual nos anexos, com substituição idempotente, autoria e compartilhamento; serviços atualizados sem mudar siga-api.

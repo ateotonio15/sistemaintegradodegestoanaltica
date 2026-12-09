@@ -974,6 +974,13 @@
       "when": 1796829349507,
       "tag": "0138_relatorio_cliente_conta_status",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1796837633304,
+      "tag": "0139_robo_iniciar_faturamento_usuario_manual",
+      "breakpoints": true
     }
   ]
 }

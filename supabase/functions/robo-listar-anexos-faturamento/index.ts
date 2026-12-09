@@ -29,7 +29,7 @@ export async function handler(req: Request): Promise<Response> {
     if (movs.length === 0) throw new ApiError(404, "MOVIMENTACAO_NAO_ENCONTRADA", "Não encontrado", "Nenhuma movimentação nessa competência");
 
     const { data, error } = await db().from("anexos_financeiro")
-      .select("id, financeiro_movimentacao_id, nome_arquivo, created_at, origem, lote, competencia_cobranca, tamanho_bytes")
+      .select("id, financeiro_movimentacao_id, nome_arquivo, created_at, origem, lote, competencia_cobranca, tamanho_bytes, relatorio_fonte_id")
       .in("financeiro_movimentacao_id", movs.map((m) => m.id)).order("created_at");
     if (error) throw new ApiError(500, "ERRO_INTERNO", "Erro interno", "Falha ao consultar anexos");
     const resp = {
@@ -37,6 +37,7 @@ export async function handler(req: Request): Promise<Response> {
         financeiro_movimentacao_id: m.id, periodo: m.periodo,
         anexos: ((data ?? []) as any[]).filter((a) => a.financeiro_movimentacao_id === m.id).map((a) => ({
           id: a.id, nome: a.nome_arquivo, data: a.created_at, origem: a.origem,
+          tipo: a.relatorio_fonte_id ? "relatorio_cliente" : "original",
           lote: a.lote, competencia_cobranca: a.competencia_cobranca, tamanho_bytes: a.tamanho_bytes,
         })),
       })),

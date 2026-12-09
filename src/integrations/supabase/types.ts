@@ -8094,6 +8094,10 @@ export type Database = {
         Args: { p_mov_id: string }
         Returns: number
       }
+      aplicar_iniciar_faturamento_grupo_com_usuario: {
+        Args: { p_mov_id: string; p_usuario: string }
+        Returns: number
+      }
       aplicar_retroativo_reajuste: {
         Args: { p_id: string; p_obs?: string }
         Returns: undefined
@@ -8703,6 +8707,14 @@ export type Database = {
           categoria: string
           empresa_id: string
           total: number
+        }[]
+      }
+      robo_resolver_usuario: {
+        Args: { p_username: string }
+        Returns: {
+          display_name: string
+          user_id: string
+          username: string
         }[]
       }
       robo_status_faturamento: { Args: { p_mov: string }; Returns: string }

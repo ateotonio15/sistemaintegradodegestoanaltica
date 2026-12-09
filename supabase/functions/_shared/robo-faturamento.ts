@@ -92,7 +92,7 @@ export async function autenticar(req: Request, funcao: string, bodySha256: strin
     secret, client: req.headers.get("X-Siga-Client"), timestamp: req.headers.get("X-Siga-Timestamp"),
     signature: req.headers.get("X-Siga-Signature"), method: req.method, path, bodySha256,
   });
-  if (!r.ok) throw new ApiError(401, "NAO_AUTORIZADO", "Não autorizado", r.detail);
+  if (!r.ok) throw new ApiError(401, "NAO_AUTORIZADO", "Não autorizado", "detail" in r ? r.detail : "Falha na autenticação");
   return url;
 }
 
@@ -110,10 +110,47 @@ export async function localizarEmpresa(codigo: string, cnpj: string | null) {
 
 /** Movimentações normais da empresa na competência (e período, se informado). */
 export async function localizarMovimentacoes(empresaId: string, competencia: string, periodo: string | null) {
-  let q = db().from("financeiro_movimentacoes").select("id, empresa_id, mes_referencia, periodo")
+  let q = db().from("financeiro_movimentacoes").select("id, empresa_id, mes_referencia, periodo, faturamento_iniciado_em, faturamento_iniciado_por, faturamento_iniciado_por_nome")
     .eq("empresa_id", empresaId).eq("mes_referencia", competencia).eq("tipo_lancamento", "normal");
   if (periodo) q = q.eq("periodo", periodo);
   const { data, error } = await q;
   if (error) throw new ApiError(500, "ERRO_INTERNO", "Erro interno", "Falha ao consultar a movimentação");
-  return (data ?? []) as { id: string; empresa_id: string; mes_referencia: string; periodo: string }[];
+  return (data ?? []) as {
+    id: string; empresa_id: string; mes_referencia: string; periodo: string;
+    faturamento_iniciado_em: string | null; faturamento_iniciado_por: string | null;
+    faturamento_iniciado_por_nome: string | null;
+  }[];
+}
+
+export type UsuarioFaturamento = { user_id: string; username: string; display_name: string };
+
+/** Resolve o usuário fixo pelo username, como o login, e exige Admin ou Financeiro. */
+export async function resolverUsuarioFaturamento(): Promise<UsuarioFaturamento> {
+  const username = Deno.env.get("ROBO_FATURAMENTO_USUARIO")?.trim();
+  if (!username) {
+    throw new ApiError(500, "USUARIO_INVALIDO", "Usuário inválido", "Usuário fixo do faturamento não configurado");
+  }
+  const { data, error } = await db().rpc("robo_resolver_usuario", { p_username: username });
+  const usuario = Array.isArray(data) ? data[0] : data;
+  if (error || !usuario?.user_id || !usuario?.display_name) {
+    throw new ApiError(500, "USUARIO_INVALIDO", "Usuário inválido", "Usuário fixo inexistente ou sem papel Financeiro/Admin");
+  }
+  return usuario as UsuarioFaturamento;
+}
+
+/** Mesma validação de validarConfigFinanceira usada antes do botão Iniciar faturamento. */
+export function validarConfigFinanceiraRobo(empresa: {
+  data_emissao_fatura: number | null;
+  data_vencimento_fatura: number | null;
+  config_financeira_confirmada: boolean;
+} | null | undefined): { ok: boolean; faltantes: string[] } {
+  const faltantes: string[] = [];
+  if (!empresa) return { ok: false, faltantes: ["Configurações não encontradas"] };
+  if (empresa.data_emissao_fatura == null) faltantes.push("Data de emissão");
+  if (empresa.data_vencimento_fatura == null) faltantes.push("Data vencimento");
+  if (!empresa.config_financeira_confirmada) {
+    if (!faltantes.includes("Forma de pagamento")) faltantes.push("Forma de pagamento");
+    if (!faltantes.includes("Exige PO/PC?")) faltantes.push("Exige PO/PC?");
+  }
+  return { ok: faltantes.length === 0, faltantes };
 }

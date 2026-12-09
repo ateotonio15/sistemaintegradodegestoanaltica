@@ -2,14 +2,13 @@
 // Servidor-a-servidor (HMAC, sem CORS). Não altera a siga-api.
 import {
   ApiError, autenticar, bad, db, json, localizarEmpresa, localizarMovimentacoes, problem,
-  registrarLog, RE_COMPETENCIA, RE_PERIODO, sha256hex,
+  registrarLog, RE_COMPETENCIA, RE_PERIODO, resolverUsuarioFaturamento, sha256hex,
 } from "../_shared/robo-faturamento.ts";
 
 const FUNCAO = "robo-anexar-faturamento";
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_BODY = MAX_BYTES + 64 * 1024;
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const ORIGEM = "Robô de faturamento";
 
 function campo(f: FormData, nome: string, obrigatorio = true): string | null {
   const v = f.get(nome);
@@ -56,6 +55,7 @@ export async function handler(req: Request): Promise<Response> {
     const raw = new Uint8Array(await req.arrayBuffer());
     if (raw.byteLength > MAX_BODY) throw new ApiError(413, "ARQUIVO_GRANDE", "Arquivo muito grande", "Limite de 10 MB");
     await autenticar(req, FUNCAO, await sha256hex(raw));
+    const usuario = await resolverUsuarioFaturamento();
 
     const ct = req.headers.get("Content-Type") ?? "";
     if (!ct.toLowerCase().startsWith("multipart/form-data")) throw bad("Content-Type deve ser multipart/form-data");
@@ -111,8 +111,8 @@ export async function handler(req: Request): Promise<Response> {
       storage_path: path,
       mime_type: XLSX_MIME,
       tamanho_bytes: bytes.byteLength,
-      uploaded_by: null,
-      origem: ORIGEM,
+      uploaded_by: usuario.user_id,
+      origem: "normal",
       lote,
       competencia_cobranca: compCobranca,
       conteudo_sha256: hash,

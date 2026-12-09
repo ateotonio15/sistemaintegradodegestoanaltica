@@ -223,6 +223,10 @@ export function contarPagadoresPorStatus(
   return total;
 }
 
+export function deveExibirAutorFaturamento(status: StatusFinanceiro): boolean {
+  return ["Em faturamento", "Faturado", "Aguardando validação", "Nota emitida", "Enviada"].includes(status);
+}
+
 export function statusFinanceiroColor(status: StatusFinanceiro): string {
   switch (status) {
     case "Nota emitida":

@@ -18,10 +18,10 @@
 ## Persistência
 - Um único anexo derivado por `relatorio_fonte_id`, garantido por índice único e gravação atômica.
 - Regeração mantém o ID do relatório e troca somente seus bytes/metadados. Arquivo antigo é removido após sucesso; falha de gravação remove somente o arquivo novo.
-- Origem: `Relatório do cliente (gerado)`; autoria e horário em `uploaded_by`, `gerado_por_nome`, `gerado_em`.
+- Origem: `Relatório do cliente (gerado)`; autoria e horário em `uploaded_by`, `gerado_por_nome`, `gerado_em`. Tanto a geração manual quanto a chamada da API registram o usuário configurado, sem identificação visível da automação.
 - Compartilhamento copia grupo e contrato de origem do Excel original. A gravação toma a mesma trava por movimentação da Central NFS-e.
 - Repositório Financeiro classifica o documento derivado como “Outros”, mantendo-o consultável sem confundir com a mensalidade original.
-- Excluído do status (incluindo a função compartilhada do banco), análise individual/em lote e validação Central. Retroativos e arquivos antigos da macro continuam com seu comportamento anterior.
+- O relatório gerado conta como planilha de faturamento no status e substitui seu Excel de origem na análise, evitando contagem em dobro. Não entra na validação da Central; retroativos e arquivos antigos da macro continuam com seu comportamento anterior.
 
 ## Pacotes do servidor
 `node scripts/build-relatorio-cliente.mjs` empacota a função pura para `_shared/relatorio-cliente.generated.js`. O teste `--check` detecta pacote desatualizado. Mudanças no parser financeiro também exigem atualizar `scripts/build-nfse-validador.mjs`.

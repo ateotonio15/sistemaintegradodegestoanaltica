@@ -14,6 +14,7 @@ import {
   type StatusFinanceiro,
   statusFinanceiroColor,
   labelStatusFinanceiro,
+  deveExibirAutorFaturamento,
 } from "@/lib/financeiro-utils";
 import { formatDateBR, formatDay } from "@/lib/date-utils";
 import { AnaliseExcelRow } from "./AnaliseExcelRow";
@@ -263,7 +264,7 @@ const LinhaFinanceiro = memo(function LinhaFinanceiro({ medir, index, row, isOve
                           )}
                           {labelStatusFinanceiro(row.status)}
                         </Badge>
-                        {row.status === "Em faturamento" && row.faturamento_iniciado_por_nome && (
+                        {deveExibirAutorFaturamento(row.status) && row.faturamento_iniciado_por_nome && (
                           <span className="text-[10px] text-blue-600 dark:text-blue-300 leading-tight">
                             por {row.faturamento_iniciado_por_nome}
                           </span>

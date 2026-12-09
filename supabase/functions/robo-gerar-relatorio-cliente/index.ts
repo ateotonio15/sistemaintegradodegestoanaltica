@@ -1,5 +1,5 @@
 // Robô gera o relatório do cliente a partir de um anexo .xlsx (HMAC, sem CORS). Chamado logo após robo-anexar-faturamento.
-import { ApiError, autenticar, bad, db, json, problem, registrarLog, sha256hex } from "../_shared/robo-faturamento.ts";
+import { ApiError, autenticar, bad, db, json, problem, registrarLog, resolverUsuarioFaturamento, sha256hex } from "../_shared/robo-faturamento.ts";
 import { gerarEAnexarRelatorio, RelatorioErro } from "../_shared/gerar-relatorio-cliente.ts";
 
 const FUNCAO = "robo-gerar-relatorio-cliente";
@@ -21,13 +21,14 @@ export async function handler(req: Request): Promise<Response> {
     const raw = new Uint8Array(await req.arrayBuffer());
     if (raw.byteLength > 4096) throw bad("Corpo muito grande");
     await autenticar(req, FUNCAO, await sha256hex(raw));
+    const usuario = await resolverUsuarioFaturamento();
     let corpo: unknown;
     try { corpo = JSON.parse(new TextDecoder().decode(raw)); } catch { throw bad("JSON inválido"); }
     const anexoId = (corpo as { anexo_id?: unknown } | null)?.anexo_id;
     if (typeof anexoId !== "string" || !RE_UUID.test(anexoId)) throw bad("anexo_id deve ser um UUID");
     log.anexo_id = anexoId;
     let r;
-    try { r = await gerarEAnexarRelatorio(db(), anexoId, null); }
+    try { r = await gerarEAnexarRelatorio(db(), anexoId, usuario.user_id); }
     catch (e) {
       if (e instanceof RelatorioErro && MAPA[e.code]) {
         const [st, title] = MAPA[e.code];
