@@ -3,6 +3,21 @@ import ExcelJS from 'exceljs';
 export const ORIGEM_RELATORIO_CLIENTE = 'Relatório do cliente (gerado)';
 export const normalizar = (v: unknown): string => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\s]+/g, ' ').trim();
 export const ehNaoProRata = (tipo: unknown) => normalizar(tipo) === 'nao-prorata';
+export type ModoRelatorioCliente = 'nao-prorata' | 'prorata';
+/** Which client report layout a contract's billing type uses; null = not supported. */
+export const modoRelatorioCliente = (tipo: unknown): ModoRelatorioCliente | null => {
+  const t = normalizar(tipo);
+  if (t === 'nao-prorata') return 'nao-prorata';
+  if (t === 'inclusao' || t === 'inclusao/exclusao') return 'prorata';
+  return null;
+};
+export class TotalDivergenteErro extends Error {
+  constructor(public totalOriginal: number, public totalRelatorio: number) {
+    const f = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    super(`Total do relatório (R$ ${f(totalRelatorio)}) diferente do total original (R$ ${f(totalOriginal)}).`);
+    this.name = 'TotalDivergenteErro';
+  }
+}
 export const ehRelatorioCliente = (a: { origem?: string | null }) => normalizar(a.origem) === normalizar(ORIGEM_RELATORIO_CLIENTE);
 const texto = (v: unknown): string => {
   if (v && typeof v === 'object') {
@@ -73,8 +88,11 @@ function formatar(ws: ExcelJS.Worksheet, valueCols: number[], qtd: number, last:
   ws.columns.forEach(c => { let width = 8; c.eachCell({ includeEmpty: false }, cell => { width = Math.max(width, texto(cell.value instanceof Date ? cell.value.toISOString().slice(0,10) : cell.value).length + 2); }); c.width = width; });
 }
 
+const MESES = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
+const nomeArquivo = (principal: string, mes: string) => `FATURAMENTO ${principal.split(/\s+/).slice(0,2).join(' ')} - ${MESES[Number(mes.slice(5))-1]}${mes.slice(0,4)}.xlsx`.replace(/[<>:"/\\|?*\x00-\x1f]/g,'').trim();
+
 /** Pure transformation: never mutates source bytes or persists data. All reconciliation is in integer cents. */
-export async function gerarRelatorioCliente(bytes: Uint8Array): Promise<{ bytes: Uint8Array; nome: string; totalOriginal: number; totalRelatorio: number; quantidadeMensalidade: number; competencia: string }> {
+export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelatorioCliente = 'nao-prorata'): Promise<{ bytes: Uint8Array; nome: string; totalOriginal: number; totalRelatorio: number; quantidadeMensalidade: number; competencia: string }> {
   const input = new ExcelJS.Workbook(); await input.xlsx.load(bytes as unknown as ExcelJS.Buffer);
   const detalhes = input.worksheets.find(w => normalizar(w.name) === 'detalhes');
   const resumo = input.worksheets.find(w => normalizar(w.name) === 'resumo');
@@ -101,7 +119,8 @@ export async function gerarRelatorioCliente(bytes: Uint8Array): Promise<{ bytes:
     if (normalizar(texto(a[tipo])) === 'inclusao pos-prazo') a[tipo] = 'Mensalidade';
     const digits = texto(a[cnpj]).replace(/\D/g,''); a[cnpj] = digits.length === 13 ? `0${digits}` : texto(a[cnpj]);
     return a;
-  }).filter(r => !['inclusao','abatimento','exclusao'].includes(normalizar(texto(r[tipo]))));
+  }).filter(r => modo === 'prorata' || !['inclusao','abatimento','exclusao'].includes(normalizar(texto(r[tipo]))));
+  if (modo === 'prorata') return proRata();
   // Family + beneficiary identity + payer + contract prevent cross-person or cross-contract consolidation.
   const identidade = (r: unknown[]) => JSON.stringify([texto(r[familia]), normalizar(texto(r[beneficiario])), cpf >= 0 ? texto(r[cpf]) : '', texto(r[cnpj]), texto(r[contrato])]);
   const mensal = new Map<string, unknown[]>();
@@ -160,7 +179,53 @@ export async function gerarRelatorioCliente(bytes: Uint8Array): Promise<{ bytes:
   const rs = wb.addWorksheet('RESUMO'); rs.addRow(rh); sr.forEach(r=>rs.addRow(r as ExcelJS.CellValue[])); rs.addRow(geral as ExcelJS.CellValue[]).font={bold:true};
   formatar(rs,[vt,vm],qi,rs.rowCount);
   const footer = rs.getRow(rs.rowCount+3); footer.getCell(1).value=`Contrato: ${numeroContrato}`; footer.font={name:'Arial',size:8,bold:true}; footer.height=15;
-  const meses = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
-  const nome = `FATURAMENTO ${principal.split(/\s+/).slice(0,2).join(' ')} - ${meses[Number(mes.slice(5))-1]}${mes.slice(0,4)}.xlsx`.replace(/[<>:"/\\|?*\x00-\x1f]/g,'').trim();
+  const nome = nomeArquivo(principal, mes);
   return { bytes:new Uint8Array(await wb.xlsx.writeBuffer()), nome,totalOriginal:original/100,totalRelatorio:total/100,quantidadeMensalidade:mens.length,competencia:mes };
+
+  async function proRata() {
+    const cart = coluna(t.headers, ['Carteirinha']);
+    const ehTipo = (r: unknown[], ...k: string[]) => k.includes(normalizar(texto(r[tipo])));
+    const mensal = new Map<string, unknown[]>();
+    rows.forEach(r => { const k = texto(r[cart]); if (k && ehTipo(r,'mensalidade') && !mensal.has(k)) mensal.set(k, r); });
+    // Per-beneficiary value differences and reajustes are folded into that carteirinha's Mensalidade.
+    let linhas = rows.filter(r => {
+      if (!ehTipo(r,'inclusao de valor','reajuste - variacao de custo','reajuste - mudanca de faixa-etaria')) return true;
+      const m = mensal.get(texto(r[cart])); if (!m) return true;
+      m[valor] = Number(m[valor]) + Number(r[valor]); return false;
+    });
+    const principal = frequente(linhas.map(r => texto(r[pagador])).filter(Boolean));
+    const numeroContrato = frequente(linhas.filter(r => texto(r[pagador]) === principal).map(r => texto(r[contrato])).filter(Boolean));
+    const mes = linhas.map(r => competencia(r[comp])).sort().at(-1);
+    const total = linhas.reduce((sum,r) => sum + Number(r[valor]),0);
+    if (Math.abs(original - total) >= 1) throw new TotalDivergenteErro(original/100, total/100);
+    if (!principal || !numeroContrato || !mes) throw new Error('Pagador, contrato ou competência não encontrados.');
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'SIGA - Relatório do cliente (gerado)';
+    const out = wb.addWorksheet('RELATORIO BENEFICIARIOS');
+    const rescisao = coluna(t.headers, ['Rescisão','Dt_rescisão','Dt rescisão'], false);
+    const removeRescisao = rescisao >= 0 && t.rows.every(r => !texto(r[rescisao]));
+    const oldQtd = coluna(t.headers, ['QTD'],false);
+    const indices = t.headers.map((_,i)=>i).filter(i => !(removeRescisao && i === rescisao) && i !== oldQtd);
+    const headers = indices.map(i => t.headers[i]); const vi = indices.indexOf(valor); headers.splice(vi+1,0,'QTD');
+    out.addRow(headers);
+    linhas.forEach(r => { const a = indices.map(i => i === valor ? Number(r[i])/100 : r[i]); a.splice(vi+1,0,1); out.addRow(a as ExcelJS.CellValue[]); });
+    out.getColumn(indices.indexOf(cnpj)+1+(indices.indexOf(cnpj)>vi ? 1:0)).numFmt = '@';
+    formatar(out,[vi],vi+1,out.rowCount);
+    const mens = linhas.filter(r => ehTipo(r,'mensalidade'));
+    const rs = wb.addWorksheet('RESUMO');
+    rs.addRow(['Agrupamento','Grupo','Qtd. Vidas','Valor Mensalidade','Valor Total']);
+    const modulos = new Map<string,string>(); mens.forEach(r => { const k = normalizar(texto(r[modulo])); if(!modulos.has(k)) modulos.set(k, texto(r[modulo])); });
+    modulos.forEach((label,k) => {
+      const f = mens.filter(r => normalizar(texto(r[modulo])) === k); const vals = f.map(r => Number(r[valor]));
+      const soma = vals.reduce((a,b)=>a+b,0); const mode = frequente(vals);
+      const unit = mode !== undefined && vals.filter(x=>x===mode).length>1 ? mode/100 : soma/100/f.length;
+      rs.addRow(['Por Módulo',label,f.length,unit,soma/100]);
+    });
+    const tipos = new Map<string,string>(); linhas.forEach(r => { const k = normalizar(texto(r[tipo])); if(k!=='mensalidade' && !tipos.has(k)) tipos.set(k, texto(r[tipo])); });
+    tipos.forEach((label,k) => { const f = linhas.filter(r => normalizar(texto(r[tipo])) === k); rs.addRow(['Por Tipo de Cobrança',label,f.length,'',f.reduce((a,r)=>a+Number(r[valor]),0)/100]); });
+    rs.addRow(['Total Geral','',mens.length,'',total/100]).font={bold:true};
+    formatar(rs,[3,4],2,rs.rowCount);
+    const footer = rs.getRow(rs.rowCount+3); footer.getCell(1).value=`Contrato: ${numeroContrato}`; footer.font={name:'Arial',size:8,bold:true}; footer.height=15;
+    return { bytes:new Uint8Array(await wb.xlsx.writeBuffer()), nome:nomeArquivo(principal,mes),totalOriginal:original/100,totalRelatorio:total/100,quantidadeMensalidade:mens.length,competencia:mes };
+  }
 }

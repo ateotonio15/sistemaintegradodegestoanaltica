@@ -5,6 +5,21 @@ import ExcelJS from "npm:exceljs@4.4.0";
 var ORIGEM_RELATORIO_CLIENTE = "Relat\xF3rio do cliente (gerado)";
 var normalizar = (v) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[_\s]+/g, " ").trim();
 var ehNaoProRata = (tipo) => normalizar(tipo) === "nao-prorata";
+var modoRelatorioCliente = (tipo) => {
+  const t = normalizar(tipo);
+  if (t === "nao-prorata") return "nao-prorata";
+  if (t === "inclusao" || t === "inclusao/exclusao") return "prorata";
+  return null;
+};
+var TotalDivergenteErro = class extends Error {
+  constructor(totalOriginal, totalRelatorio) {
+    const f = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    super(`Total do relat\xF3rio (R$ ${f(totalRelatorio)}) diferente do total original (R$ ${f(totalOriginal)}).`);
+    this.totalOriginal = totalOriginal;
+    this.totalRelatorio = totalRelatorio;
+    this.name = "TotalDivergenteErro";
+  }
+};
 var ehRelatorioCliente = (a) => normalizar(a.origem) === normalizar(ORIGEM_RELATORIO_CLIENTE);
 var texto = (v) => {
   if (v && typeof v === "object") {
@@ -83,7 +98,9 @@ function formatar(ws, valueCols, qtd, last) {
     c.width = width;
   });
 }
-async function gerarRelatorioCliente(bytes) {
+var MESES = ["JANEIRO", "FEVEREIRO", "MAR\xC7O", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
+var nomeArquivo = (principal, mes) => `FATURAMENTO ${principal.split(/\s+/).slice(0, 2).join(" ")} - ${MESES[Number(mes.slice(5)) - 1]}${mes.slice(0, 4)}.xlsx`.replace(/[<>:"/\\|?*\x00-\x1f]/g, "").trim();
+async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
   const input = new ExcelJS.Workbook();
   await input.xlsx.load(bytes);
   const detalhes = input.worksheets.find((w) => normalizar(w.name) === "detalhes");
@@ -119,7 +136,8 @@ async function gerarRelatorioCliente(bytes) {
     const digits = texto(a[cnpj]).replace(/\D/g, "");
     a[cnpj] = digits.length === 13 ? `0${digits}` : texto(a[cnpj]);
     return a;
-  }).filter((r) => !["inclusao", "abatimento", "exclusao"].includes(normalizar(texto(r[tipo]))));
+  }).filter((r) => modo === "prorata" || !["inclusao", "abatimento", "exclusao"].includes(normalizar(texto(r[tipo]))));
+  if (modo === "prorata") return proRata();
   const identidade = (r) => JSON.stringify([texto(r[familia]), normalizar(texto(r[beneficiario])), cpf >= 0 ? texto(r[cpf]) : "", texto(r[cnpj]), texto(r[contrato])]);
   const mensal = /* @__PURE__ */ new Map();
   rows.forEach((r) => {
@@ -220,14 +238,87 @@ async function gerarRelatorioCliente(bytes) {
   footer.getCell(1).value = `Contrato: ${numeroContrato}`;
   footer.font = { name: "Arial", size: 8, bold: true };
   footer.height = 15;
-  const meses = ["JANEIRO", "FEVEREIRO", "MAR\xC7O", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
-  const nome = `FATURAMENTO ${principal.split(/\s+/).slice(0, 2).join(" ")} - ${meses[Number(mes.slice(5)) - 1]}${mes.slice(0, 4)}.xlsx`.replace(/[<>:"/\\|?*\x00-\x1f]/g, "").trim();
+  const nome = nomeArquivo(principal, mes);
   return { bytes: new Uint8Array(await wb.xlsx.writeBuffer()), nome, totalOriginal: original / 100, totalRelatorio: total / 100, quantidadeMensalidade: mens.length, competencia: mes };
+  async function proRata() {
+    const cart = coluna(t.headers, ["Carteirinha"]);
+    const ehTipo = (r, ...k) => k.includes(normalizar(texto(r[tipo])));
+    const mensal2 = /* @__PURE__ */ new Map();
+    rows.forEach((r) => {
+      const k = texto(r[cart]);
+      if (k && ehTipo(r, "mensalidade") && !mensal2.has(k)) mensal2.set(k, r);
+    });
+    let linhas = rows.filter((r) => {
+      if (!ehTipo(r, "inclusao de valor", "reajuste - variacao de custo", "reajuste - mudanca de faixa-etaria")) return true;
+      const m = mensal2.get(texto(r[cart]));
+      if (!m) return true;
+      m[valor] = Number(m[valor]) + Number(r[valor]);
+      return false;
+    });
+    const principal2 = frequente(linhas.map((r) => texto(r[pagador])).filter(Boolean));
+    const numeroContrato2 = frequente(linhas.filter((r) => texto(r[pagador]) === principal2).map((r) => texto(r[contrato])).filter(Boolean));
+    const mes2 = linhas.map((r) => competencia(r[comp])).sort().at(-1);
+    const total2 = linhas.reduce((sum, r) => sum + Number(r[valor]), 0);
+    if (Math.abs(original - total2) >= 1) throw new TotalDivergenteErro(original / 100, total2 / 100);
+    if (!principal2 || !numeroContrato2 || !mes2) throw new Error("Pagador, contrato ou compet\xEAncia n\xE3o encontrados.");
+    const wb2 = new ExcelJS.Workbook();
+    wb2.creator = "SIGA - Relat\xF3rio do cliente (gerado)";
+    const out2 = wb2.addWorksheet("RELATORIO BENEFICIARIOS");
+    const rescisao2 = coluna(t.headers, ["Rescis\xE3o", "Dt_rescis\xE3o", "Dt rescis\xE3o"], false);
+    const removeRescisao2 = rescisao2 >= 0 && t.rows.every((r) => !texto(r[rescisao2]));
+    const oldQtd2 = coluna(t.headers, ["QTD"], false);
+    const indices2 = t.headers.map((_, i) => i).filter((i) => !(removeRescisao2 && i === rescisao2) && i !== oldQtd2);
+    const headers2 = indices2.map((i) => t.headers[i]);
+    const vi2 = indices2.indexOf(valor);
+    headers2.splice(vi2 + 1, 0, "QTD");
+    out2.addRow(headers2);
+    linhas.forEach((r) => {
+      const a = indices2.map((i) => i === valor ? Number(r[i]) / 100 : r[i]);
+      a.splice(vi2 + 1, 0, 1);
+      out2.addRow(a);
+    });
+    out2.getColumn(indices2.indexOf(cnpj) + 1 + (indices2.indexOf(cnpj) > vi2 ? 1 : 0)).numFmt = "@";
+    formatar(out2, [vi2], vi2 + 1, out2.rowCount);
+    const mens2 = linhas.filter((r) => ehTipo(r, "mensalidade"));
+    const rs2 = wb2.addWorksheet("RESUMO");
+    rs2.addRow(["Agrupamento", "Grupo", "Qtd. Vidas", "Valor Mensalidade", "Valor Total"]);
+    const modulos = /* @__PURE__ */ new Map();
+    mens2.forEach((r) => {
+      const k = normalizar(texto(r[modulo]));
+      if (!modulos.has(k)) modulos.set(k, texto(r[modulo]));
+    });
+    modulos.forEach((label, k) => {
+      const f = mens2.filter((r) => normalizar(texto(r[modulo])) === k);
+      const vals = f.map((r) => Number(r[valor]));
+      const soma = vals.reduce((a, b) => a + b, 0);
+      const mode = frequente(vals);
+      const unit = mode !== void 0 && vals.filter((x) => x === mode).length > 1 ? mode / 100 : soma / 100 / f.length;
+      rs2.addRow(["Por M\xF3dulo", label, f.length, unit, soma / 100]);
+    });
+    const tipos2 = /* @__PURE__ */ new Map();
+    linhas.forEach((r) => {
+      const k = normalizar(texto(r[tipo]));
+      if (k !== "mensalidade" && !tipos2.has(k)) tipos2.set(k, texto(r[tipo]));
+    });
+    tipos2.forEach((label, k) => {
+      const f = linhas.filter((r) => normalizar(texto(r[tipo])) === k);
+      rs2.addRow(["Por Tipo de Cobran\xE7a", label, f.length, "", f.reduce((a, r) => a + Number(r[valor]), 0) / 100]);
+    });
+    rs2.addRow(["Total Geral", "", mens2.length, "", total2 / 100]).font = { bold: true };
+    formatar(rs2, [3, 4], 2, rs2.rowCount);
+    const footer2 = rs2.getRow(rs2.rowCount + 3);
+    footer2.getCell(1).value = `Contrato: ${numeroContrato2}`;
+    footer2.font = { name: "Arial", size: 8, bold: true };
+    footer2.height = 15;
+    return { bytes: new Uint8Array(await wb2.xlsx.writeBuffer()), nome: nomeArquivo(principal2, mes2), totalOriginal: original / 100, totalRelatorio: total2 / 100, quantidadeMensalidade: mens2.length, competencia: mes2 };
+  }
 }
 export {
   ORIGEM_RELATORIO_CLIENTE,
+  TotalDivergenteErro,
   ehNaoProRata,
   ehRelatorioCliente,
   gerarRelatorioCliente,
+  modoRelatorioCliente,
   normalizar
 };

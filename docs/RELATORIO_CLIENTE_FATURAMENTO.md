@@ -1,7 +1,7 @@
 # Relatório do cliente — faturamento
 
 ## Elegibilidade e autorização
-- Contrato elegível: `empresas.tipo_financeiro = 'NÃO-PRORATA'`. Não há campo separado denominado “Isenção de Mensalidade Proporcional”. O servidor revalida o valor salvo; rascunhos não autorizam geração.
+- Contrato elegível: `NÃO-PRORATA` (formatação não-prorata) ou `INCLUSÃO` / `INCLUSÃO/EXCLUSÃO` (formatação pró-rata, `modoRelatorioCliente`); demais tipos → CONTRATO_NAO_SUPORTADO. Pró-rata mantém inclusões/exclusões/abatimentos, soma "Inclusão de Valor" e reajustes na Mensalidade da mesma Carteirinha, recalcula o RESUMO e bloqueia com 422 TOTAL_DIVERGENTE (`total_original`, `total_relatorio`) se o Total Geral diferir do original. Não há campo separado denominado “Isenção de Mensalidade Proporcional”. O servidor revalida o valor salvo; rascunhos não autorizam geração.
 - Manual: `gerar-relatorio-cliente`, POST com `{ "anexo_id": "<UUID do original>" }`, JWT válido e papel Admin ou Financeiro. O anexo deve ser acessível sob as políticas atuais.
 - Robô: `robo-anexar-faturamento` só anexa o original. O robô dispara a geração chamando `robo-gerar-relatorio-cliente` (POST JSON `{ "anexo_id" }`, mesmo HMAC `ROBO_FATURAMENTO_SECRET`, cliente `robo-faturamento`, mesmo log). Não modifica `siga-api`.
 

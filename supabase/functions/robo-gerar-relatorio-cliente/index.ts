@@ -9,6 +9,7 @@ const MAPA: Record<string, [number, string]> = {
   NAO_XLSX: [415, "Anexo não é .xlsx"],
   CONTRATO_NAO_SUPORTADO: [422, "Contrato não suportado"],
   TOTAIS_DIVERGENTES: [422, "Totais divergentes"],
+  TOTAL_DIVERGENTE: [422, "Total divergente"],
   EXCEL_INVALIDO: [422, "Excel fora do padrão"],
 };
 
@@ -33,7 +34,7 @@ export async function handler(req: Request): Promise<Response> {
       if (e instanceof RelatorioErro && MAPA[e.code]) {
         const [st, title] = MAPA[e.code];
         const m = /diferença de R\$ ([\d.,]+)/.exec(e.message);
-        throw new ApiError(st, e.code, title, e.message, m ? { diferenca: m[1] } : undefined);
+        throw new ApiError(st, e.code, title, e.message, e.extra ?? (m ? { diferenca: m[1] } : undefined));
       }
       throw new ApiError(422, "BLOQUEADO_PELO_SIGA", "Gravação bloqueada", e instanceof Error ? e.message : "Falha ao gerar");
     }

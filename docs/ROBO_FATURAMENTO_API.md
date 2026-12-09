@@ -149,7 +149,8 @@ Resposta 201:
 |---|---|---|
 | 404 | ANEXO_NAO_ENCONTRADO | id inexistente |
 | 415 | NAO_XLSX | anexo não é o `.xlsx` original |
-| 422 | CONTRATO_NAO_SUPORTADO | contrato não é NÃO-PRORATA |
+| 422 | CONTRATO_NAO_SUPORTADO | contrato não é NÃO-PRORATA, INCLUSÃO nem INCLUSÃO/EXCLUSÃO |
+| 422 | TOTAL_DIVERGENTE | pró-rata: Total Geral difere do original (`total_original`, `total_relatorio`) |
 | 422 | TOTAIS_DIVERGENTES | conciliação bloqueou; `detail` e `diferenca` trazem o valor |
 | 422 | EXCEL_INVALIDO / BLOQUEADO_PELO_SIGA | Excel fora do padrão ou gravação recusada |
 
