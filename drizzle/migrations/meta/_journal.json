@@ -988,6 +988,20 @@
       "when": 1796842559424,
       "tag": "0140_permitir_nao_prorata_copar",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796843940397,
+      "tag": "0141_rastreio_leitura_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1796843966163,
+      "tag": "0142_registrar_evento_email",
+      "breakpoints": true
     }
   ]
 }

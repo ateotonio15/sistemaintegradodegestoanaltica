@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.siga-api]
 verify_jwt = false
+
+[functions.rastrear-email]
+verify_jwt = false

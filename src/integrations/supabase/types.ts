@@ -2758,6 +2758,70 @@ export type Database = {
         }
         Relationships: []
       }
+      email_rastreamentos: {
+        Row: {
+          aberto_em: string | null
+          aberto_vezes: number
+          assunto: string | null
+          cliques: number
+          competencia: string | null
+          contrato: string | null
+          criado_em: string
+          destinatarios: string
+          empresa_id: string | null
+          envio_id: string | null
+          id: string
+          link: string | null
+          movimentacao_id: string | null
+          periodo: string | null
+          primeiro_user_agent: string | null
+          suspeito: boolean
+          ultimo_evento_em: string | null
+          ultimo_user_agent: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aberto_em?: string | null
+          aberto_vezes?: number
+          assunto?: string | null
+          cliques?: number
+          competencia?: string | null
+          contrato?: string | null
+          criado_em?: string
+          destinatarios?: string
+          empresa_id?: string | null
+          envio_id?: string | null
+          id?: string
+          link?: string | null
+          movimentacao_id?: string | null
+          periodo?: string | null
+          primeiro_user_agent?: string | null
+          suspeito?: boolean
+          ultimo_evento_em?: string | null
+          ultimo_user_agent?: string | null
+        }
+        Update: {
+          aberto_em?: string | null
+          aberto_vezes?: number
+          assunto?: string | null
+          cliques?: number
+          competencia?: string | null
+          contrato?: string | null
+          criado_em?: string
+          destinatarios?: string
+          empresa_id?: string | null
+          envio_id?: string | null
+          id?: string
+          link?: string | null
+          movimentacao_id?: string | null
+          periodo?: string | null
+          primeiro_user_agent?: string | null
+          suspeito?: boolean
+          ultimo_evento_em?: string | null
+          ultimo_user_agent?: string | null
+        }
+        Relationships: []
+      }
       empresa_cnpj_situacao: {
         Row: {
           cnpj: string
@@ -8590,6 +8654,10 @@ export type Database = {
           p_usuario: string
         }
         Returns: undefined
+      }
+      registrar_evento_email: {
+        Args: { p_agente: string; p_tipo: string; p_token: string }
+        Returns: string
       }
       registrar_movimentacao_processo:
         | {

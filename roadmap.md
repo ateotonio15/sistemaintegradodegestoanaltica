@@ -1,5 +1,11 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Saber se a empresa abriu o e-mail — 09/12
+- [x] Tabela `email_rastreamentos` com leitura por movimentação/empresa (RLS), função pública `rastrear-email` (pixel 1x1) e RPC `registrar_evento_email` só para o serviço; marca invisível incluída no corpo do e-mail de conferência.
+- [x] Dezessete testes aprovados; abertura, cliques e programa automático conferidos no próprio sistema, com registro de teste apagado.
+- [x] "Visto em ..." na tela de Movimentações, com aviso honesto quando imagens estão bloqueadas ou a abertura veio de programa automático.
+- [ ] Marcar o e-mail do Portal (manual + usuário e senha) quando ele passar a ser enviado: depende dos acessos por empresa ainda não criados no Portal Samel.
+
 ## Modelo de acesso ao Portal — 09/12
 - [x] Preparar modelo editável em Modelos de E-mail com manual, endereço e variáveis de acesso por empresa; manter inativo e separado dos e-mails de conferência.
 - [x] Dez testes aprovados; conta de teste Cadastro salvou e reabriu o modelo sem enviar mensagens. Modelo e autorização temporários removidos.

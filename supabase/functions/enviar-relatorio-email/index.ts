@@ -11,6 +11,7 @@ import { baixarRelatorioPortal, validarContratoPortal, RELATORIOS_PORTAL } from 
 import { concluirEnvioRelatorio } from "../_shared/registrar-envio-relatorio.ts";
 import { BUCKET_ENVIOS, bytesPorCaminho, montarItensEnvio, type AnexoEnviado, type DestinoEnvio } from "../_shared/envios-empresa.ts";
 import { anexarRelatoriosFechamento, salvarAnexoFechamento } from "../_shared/fechamento-anexos.ts";
+import { montarLinhaRastreio, urlPixelRastreio } from "../_shared/email-rastreamento.ts";
 
 const Body = z.object({
   movimentacao_id: z.string().uuid(),
@@ -194,8 +195,39 @@ Deno.serve(async (req) => {
     }
     if (!assinatura) assinatura = Uint8Array.from(atob(ASSINATURA_PADRAO_B64), (c) => c.charCodeAt(0));
     // Resumo (última página do relatório) vai no corpo, entre o texto e a assinatura.
+    // Envio direto ao Financeiro: inclui também os e-mails do Financeiro cadastrados no fechamento das Administradoras.
+    let paraFinal = destinatarios;
+    if (cenario === "financeiro") {
+      const { data: fin } = await admin.from("config_emails_financeiro").select("para, cc").eq("id", 1).maybeSingle();
+      paraFinal = [...new Map([...destinatarios, ...((fin?.para ?? []) as string[]), ...((fin?.cc ?? []) as string[])].map(e => [e.toLowerCase(), e])).values()];
+    }
+    const envioId = crypto.randomUUID();
+    // Marca invisível: a linha é gravada antes do SMTP e nunca bloqueia o envio por causa dela.
+    let pixel: string | null = null;
+    let rastreioId: string | null = null;
+    try {
+      const { data: linhaRastreio } = await admin.from("email_rastreamentos")
+        .insert(montarLinhaRastreio({
+          envioId,
+          movimentacaoId: movimentacao_id,
+          empresaId: (mov as any).empresa_id,
+          contrato: String(codigo),
+          competencia: String(mov.mes_referencia ?? ""),
+          periodo: (mov as any).periodo ?? null,
+          assunto,
+          destinatarios: paraFinal,
+        }))
+        .select("id").single();
+      if (linhaRastreio?.id) {
+        rastreioId = String(linhaRastreio.id);
+        pixel = urlPixelRastreio(url, rastreioId);
+      }
+    } catch {
+      pixel = null;
+      rastreioId = null;
+    }
     const cidResumo = `resumo-${crypto.randomUUID()}@samel`;
-    const { html, textoCompleto } = montarLayoutRelatorio(texto, resumoPng ? cidResumo : null, { fonte, fechamento });
+    const { html, textoCompleto } = montarLayoutRelatorio(texto, resumoPng ? cidResumo : null, { fonte, fechamento, pixel });
 
     // Reconfere imediatamente antes do SMTP: alteração de contrato durante download bloqueia o envio.
     const { data: atual, error: erroAtual } = await userClient.from("movimentacoes").select("empresas(codigo_contrato)").eq("id", movimentacao_id).maybeSingle();
@@ -235,13 +267,6 @@ Deno.serve(async (req) => {
       });
     }
     const { data: perfil } = await admin.from("profiles").select("display_name").eq("user_id", u.user.id).maybeSingle();
-    // Envio direto ao Financeiro: inclui também os e-mails do Financeiro cadastrados no fechamento das Administradoras.
-    let paraFinal = destinatarios;
-    if (cenario === "financeiro") {
-      const { data: fin } = await admin.from("config_emails_financeiro").select("para, cc").eq("id", 1).maybeSingle();
-      paraFinal = [...new Map([...destinatarios, ...((fin?.para ?? []) as string[]), ...((fin?.cc ?? []) as string[])].map(e => [e.toLowerCase(), e])).values()];
-    }
-    const envioId = crypto.randomUUID();
     if (cenario === "financeiro") {
       await anexarRelatoriosFechamento(anexosEnviados, destinoPorContrato,
         (arquivo, destino) => salvarAnexoFechamento(admin, userClient, u.user.id, arquivo, destino));
@@ -295,6 +320,10 @@ Deno.serve(async (req) => {
     } catch (e) {
       if (smtpConcluido) return json({ ok: true, enviado_em: hojeManaus(), registro_salvo: false, arquivo_salvo: false, aviso: erroRegistro ?? "O e-mail foi enviado, mas o fechamento não foi concluído. Confira os anexos e a data Financeiro; não reenvie o e-mail." }, 200);
       // Falha do servidor de e-mail: devolve a mensagem para a tela mostrar o aviso, sem quebrar a página.
+      // Sem entrega, a marca invisível não faz sentido: remove a linha criada antes do SMTP.
+      if (rastreioId) {
+        try { await admin.from("email_rastreamentos").delete().eq("id", rastreioId); } catch { /* registro órfão não bloqueia o aviso */ }
+      }
       return json({ error: e instanceof Error ? e.message : String(e), falha_envio: true }, 200);
     }
 
