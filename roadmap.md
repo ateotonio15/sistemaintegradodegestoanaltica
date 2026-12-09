@@ -1,5 +1,12 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Relatório do cliente — 09/12
+- [x] Transformação pura do Excel não pró-rata, conciliação em centavos e testes das regras solicitadas; elegibilidade confirmada por empresas.tipo_financeiro = NÃO-PRORATA.
+- [x] Geração automática pelo robô e manual nos anexos, com substituição idempotente, autoria e compartilhamento; serviços atualizados sem mudar siga-api.
+- [x] Excluir relatórios gerados do status e análises, inclusive Central e repositório; arquivos antigos da macro continuam analisáveis.
+- [x] 39 testes aprovados; STANFLEX real: 37 mensalidades, R$ 9.718,39 original/tratado, regeração com mesmo ID, reabertura/autoria e original byte a byte preservado. Bloqueio real de R$ 20,00 na tela; 401 sem sessão e 403 sem perfil autorizado. Relatórios e permissões temporárias removidos; status Faturado preservado. Interface na prévia, sem publicação.
+- [ ] Primeiro POST real do robô com HMAC válido: depende da chamada externa, pois o valor do segredo não é acessível nesta sessão; fluxo pós-autenticação coberto por testes e serviço comum validado pela ação manual.
+
 ## Convites configuráveis — 07/12
 - [x] Encerramento em 07/12/2026, inclusive, horário de Manaus, na prévia; teste cobre a virada da meia-noite.
 - [x] Configurações de convite, período, perfis e avatar (Elfo, Megafone ou imagem própria), editáveis por Administrador; imagens privadas.

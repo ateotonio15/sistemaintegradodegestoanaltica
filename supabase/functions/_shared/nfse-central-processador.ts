@@ -40,7 +40,7 @@ export interface Adaptador {
 const isXls = (a: AnexoArmazenado) =>
   /spreadsheet|excel|csv/i.test(a.mime_type ?? "") || /\.(xlsx|xlsm|xls|csv)$/i.test(a.nome_arquivo ?? "");
 /** Seleção para validação (≠ regra de status): retroativos entram e são classificados pelo conteúdo; reajuste não compõe a cobrança. */
-const entraNaValidacao = (a: AnexoArmazenado) => (a.origem ?? "normal").toLowerCase() !== "reajuste";
+const entraNaValidacao = (a: AnexoArmazenado) => !["reajuste", "relatório do cliente (gerado)"].includes((a.origem ?? "normal").toLowerCase());
 
 /** Atraso até a próxima tentativa quando nada mudou (gatilhos de anexos/movimentações antecipam). */
 export const ESPERA_SEM_MUDANCA_MS = 60 * 60 * 1000;

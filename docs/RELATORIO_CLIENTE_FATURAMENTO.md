@@ -1,0 +1,42 @@
+# Relatório do cliente — faturamento
+
+## Elegibilidade e autorização
+- Contrato elegível: `empresas.tipo_financeiro = 'NÃO-PRORATA'`. Não há campo separado denominado “Isenção de Mensalidade Proporcional”. O servidor revalida o valor salvo; rascunhos não autorizam geração.
+- Manual: `gerar-relatorio-cliente`, POST com `{ "anexo_id": "<UUID do original>" }`, JWT válido e papel Admin ou Financeiro. O anexo deve ser acessível sob as políticas atuais.
+- Robô: após gravar o Excel original, reutiliza o mesmo serviço de geração. Autenticação HMAC existente permanece inalterada. Não modifica `siga-api`.
+
+## Resposta do robô
+A resposta HTTP 201 existente passa a incluir:
+```json
+{
+  "anexo_id": "<original>",
+  "relatorio_id": "<gerado ou null>",
+  "motivo_nao_gerado": null
+}
+```
+Se o contrato não for elegível, o Excel estiver fora do padrão ou a conciliação falhar, `relatorio_id` é `null` e `motivo_nao_gerado` explica a falha. O original continua anexado. A falha de geração não muda o status; o original mantém exatamente seu comportamento anterior.
+
+## Arquivo e conciliação
+- Transformador puro: `src/lib/relatorio-cliente.ts`, entrada bytes XLSX, saída bytes + nome, competência, totais original/tratado e quantidade de mensalidades.
+- Valores são conciliados em centavos antes de armazenar o resultado. Divergência bloqueia com “Inclusão, abatimento ou exclusão não se anulam: diferença de R$ X”.
+- Saída: `RELATORIO BENEFICIARIOS` e `RESUMO`, beneficiários e resumo tratados conforme as regras solicitadas, sem modificar os bytes originais.
+- Cabeçalhos por nome normalizado; aceita Família/Matrícula, Módulo/Plano, Contrato/Contr, cd_pagador/CNPJ e variantes solicitadas.
+- Nome: `FATURAMENTO <duas primeiras palavras do pagador mais frequente> - <MÊS><ANO>.xlsx`; competência mais recente do relatório tratado.
+
+## Persistência
+- Um único anexo derivado por `relatorio_fonte_id`, garantido por índice único e gravação atômica.
+- Regeração mantém o ID do relatório e troca somente seus bytes/metadados. Arquivo antigo é removido após sucesso; falha de gravação remove somente o arquivo novo.
+- Origem: `Relatório do cliente (gerado)`; autoria e horário em `uploaded_by`, `gerado_por_nome`, `gerado_em`.
+- Compartilhamento copia grupo e contrato de origem do Excel original. A gravação toma a mesma trava por movimentação da Central NFS-e.
+- Repositório Financeiro classifica o documento derivado como “Outros”, mantendo-o consultável sem confundir com a mensalidade original.
+- Excluído do status (incluindo a função compartilhada do banco), análise individual/em lote e validação Central. Retroativos e arquivos antigos da macro continuam com seu comportamento anterior.
+
+## Pacotes do servidor
+`node scripts/build-relatorio-cliente.mjs` empacota a função pura para `_shared/relatorio-cliente.generated.js`. O teste `--check` detecta pacote desatualizado. Mudanças no parser financeiro também exigem atualizar `scripts/build-nfse-validador.mjs`.
+
+## Validação
+- Testes de transformação, integração do robô, status, grupo e compatibilidade com macro.
+- Excel real STANFLEX, contrato 2473: 37 mensalidades; total original e tratado R$ 9.718,39; geração e regeração mantêm um único ID, bytes originais preservados.
+- Arquivo temporário com inclusão sem abatimento: bloqueio real HTTP 422 e mensagem na tela, sem relatório derivado.
+- Primeiro POST real do robô com HMAC válido ainda depende da chamada externa: o valor do segredo não é acessível nesta sessão. O fluxo após autenticação foi exercitado nos testes de integração; o serviço comum foi executado com sessão real pelo botão.
+- Interface disponível na prévia; publicação depende de autorização. Serviços do servidor atualizados para validação.

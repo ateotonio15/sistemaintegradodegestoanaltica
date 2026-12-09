@@ -321,12 +321,15 @@ export type Database = {
           contrato_origem_id: string | null
           created_at: string
           financeiro_movimentacao_id: string
+          gerado_em: string | null
+          gerado_por_nome: string | null
           grupo_id: string | null
           id: string
           lote: string | null
           mime_type: string | null
           nome_arquivo: string
           origem: string
+          relatorio_fonte_id: string | null
           storage_path: string
           tamanho_bytes: number | null
           uploaded_by: string | null
@@ -341,12 +344,15 @@ export type Database = {
           contrato_origem_id?: string | null
           created_at?: string
           financeiro_movimentacao_id: string
+          gerado_em?: string | null
+          gerado_por_nome?: string | null
           grupo_id?: string | null
           id?: string
           lote?: string | null
           mime_type?: string | null
           nome_arquivo: string
           origem?: string
+          relatorio_fonte_id?: string | null
           storage_path: string
           tamanho_bytes?: number | null
           uploaded_by?: string | null
@@ -360,12 +366,15 @@ export type Database = {
           contrato_origem_id?: string | null
           created_at?: string
           financeiro_movimentacao_id?: string
+          gerado_em?: string | null
+          gerado_por_nome?: string | null
           grupo_id?: string | null
           id?: string
           lote?: string | null
           mime_type?: string | null
           nome_arquivo?: string
           origem?: string
+          relatorio_fonte_id?: string | null
           storage_path?: string
           tamanho_bytes?: number | null
           uploaded_by?: string | null
@@ -8363,6 +8372,17 @@ export type Database = {
           display_name: string
           user_id: string
         }[]
+      }
+      gravar_relatorio_cliente: {
+        Args: {
+          p_fonte: string
+          p_hash: string
+          p_nome: string
+          p_path: string
+          p_tamanho: number
+          p_usuario?: string
+        }
+        Returns: Json
       }
       has_any_role: { Args: { _user_id: string }; Returns: boolean }
       has_role: {

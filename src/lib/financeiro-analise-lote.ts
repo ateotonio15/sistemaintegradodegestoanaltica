@@ -10,7 +10,7 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
-import { isPdfAnexo, isXlsAnexo, expandirAnexosPorGrupo, fetchEmpresaGrupoMap } from "@/lib/financeiro-utils";
+import { anexoEntraAnalise, isPdfAnexo, isXlsAnexo, expandirAnexosPorGrupo, fetchEmpresaGrupoMap } from "@/lib/financeiro-utils";
 import { identificarContratoDoAnexo } from "@/lib/anexo-contrato-match";
 import { periodoDaDataCorte } from "@/lib/movimentacao-utils";
 import { sha256Hex, extrairDivergencias } from "@/lib/financeiro-analise-cache";
@@ -285,7 +285,7 @@ export async function executarAnaliseCompetencia(
     };
 
     const anexos = anexosPorMov[mov.id] || [];
-    const xlsAnexos = anexos.filter((a) => isXlsAnexo(a) && a.storage_path);
+    const xlsAnexos = anexos.filter((a) => anexoEntraAnalise(a) && isXlsAnexo(a) && a.storage_path);
     const pdfAnexos = anexos.filter((a) => isPdfAnexo(a) && a.storage_path);
     const temXls = xlsAnexos.length > 0;
     const temPdf = pdfAnexos.length > 0;

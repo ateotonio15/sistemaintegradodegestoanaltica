@@ -5,6 +5,8 @@ import {
   registrarLog, RE_COMPETENCIA, RE_PERIODO, sha256hex,
 } from "../_shared/robo-faturamento.ts";
 
+import { gerarEAnexarRelatorio } from "../_shared/gerar-relatorio-cliente.ts";
+
 const FUNCAO = "robo-anexar-faturamento";
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_BODY = MAX_BYTES + 64 * 1024;
@@ -63,12 +65,15 @@ export async function handler(req: Request): Promise<Response> {
     try { form = await new Response(raw, { headers: { "Content-Type": ct } }).formData(); }
     catch { throw bad("Corpo multipart inválido"); }
 
-    const codigo = campo(form, "codigo_contrato")!;
-    const cnpj = campo(form, "cnpj")!.replace(/\D/g, "");
-    const competencia = campo(form, "competencia_movimentacao")!;
+    const codigo = campo(form, "codigo_contrato");
+    const cnpjCampo = campo(form, "cnpj");
+    const competencia = campo(form, "competencia_movimentacao");
+    if (!codigo || !cnpjCampo || !competencia) throw bad("Campos obrigatórios ausentes");
+    const cnpj = cnpjCampo.replace(/\D/g, "");
     const periodo = campo(form, "periodo", false);
-    const compCobranca = campo(form, "competencia_cobranca")!;
-    const lote = campo(form, "lote")!;
+    const compCobranca = campo(form, "competencia_cobranca");
+    const lote = campo(form, "lote");
+    if (!compCobranca || !lote) throw bad("Campos obrigatórios ausentes");
     Object.assign(log, { codigo_contrato: codigo, competencia_movimentacao: competencia, periodo, lote });
     if (cnpj.length !== 14) throw bad("cnpj deve ter 14 dígitos");
     if (!RE_COMPETENCIA.test(competencia)) throw bad("competencia_movimentacao no formato YYYY-MM");
@@ -121,13 +126,22 @@ export async function handler(req: Request): Promise<Response> {
     }
     log.anexo_id = ins.id;
 
+    let relatorioId: string | null = null;
+    let motivoRelatorio: string | null = null;
+    try {
+      const gerado = await gerarEAnexarRelatorio(db(), ins.id, null);
+      relatorioId = gerado.relatorio_id;
+    } catch (e) {
+      motivoRelatorio = e instanceof Error ? e.message : "Falha ao gerar relatório do cliente.";
+    }
     const { data: status } = await db().rpc("robo_status_faturamento", { p_mov: mov.id });
     const body = {
       anexo_id: ins.id, financeiro_movimentacao_id: mov.id, periodo: mov.periodo,
+      relatorio_id: relatorioId, motivo_nao_gerado: motivoRelatorio,
       status_faturamento: status ?? null, competencia_cobranca: compCobranca, lote,
       compartilhado_grupo: !!grupoId, correlation_id: correlationId,
     };
-    await registrarLog({ ...log, status_http: 201, resultado: "ANEXADO" });
+    await registrarLog({ ...log, status_http: 201, resultado: relatorioId ? "ANEXADO_COM_RELATORIO" : "ANEXADO" });
     return json(body, correlationId, 201);
   } catch (e) {
     const err = e instanceof ApiError ? e : new ApiError(500, "ERRO_INTERNO", "Erro interno", "Erro inesperado");

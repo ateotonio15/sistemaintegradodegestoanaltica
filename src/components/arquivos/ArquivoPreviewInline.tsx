@@ -29,6 +29,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 const blobCache = new Map<string, Promise<Blob>>();
 const signedUrlCache = new Map<string, Promise<string>>();
 const parsedExcelCache = new Map<string, SheetData[]>();
+const relatoriosGeradosCache = new Set<string>();
 const resumoExcelCache = new Map<string, Promise<AnalisePorCnpj[]>>();
 // Cache de PDFs já carregados — reabrir o mesmo PDF é praticamente instantâneo
 const pdfDocCache = new Map<string, Promise<PDFDocumentProxy>>();
@@ -224,6 +225,7 @@ export function ArquivoPreviewInline({ bucket, storagePath, nomeArquivo, mimeTyp
             const buffer = await blob.arrayBuffer();
             const wb = new ExcelJS.Workbook();
             await wb.xlsx.load(buffer);
+            if (wb.creator === "SIGA - Relatório do cliente (gerado)") relatoriosGeradosCache.add(cacheKey);
             const parsed: SheetData[] = [];
             wb.eachSheet((ws) => {
               const rows: ExcelCell[][] = [];
@@ -283,7 +285,7 @@ export function ArquivoPreviewInline({ bucket, storagePath, nomeArquivo, mimeTyp
             const idx = list.findIndex((s) => /resumo/i.test(s.name));
             return idx >= 0 ? idx : 0;
           });
-          if ((parsedExcelCache.get(cacheKey) ?? []).some((s) => /resumo/i.test(s.name))) {
+          if ((parsedExcelCache.get(cacheKey) ?? []).some((s) => /resumo/i.test(s.name)) && !relatoriosGeradosCache.has(cacheKey)) {
             setLoadingResumo(true);
             let promise = resumoExcelCache.get(cacheKey);
             if (!promise) {

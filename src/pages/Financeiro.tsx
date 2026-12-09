@@ -68,6 +68,7 @@ import {
   getMesesOptions,
   labelStatusFinanceiro,
   anexoAlteraStatus,
+  anexoEntraAnalise,
 } from "@/lib/financeiro-utils";
 
 const STATUS_OPTIONS: StatusFinanceiro[] = [
@@ -830,7 +831,7 @@ export default function Financeiro() {
       // um CNPJ que pertence a este contrato. Isso cobre o caso em que o PDF/Excel
       // foi anexado na TECWAY, mas analisado corretamente pela linha da TW.
       const anexosParaStatus = anexosAll.filter((a: any) => {
-        if (a.origem === "retroativo") return false;
+        if (!anexoAlteraStatus(a)) return false;
         const cnpjsDoArquivo = new Set<string>();
         const addCnpjsDetectados = (movId?: string | null) => {
           if (!movId || !a.nome_arquivo) return;
@@ -1746,6 +1747,7 @@ export default function Financeiro() {
     if (!row) return;
     const anexosDaLinha = (anexosMap[row.id] || []) as any[];
     const sig = anexosDaLinha
+      .filter(anexoEntraAnalise)
       .map((a) => a.storage_path || `${a.nome_arquivo}`)
       .sort()
       .join("|");
@@ -1808,6 +1810,7 @@ export default function Financeiro() {
     temXls: boolean;
   } | null> => {
     let anexos = (anexosMap[row.id] || []) as Array<{
+      origem?: string | null;
       mime_type: string | null;
       nome_arquivo: string | null;
       storage_path: string | null;
@@ -1852,7 +1855,7 @@ export default function Financeiro() {
       anexos = ((fresh[row.id] || []) as typeof anexos).filter(filtrarPorCnpj);
     }
 
-    const xlsAnexos = anexos.filter((a) => isXlsAnexo(a) && a.storage_path);
+    const xlsAnexos = anexos.filter((a) => anexoEntraAnalise(a) && isXlsAnexo(a) && a.storage_path);
     const pdfAnexos = anexos.filter((a) => isPdfAnexo(a) && a.storage_path);
     const tipoAnalise = ((row as any).tipo_analise as string) || "normal";
 

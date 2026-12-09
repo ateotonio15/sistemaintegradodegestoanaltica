@@ -1,1 +1,3 @@
 - Robô de faturamento: `robo-anexar-faturamento` (POST) and `robo-listar-anexos-faturamento` (GET) use HMAC with their own `ROBO_FATURAMENTO_SECRET` via `_shared/robo-faturamento.ts`, never touching read-only `siga-api`; uploads mirror the screen (buildStoragePath, group sharing, triggers), dedupe by SHA-256, roll back storage on insert failure and log calls to service-only `robo_faturamento_log` without file content.
+
+- Customer billing reports use the pure Excel transformer bundled by `scripts/build-relatorio-cliente.mjs`; robot and JWT-authenticated manual generation share one service, and the source-keyed atomic RPC preserves originals, group sharing and the NFS-e lock while replacing only the derived file. Generated reports never enter status or financial analysis.

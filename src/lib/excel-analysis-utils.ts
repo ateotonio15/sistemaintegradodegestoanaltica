@@ -455,6 +455,8 @@ export async function analisarExcelFinanceiroPorPagador(
 ): Promise<Omit<AnaliseResultado, "pagador">> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
+  if (wb.creator === "SIGA - Relatório do cliente (gerado)") throw new Error("Relatório do cliente (gerado) não entra na análise de faturamento.");
+
 
   const ws = wb.worksheets[0];
   const avisos: string[] = [];
@@ -2168,6 +2170,8 @@ export async function analisarExcelFinanceiroPorCnpj(
 ): Promise<AnalisePorCnpj[]> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
+  if (wb.creator === "SIGA - Relatório do cliente (gerado)") throw new Error("Relatório do cliente (gerado) não entra na análise de faturamento.");
+
 
   const viaCompetencias = analisarResumoRetroativoPorCompetencia(wb);
   if (viaCompetencias) return viaCompetencias;

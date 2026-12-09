@@ -131,6 +131,9 @@ function cellToText(v) {
 function norm(s) {
   return cellToText(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
 }
+function ehNomeAbaRetro(nomeNormalizado) {
+  return nomeNormalizado.includes("retroativ") || nomeNormalizado.includes("retroacao");
+}
 function toNumber(v) {
   if (v === null || v === void 0 || v === "") return NaN;
   if (typeof v === "number") return v;
@@ -478,7 +481,12 @@ function parseCoparticipacaoRows(rows) {
     const r = rows[i] || [];
     for (let c2 = 0; c2 < r.length; c2++) {
       const t = norm(r[c2]);
-      if (t && t.includes("copartic") && t.includes("empresarial")) {
+      const tSemSep = t ? t.replace(/[^a-z0-9]/g, "") : "";
+      const cabecalhoNaLinha = r.slice(c2 + 1).some((x) => {
+        const h = norm(x);
+        return !!h && (h.includes("soma de") || h === "qtd" || h === "valor");
+      });
+      if (t && tSemSep.includes("coparticipacao") && !/^\s*pj\s*[-–—:]/i.test(cellToText(r[c2])) && (t.includes("empresarial") || cabecalhoNaLinha)) {
         anchorRow = i;
         anchorCol = c2;
         break;
@@ -1304,6 +1312,7 @@ function analisarResumoRetroativoPorCompetencia(wb) {
 async function analisarExcelFinanceiroPorCnpj(buffer) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
+  if (wb.creator === "SIGA - Relat\xF3rio do cliente (gerado)") throw new Error("Relat\xF3rio do cliente (gerado) n\xE3o entra na an\xE1lise de faturamento.");
   const viaCompetencias = analisarResumoRetroativoPorCompetencia(wb);
   if (viaCompetencias) return viaCompetencias;
   const viaResumo = analisarResumoSheet(wb);
@@ -1639,12 +1648,13 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
   };
   wb.worksheets.forEach((sheet) => {
     const nomeAba = norm(sheet.name || "");
-    const abaEhRetro = nomeAba.includes("retroativ");
+    const abaEhRetro = ehNomeAbaRetro(nomeAba);
     if (abaEhRetro) return;
     const rowsSheet = [];
     sheet.eachRow({ includeEmpty: false }, (row) => rowsSheet.push(row.values.slice(1)));
     let pvQtdIdx = -1;
     let pvValIdx = -1;
+    let emListagem = false;
     for (let i = 0; i < rowsSheet.length; i++) {
       const r = rowsSheet[i] || [];
       const hQtd = r.findIndex((c2) => {
@@ -1658,8 +1668,13 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
       if (hVal >= 0 || hQtd >= 0) {
         pvQtdIdx = hQtd;
         pvValIdx = hVal;
+        emListagem = r.some((c2) => {
+          const t = norm(c2);
+          return t === "cpf" || t.startsWith("carteirinha") || t.startsWith("beneficiario");
+        });
         continue;
       }
+      if (emListagem) continue;
       if (r.some((c2) => norm(c2).startsWith("total"))) continue;
       let hitIdx = -1;
       let hitLabel = "";
@@ -1761,7 +1776,7 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
   if (!pivotEncontrado) {
     wb.worksheets.forEach((sheet) => {
       const nomeAba = norm(sheet.name || "");
-      if (!nomeAba.includes("retroativ")) return;
+      if (!ehNomeAbaRetro(nomeAba)) return;
       const mes = extrairMes(sheet.name || "");
       if (mes) mesesRetro.add(mes);
       const rowsSheet = [];
@@ -1805,7 +1820,7 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
   } else {
     wb.worksheets.forEach((sheet) => {
       const nomeAba = norm(sheet.name || "");
-      if (!nomeAba.includes("retroativ")) return;
+      if (!ehNomeAbaRetro(nomeAba)) return;
       const mes = extrairMes(sheet.name || "");
       if (mes) mesesRetro.add(mes);
     });
@@ -1820,7 +1835,7 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
     const porPag = /* @__PURE__ */ new Map();
     wb.worksheets.forEach((sheet) => {
       const nomeAba = norm(sheet.name || "");
-      if (!nomeAba.includes("retroativ")) return;
+      if (!ehNomeAbaRetro(nomeAba)) return;
       const mes = extrairMes(sheet.name || "");
       if (!mes) return;
       const rowsSheet = [];
@@ -1926,6 +1941,14 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
           b.inclusoes = { quantidade: b.inclusoes.quantidade + q, total: b.inclusoes.total + v };
         });
       }
+    } else if (blocos.length === 1 && linhasPrincipaisTemRetroativa && detalheArr.length > 1 && Math.abs(somarTotalFaturamento(blocos[0]) - jaRetroTotal) < 0.01 && detalheArr.some((d) => Math.abs(d.total - jaRetroTotal) < 0.01) && totalDeclaradoResumoConfere(wb, detalheSomaT)) {
+      const b = blocos[0];
+      b.retroativas = { quantidade: detalheSomaQ, total: detalheSomaT, meses: mesesArr, mesesDetalhe: scaleDetalhe(1) };
+      b.retroativasReajuste = { quantidade: detalheSomaQ, total: detalheSomaT, meses: mesesArr, mesesDetalhe: scaleDetalhe(1) };
+      b.inclusoes = {
+        quantidade: b.inclusoes.quantidade - jaRetroQtd + detalheSomaQ,
+        total: b.inclusoes.total - jaRetroTotal + detalheSomaT
+      };
     } else if (blocos.length === 1 && linhasPrincipaisTemRetroativa && detalheArr.length > 0 && detalheSomaT > 1e-3 && Math.abs(detalheSomaT - jaRetroTotal) > 0.01 && totalDeclaradoResumoConfere(wb, somarTotalFaturamento(blocos[0]) + detalheSomaT)) {
       const b = blocos[0];
       b.retroativasBeneficiarios = b.retroativas ? { ...b.retroativas } : void 0;
@@ -2026,7 +2049,51 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
       }
     }
   }
-  return dividirBlocosPorSubBlocosDeclarados(wb, mesclarBlocosPorNomeForcado(blocos));
+  return completarRetroPivotsResumo(
+    wb,
+    dividirBlocosPorSubBlocosDeclarados(wb, mesclarBlocosPorNomeForcado(blocos))
+  );
+}
+function completarRetroPivotsResumo(wb, blocos) {
+  if (blocos.length !== 1) return blocos;
+  const b = blocos[0];
+  if (b.retroativas && (b.retroativas.total !== 0 || b.retroativas.quantidade !== 0)) return blocos;
+  const rows = lerRowsAbaResumo(wb);
+  if (!rows) return blocos;
+  const reHdr = /^(?:retroa[cç][aã]o|retroativ[oa]s?)\b.*?(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s*[\/_-]?\s*(\d{4}|\d{2})(?!\d)/i;
+  const meses = [];
+  let atual = null;
+  let valorTotal = null;
+  for (const r of rows) {
+    const cells = (r || []).map((c2) => cellToText(c2).trim());
+    const hdr = cells.map((c2) => reHdr.exec(c2)).find(Boolean);
+    if (hdr) {
+      atual = `${hdr[1].normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 3).toUpperCase()}/${hdr[2].slice(-2)}`;
+      continue;
+    }
+    const iVT = cells.findIndex((c2) => norm(c2) === "valor total");
+    if (iVT >= 0) {
+      const n = cells.slice(iVT + 1).map((c2) => toNumber(c2)).find((x) => !isNaN(x));
+      if (n !== void 0) valorTotal = n;
+      continue;
+    }
+    if (atual && cells.some((c2) => norm(c2).startsWith("total geral"))) {
+      const nums = cells.map((c2) => toNumber(c2)).filter((n) => !isNaN(n));
+      if (nums.length >= 2) meses.push({ mes: atual, quantidade: Math.round(nums[0]), total: nums[nums.length - 1] });
+      atual = null;
+    }
+  }
+  if (meses.length === 0 || valorTotal === null) return blocos;
+  const retroTotal = Math.round(meses.reduce((s, m) => s + m.total, 0) * 100) / 100;
+  const retroQtd = meses.reduce((s, m) => s + m.quantidade, 0);
+  const base = b.enfermaria.total + b.apartamento.total + b.inclusoes.total;
+  if (Math.abs(base + retroTotal - valorTotal) > 0.01) return blocos;
+  return [{
+    ...b,
+    inclusoes: { quantidade: b.inclusoes.quantidade + retroQtd, total: b.inclusoes.total + retroTotal },
+    retroativas: { quantidade: retroQtd, total: retroTotal, meses: meses.map((m) => m.mes), mesesDetalhe: meses },
+    retroativasReajuste: { quantidade: retroQtd, total: retroTotal, meses: meses.map((m) => m.mes), mesesDetalhe: meses }
+  }];
 }
 function lerSubBlocosDeclarados(wb) {
   const reCnpjRotulo = /cnpj\s*[:\-]?\s*(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i;

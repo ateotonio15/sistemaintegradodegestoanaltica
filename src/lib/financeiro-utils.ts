@@ -58,7 +58,12 @@ export function anexoAlteraStatus(a: {
   nome_arquivo?: string | null;
 }): boolean {
   const origem = (a.origem || "normal").toLowerCase();
-  return origem !== "retroativo" && origem !== "reajuste";
+  return origem !== "retroativo" && origem !== "reajuste" && anexoEntraAnalise(a);
+}
+
+/** Relatórios derivados não compõem cálculos financeiros; retroativos mantêm o tratamento atual. */
+export function anexoEntraAnalise(a: { origem?: string | null }): boolean {
+  return (a.origem ?? "").trim().toLowerCase() !== "relatório do cliente (gerado)";
 }
 
 /* ─────────────────────────────────────────────────────────────

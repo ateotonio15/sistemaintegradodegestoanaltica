@@ -1,4 +1,4 @@
-import { anexoCompartilhavelNoGrupo } from "@/lib/financeiro-utils";
+import { anexoCompartilhavelNoGrupo, anexoAlteraStatus } from "@/lib/financeiro-utils";
 import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Paperclip, Download, Trash2, Upload, FileText, AlertCircle, CheckCircle2, Users, CalendarClock, Receipt, CalendarIcon, X, Info } from "lucide-react";
+import { Paperclip, Download, Trash2, Upload, FileText, AlertCircle, CheckCircle2, Users, CalendarClock, Receipt, CalendarIcon, X, Info, Loader2 } from "lucide-react";
 import { useSessionState } from "@/hooks/useSessionState";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -119,6 +119,28 @@ export function EditarMovimentacaoDialog({ open, onOpenChange, movimentacao, emp
   const [boletoConfirmadoPor, setBoletoConfirmadoPor] = useState<string | null>(null);
   const [boletoConfirmadoEm, setBoletoConfirmadoEm] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [gerandoRelatorio, setGerandoRelatorio] = useState<string | null>(null);
+  const [erroRelatorio, setErroRelatorio] = useState<{ id: string; mensagem: string } | null>(null);
+  async function gerarRelatorio(anexoId: string) {
+    setGerandoRelatorio(anexoId);
+    setErroRelatorio(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("gerar-relatorio-cliente", { body: { anexo_id: anexoId } });
+      if (error) {
+        const detalhe = error.context instanceof Response ? await error.context.json().catch(() => null) : null;
+        throw new Error(detalhe?.error ?? error.message);
+      }
+      if (data?.error) throw new Error(data.error);
+      toast.success("Relatório do cliente gerado e anexado.");
+      await queryClient.invalidateQueries({ queryKey: ["financeiro-anexos"] });
+      await queryClient.invalidateQueries({ queryKey: ["financeiro-anexos-list"] });
+      await queryClient.invalidateQueries({ queryKey: ["financeiro-arquivos"] });
+    } catch (e) {
+      const mensagem = e instanceof Error ? e.message : "Falha ao gerar relatório.";
+      setErroRelatorio({ id: anexoId, mensagem });
+      toast.error(mensagem);
+    } finally { setGerandoRelatorio(null); }
+  }
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [baixandoZip, setBaixandoZip] = useState(false);
   const [replicaConfirm, setReplicaConfirm] = useState<{
@@ -254,7 +276,7 @@ export function EditarMovimentacaoDialog({ open, onOpenChange, movimentacao, emp
       if (!movimentacao) return null;
       const { data } = await supabase
         .from("empresas")
-        .select("codigo_contrato, pagamento_via_deposito, exige_po_pc, envio_boleto_com_nota, tem_coparticipacao, observacao_padrao_financeiro, vencimento_competencia")
+        .select("codigo_contrato, tipo_financeiro, pagamento_via_deposito, exige_po_pc, envio_boleto_com_nota, tem_coparticipacao, observacao_padrao_financeiro, vencimento_competencia")
         .eq("id", movimentacao.empresa_id)
         .maybeSingle();
       return data;
@@ -333,8 +355,7 @@ export function EditarMovimentacaoDialog({ open, onOpenChange, movimentacao, emp
   const notaEmitida =
     !!dataEnvioNota ||
     anexos.some((a: any) => {
-      const origem = (a.origem || "normal").toLowerCase();
-      if (origem === "retroativo" || origem === "reajuste") return false;
+      if (!anexoAlteraStatus(a)) return false;
       const mime = (a.mime_type || "").toLowerCase();
       const nome = (a.nome_arquivo || "").toLowerCase();
       return mime.includes("pdf") || nome.endsWith(".pdf");
@@ -1306,6 +1327,19 @@ export function EditarMovimentacaoDialog({ open, onOpenChange, movimentacao, emp
                         <div className="truncate" title={a.nome_arquivo}>
                           {a.nome_arquivo}
                         </div>
+                        {a.gerado_em && (
+                          <p className="text-[11px] text-muted-foreground">Relatório do cliente (gerado) · Gerado por {a.gerado_por_nome || "—"} · {new Date(a.gerado_em).toLocaleString("pt-BR", { timeZone: "America/Manaus" })}</p>
+                        )}
+                        {ext === "xlsx" && !a.relatorio_fonte_id && canEditFinanceiro && (
+                          <Button type="button" variant="outline" size="sm" className="h-auto min-h-7 mt-1 whitespace-normal text-left text-xs"
+                            disabled={gerandoRelatorio !== null || empresaCfg?.tipo_financeiro !== "NÃO-PRORATA"}
+                            title={empresaCfg?.tipo_financeiro !== "NÃO-PRORATA" ? "Disponível somente para contratos NÃO-PRORATA" : undefined}
+                            onClick={() => gerarRelatorio(a.id)}>
+                            {gerandoRelatorio === a.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Receipt className="mr-1 h-3.5 w-3.5" />}
+                            {gerandoRelatorio === a.id ? "Gerando relatório..." : "Gerar relatório do cliente"}
+                          </Button>
+                        )}
+                        {erroRelatorio?.id === a.id && <p role="alert" className="mt-1 text-xs text-destructive">{erroRelatorio.mensagem}</p>}
                         {isShared && (
                           <div className="text-[10px] text-info">Compartilhado pelo grupo</div>
                         )}
