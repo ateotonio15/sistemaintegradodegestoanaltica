@@ -74,9 +74,9 @@ export async function layoutsForEmpresaMes(empresaId: string, mesRef: string): P
   if (finIds.length) {
     const { data: finAnexos } = await supabase
       .from("anexos_financeiro")
-      .select("storage_path, nome_arquivo, bucket, origem")
+      .select("id, relatorio_fonte_id, storage_path, nome_arquivo, bucket, origem")
       .in("financeiro_movimentacao_id", finIds);
-    (finAnexos ?? []).filter((a) => (a.origem ?? "").toLowerCase() !== "relatório do cliente (gerado)").forEach((a: any) =>
+    (() => { const f = new Set((finAnexos ?? []).map((a: any) => a.relatorio_fonte_id).filter(Boolean)); return (finAnexos ?? []).filter((a: any) => !f.has(a.id)); })().forEach((a: any) =>
       push({
         bucket: a.bucket || "anexos-financeiro",
         storage_path: a.storage_path,

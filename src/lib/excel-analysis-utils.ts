@@ -455,7 +455,13 @@ export async function analisarExcelFinanceiroPorPagador(
 ): Promise<Omit<AnaliseResultado, "pagador">> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
-  if (wb.creator === "SIGA - Relatório do cliente (gerado)") throw new Error("Relatório do cliente (gerado) não entra na análise de faturamento.");
+  const viaRelCliente = analisarRelatorioCliente(wb);
+  if (viaRelCliente) {
+    const fc = normalizarCnpj(filtro?.cnpj ?? "");
+    const alvo = (fc && viaRelCliente.find((b) => b.cnpj === fc)) || (viaRelCliente.length === 1 ? viaRelCliente[0] : null);
+    if (alvo) return { ...alvo };
+    return { ...viaRelCliente[0], avisos: ["Pagador não identificado no relatório do cliente; usado o primeiro pagador."] };
+  }
 
 
   const ws = wb.worksheets[0];
@@ -2170,7 +2176,8 @@ export async function analisarExcelFinanceiroPorCnpj(
 ): Promise<AnalisePorCnpj[]> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
-  if (wb.creator === "SIGA - Relatório do cliente (gerado)") throw new Error("Relatório do cliente (gerado) não entra na análise de faturamento.");
+  const viaRelCliente = analisarRelatorioCliente(wb);
+  if (viaRelCliente) return viaRelCliente;
 
 
   const viaCompetencias = analisarResumoRetroativoPorCompetencia(wb);
@@ -3571,4 +3578,63 @@ export function cruzarExcelComPdfs(
     }));
 
   return { comparacoes, notasOrfas };
+}
+
+
+/**
+ * Novo modelo "Relatório do cliente" (abas RELATORIO BENEFICIARIOS + RESUMO).
+ * Mensalidade já inclui reajustes consolidados e Inclusão Pós-Prazo; Inclusão/
+ * Abatimento/Exclusão já foram removidos. Analisa por pagador (cd_pagador).
+ */
+export function analisarRelatorioCliente(wb: ExcelJS.Workbook): AnalisePorCnpj[] | null {
+  const ws = wb.worksheets.find((w) => norm(w.name) === norm("RELATORIO BENEFICIARIOS"));
+  if (!ws) return null;
+  const linhas: unknown[][] = [];
+  ws.eachRow({ includeEmpty: false }, (row) => {
+    const v = (row.values as unknown[]).slice(1).map((c) => (c && typeof c === "object" && "result" in (c as object) ? (c as { result: unknown }).result : c));
+    linhas.push(v);
+  });
+  const hi = linhas.findIndex((r) => r.some((c) => norm(c) === "tipo cobranca") && r.some((c) => norm(c) === "valor"));
+  if (hi < 0) return null;
+  const h = linhas[hi].map((c) => norm(c));
+  const col = (...n: string[]) => h.findIndex((c) => n.includes(c));
+  const iTipo = col("tipo cobranca"), iValor = col("valor"), iMod = col("modulo", "plano");
+  const iCnpj = col("cd_pagador", "cnpj"), iPag = col("pagador");
+  const num = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  type Acc = { nome: string; cats: Record<"enfermaria" | "apartamento", { q: number; t: number; vals: number[] }>; extra: Record<string, { quantidade: number; total: number }>; total: number; avisos: string[] };
+  const grupos = new Map<string, Acc>();
+  for (const r of linhas.slice(hi + 1)) {
+    const tipo = norm(r[iTipo]);
+    if (!tipo || tipo === "tipo cobranca") continue;
+    const cnpj = iCnpj >= 0 ? normalizarCnpj(String(r[iCnpj] ?? "").padStart(14, "0")) : "";
+    let g = grupos.get(cnpj);
+    if (!g) { g = { nome: String(r[iPag] ?? "").trim(), cats: { enfermaria: { q: 0, t: 0, vals: [] }, apartamento: { q: 0, t: 0, vals: [] } }, extra: {}, total: 0, avisos: [] }; grupos.set(cnpj, g); }
+    const v = num(r[iValor]); g.total += v;
+    if (tipo === "mensalidade") {
+      const c = classificarPlano(String(r[iMod] ?? "")) ?? "enfermaria";
+      g.cats[c].q++; g.cats[c].t += v; g.cats[c].vals.push(r2(v));
+    } else {
+      const k = tipo.includes("retroativ") ? "retroativas" : tipo.includes("devolu") ? "devolucoes" : tipo.includes("exclus") ? "exclusoes" : tipo.includes("adesao") ? "taxaAdesao" : "outros";
+      const e = (g.extra[k] ??= { quantidade: 0, total: 0 }); e.quantidade++; e.total += v;
+    }
+  }
+  if (!grupos.size) return null;
+  const moda = (vals: number[], t: number, q: number) => {
+    const m = new Map<number, number>(); vals.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1));
+    let best = 0, cnt = 1; m.forEach((c, x) => { if (c > cnt) { cnt = c; best = x; } });
+    return cnt > 1 ? best : q ? r2(t / q) : 0;
+  };
+  return [...grupos.entries()].map(([cnpj, g]) => {
+    const cat = (k: "enfermaria" | "apartamento") => ({ beneficiarios: g.cats[k].q, mensalidade: moda(g.cats[k].vals, g.cats[k].t, g.cats[k].q), total: r2(g.cats[k].t) });
+    const fx = (k: string) => (g.extra[k] ? { quantidade: g.extra[k].quantidade, total: r2(g.extra[k].total) } : undefined);
+    const retro = fx("retroativas"), outros = fx("outros");
+    const inclusoes = { quantidade: (retro?.quantidade ?? 0) + (outros?.quantidade ?? 0), total: r2((retro?.total ?? 0) + (outros?.total ?? 0)) };
+    return {
+      cnpj, nome: g.nome, nomeExibicao: cnpj ? formatNomeComCnpj(g.nome, cnpj) : g.nome,
+      enfermaria: cat("enfermaria"), apartamento: cat("apartamento"), inclusoes,
+      retroativas: retro, retroativasBeneficiarios: retro, exclusoes: fx("exclusoes"), devolucoes: fx("devolucoes"), taxaAdesao: fx("taxaAdesao"),
+      totalDeclaradoExcel: r2(g.total), avisos: g.avisos,
+    } as AnalisePorCnpj;
+  });
 }

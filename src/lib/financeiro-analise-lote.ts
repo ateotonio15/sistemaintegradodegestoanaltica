@@ -10,7 +10,7 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
-import { anexoEntraAnalise, isPdfAnexo, isXlsAnexo, expandirAnexosPorGrupo, fetchEmpresaGrupoMap } from "@/lib/financeiro-utils";
+import { anexoEntraAnalise, selecionarAnexosAnalise, isPdfAnexo, isXlsAnexo, expandirAnexosPorGrupo, fetchEmpresaGrupoMap } from "@/lib/financeiro-utils";
 import { identificarContratoDoAnexo } from "@/lib/anexo-contrato-match";
 import { periodoDaDataCorte } from "@/lib/movimentacao-utils";
 import { sha256Hex, extrairDivergencias } from "@/lib/financeiro-analise-cache";
@@ -213,7 +213,7 @@ export async function executarAnaliseCompetencia(
   if (movIds.length > 0) {
     const { data: anexos } = await supabase
       .from("anexos_financeiro")
-      .select("financeiro_movimentacao_id, mime_type, nome_arquivo, storage_path, origem, created_at")
+      .select("id, relatorio_fonte_id, financeiro_movimentacao_id, mime_type, nome_arquivo, storage_path, origem, created_at")
       .in("financeiro_movimentacao_id", movIds)
       .order("created_at", { ascending: false });
     // Anexos compartilhados pelo Grupo Financeiro (mesma competência/período),
@@ -285,7 +285,7 @@ export async function executarAnaliseCompetencia(
     };
 
     const anexos = anexosPorMov[mov.id] || [];
-    const xlsAnexos = anexos.filter((a) => anexoEntraAnalise(a) && isXlsAnexo(a) && a.storage_path);
+    const xlsAnexos = selecionarAnexosAnalise(anexos as any[]).filter((a: any) => isXlsAnexo(a) && a.storage_path);
     const pdfAnexos = anexos.filter((a) => isPdfAnexo(a) && a.storage_path);
     const temXls = xlsAnexos.length > 0;
     const temPdf = pdfAnexos.length > 0;

@@ -1327,9 +1327,6 @@ export function EditarMovimentacaoDialog({ open, onOpenChange, movimentacao, emp
                         <div className="truncate" title={a.nome_arquivo}>
                           {a.nome_arquivo}
                         </div>
-                        {a.gerado_em && (
-                          <p className="text-[11px] text-muted-foreground">Relatório do cliente (gerado) · Gerado por {a.gerado_por_nome || "—"} · {new Date(a.gerado_em).toLocaleString("pt-BR", { timeZone: "America/Manaus" })}</p>
-                        )}
                         {ext === "xlsx" && !a.relatorio_fonte_id && canEditFinanceiro && (
                           <Button type="button" variant="outline" size="sm" className="h-auto min-h-7 mt-1 whitespace-normal text-left text-xs"
                             disabled={gerandoRelatorio !== null || empresaCfg?.tipo_financeiro !== "NÃO-PRORATA"}

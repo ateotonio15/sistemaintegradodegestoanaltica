@@ -69,6 +69,7 @@ import {
   labelStatusFinanceiro,
   anexoAlteraStatus,
   anexoEntraAnalise,
+  selecionarAnexosAnalise,
 } from "@/lib/financeiro-utils";
 
 const STATUS_OPTIONS: StatusFinanceiro[] = [
@@ -492,7 +493,7 @@ export default function Financeiro() {
       if (movIds.length === 0) return {};
       const { data, error } = await supabase
         .from("anexos_financeiro")
-        .select("financeiro_movimentacao_id, mime_type, nome_arquivo, storage_path, uploaded_by, created_at, origem, grupo_id, compartilhado_grupo, contrato_origem_id")
+        .select("id, relatorio_fonte_id, financeiro_movimentacao_id, mime_type, nome_arquivo, storage_path, uploaded_by, created_at, origem, grupo_id, compartilhado_grupo, contrato_origem_id")
         .in("financeiro_movimentacao_id", movIds)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -1855,7 +1856,7 @@ export default function Financeiro() {
       anexos = ((fresh[row.id] || []) as typeof anexos).filter(filtrarPorCnpj);
     }
 
-    const xlsAnexos = anexos.filter((a) => anexoEntraAnalise(a) && isXlsAnexo(a) && a.storage_path);
+    const xlsAnexos = selecionarAnexosAnalise(anexos as any[]).filter((a: any) => isXlsAnexo(a) && a.storage_path);
     const pdfAnexos = anexos.filter((a) => isPdfAnexo(a) && a.storage_path);
     const tipoAnalise = ((row as any).tipo_analise as string) || "normal";
 

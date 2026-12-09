@@ -61,9 +61,15 @@ export function anexoAlteraStatus(a: {
   return origem !== "retroativo" && origem !== "reajuste" && anexoEntraAnalise(a);
 }
 
-/** Relatórios derivados não compõem cálculos financeiros; retroativos mantêm o tratamento atual. */
-export function anexoEntraAnalise(a: { origem?: string | null }): boolean {
-  return (a.origem ?? "").trim().toLowerCase() !== "relatório do cliente (gerado)";
+/** Todos os anexos entram na análise; use `selecionarAnexosAnalise` para não contar em dobro o original e o relatório do cliente. */
+export function anexoEntraAnalise(_a: { origem?: string | null }): boolean {
+  return true;
+}
+
+/** Quando existe relatório do cliente gerado, ele substitui na análise o Excel de mensalidade que o originou. */
+export function selecionarAnexosAnalise<T extends { id?: string | null; relatorio_fonte_id?: string | null }>(anexos: T[]): T[] {
+  const fontes = new Set(anexos.map((a) => a.relatorio_fonte_id).filter(Boolean));
+  return anexos.filter((a) => !(a.id && fontes.has(a.id)));
 }
 
 /* ─────────────────────────────────────────────────────────────
