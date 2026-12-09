@@ -26,6 +26,7 @@ export function AcessosPortal() {
   const [form, setForm] = useState<Form | null>(null);
   const [texto, setTexto] = useState<{ assunto: string; corpo: string; fechamento: string; fonte: string } | null>(null);
   const [editando, setEditando] = useState(false);
+  const [emailAberto, setEmailAberto] = useState(true);
   const [enviando, setEnviando] = useState<Set<string>>(new Set());
   const [progresso, setProgresso] = useState("");
   // Texto inicial: modelo do Portal salvo em "Modelos" (ativo primeiro); sem ele, o texto padrão.
@@ -145,13 +146,25 @@ export function AcessosPortal() {
         </TableBody>
       </Table>
     </CardContent>
-    {form && <Dialog open onOpenChange={o => !o && setForm(null)}><DialogContent>
+    {form && <Dialog open onOpenChange={o => !o && setForm(null)}><DialogContent className="max-h-[90vh] overflow-y-auto">
       <DialogHeader><DialogTitle>Acesso — {nomes.get(form.empresa_id)?.nome}</DialogTitle></DialogHeader>
       <div className="space-y-3">
         <div><Label htmlFor="pa-usuario">Usuário</Label><Input id="pa-usuario" value={form.usuario} onChange={e => setForm({ ...form, usuario: e.target.value })} /></div>
         <div><Label htmlFor="pa-senha">Senha inicial</Label><Input id="pa-senha" value={form.senha_inicial} onChange={e => setForm({ ...form, senha_inicial: e.target.value })} /></div>
         <p className="text-sm"><span className="text-muted-foreground">E-mail de destino (Movimentações): </span>{form.email_destino || "Sem e-mail"}</p>
         <p className="text-xs text-muted-foreground">Peça para a empresa trocar a senha no primeiro acesso.</p>
+        <div className="rounded-md border p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium">E-mail que será enviado</p>
+            <Button variant="outline" size="sm" onClick={() => setEmailAberto(v => !v)}>{emailAberto ? "Fechar edição" : "Editar e-mail"}</Button>
+          </div>
+          {emailAberto && texto && <div className="mt-3 space-y-3">
+            <p className="text-xs text-muted-foreground">Vale para os envios desta aba. Use {"{{empresa}}"}, {"{{contrato}}"}, {"{{portal_usuario}}"}, {"{{portal_senha_inicial}}"} e {"{{responsavel_contrato}}"}; o manual do Portal vai anexado.</p>
+            <div><Label htmlFor="pa-dlg-assunto">Assunto</Label><Input id="pa-dlg-assunto" value={texto.assunto} onChange={e => setTexto({ ...texto, assunto: e.target.value })} /></div>
+            <div><Label htmlFor="pa-dlg-corpo">Texto do e-mail</Label><Textarea id="pa-dlg-corpo" rows={10} value={texto.corpo} onChange={e => setTexto({ ...texto, corpo: e.target.value })} /></div>
+            <div><Label htmlFor="pa-dlg-fech">Texto acima da assinatura</Label><Textarea id="pa-dlg-fech" rows={3} value={texto.fechamento} onChange={e => setTexto({ ...texto, fechamento: e.target.value })} /></div>
+          </div>}
+        </div>
       </div>
       <DialogFooter><Button variant="outline" onClick={() => setForm(null)}>Cancelar</Button><Button disabled={salvar.isPending} onClick={() => salvar.mutate(form)}>Salvar</Button></DialogFooter>
     </DialogContent></Dialog>}
