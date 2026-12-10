@@ -35,4 +35,3 @@
 - Portal Financeiro read API: edge `siga-api` (HMAC, GET only) calls SECURITY INVOKER `public.integracao_*` wrappers over the `integracao` schema; security relies on that schema never granting USAGE to anon/authenticated/PUBLIC, so never switch wrappers to SECURITY DEFINER, and `status_faturamento_competencia` must keep delegating to `integracao._status_faturamento_core` so screen and API share one billing status.
 - Assinaturas: client-side image stamping (not legal e-signature); placement via `src/lib/assinatura-localizar.ts`; low confidence never auto-signs.
 
-- Portal email extra attachments are shared private Storage objects gated to admin/comum/administradoras; load saved bytes before the existing validated send flow and block sending when listing or downloading fails, so attachments persist across accounts without silent omissions.

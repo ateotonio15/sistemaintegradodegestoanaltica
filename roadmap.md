@@ -1,8 +1,8 @@
 # Roadmap — Primeiro pacote financeiro
 
 ## Anexos compartilhados do Portal — 10/12
-- [ ] Salvar arquivos privados e compartilhá-los entre Administrador, Cadastro e Administradoras, mantendo envios existentes.
-- [ ] Verificar persistência, permissões e envio sem disparar e-mail real.
+- [x] Salvar arquivos privados e compartilhá-los entre Administrador, Cadastro e Administradoras, mantendo envios existentes.
+- [x] Verificada persistência entre duas contas (Administrador e Cadastro), envio interceptado com os bytes corretos e remoção persistente; nenhum e-mail real enviado.
 
 ## Anexos adicionais do Portal — 10/12
 - [x] Seleção e remoção de arquivos na aba, preservando o manual e reutilizando envios individual e em lote; seleção temporária claramente indicada.
