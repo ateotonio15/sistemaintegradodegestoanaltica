@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, EyeOff, KeyRound, Paperclip, Pencil, Send, Trash2, X } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, KeyRound, Paperclip, Pencil, Send, Trash2, X } from "lucide-react";
 import { validarArquivosPortal, TIPOS_ANEXOS_PORTAL, type AnexoPortal } from "../../../supabase/functions/_shared/portal-email-anexos";
 import { Textarea } from "@/components/ui/textarea";
 import { CENARIO_PORTAL, MODELO_ACESSO_PORTAL } from "@/lib/email-modelos";
@@ -31,6 +31,7 @@ export function AcessosPortal() {
   const [enviando, setEnviando] = useState<Set<string>>(new Set());
   const [progresso, setProgresso] = useState("");
   const [salvandoAnexos, setSalvandoAnexos] = useState(false);
+  const [abrindo, setAbrindo] = useState("");
   const bucketAnexos = supabase.storage.from("portal-email-anexos");
   const listarAnexos = async () => {
     const { data, error } = await bucketAnexos.list("", { limit: 100, sortBy: { column: "created_at", order: "asc" } });
@@ -64,6 +65,31 @@ export function AcessosPortal() {
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível remover o anexo."); }
     finally { setSalvandoAnexos(false); }
   };
+  // Tipos que o navegador mostra na tela; os demais são baixados com o nome original.
+  const ABRE_EM_ABA = new Set(["pdf", "png", "jpg", "jpeg", "txt"]);
+  const abrirArquivo = async (nome: string, baixar: () => Promise<Blob>) => {
+    const aba = ABRE_EM_ABA.has(nome.split(".").pop()?.toLowerCase() ?? "") ? window.open("", "_blank") : null;
+    setAbrindo(nome);
+    try {
+      const url = URL.createObjectURL(await baixar());
+      if (aba) aba.location.href = url;
+      else { const a = document.createElement("a"); a.href = url; a.download = nome; a.click(); }
+      setTimeout(() => URL.revokeObjectURL(url), 120_000);
+    } catch (e) {
+      aba?.close();
+      toast.error(e instanceof Error ? e.message : "Não foi possível abrir o arquivo.");
+    } finally { setAbrindo(""); }
+  };
+  const abrirAnexo = (arquivo: { path: string; name: string }) => abrirArquivo(arquivo.name, async () => {
+    const { data, error } = await bucketAnexos.download(arquivo.path);
+    if (error || !data) throw new Error("Não foi possível abrir o anexo.");
+    return data;
+  });
+  const abrirManual = () => abrirArquivo("Manual_Portal_Samel.pdf", async () => {
+    const { data, error } = await supabase.storage.from("manual-portal").download("Manual_Portal_Samel.pdf");
+    if (error || !data) throw new Error("Não foi possível abrir o manual.");
+    return data;
+  });
   // Texto inicial: modelo do Portal salvo em "Modelos" (ativo primeiro); sem ele, o texto padrão.
   useQuery({ queryKey: ["portal-acessos-modelo"], queryFn: async () => {
     const { data } = await supabase.from("email_modelos").select("assunto, corpo, fechamento, fonte, status").eq("cenario", CENARIO_PORTAL).order("atualizado_em", { ascending: false });
@@ -179,13 +205,13 @@ export function AcessosPortal() {
     <CardContent className="overflow-x-auto">
       <section className="mb-4 space-y-2 border-b pb-4" aria-label="Anexos do e-mail do Portal">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h3 className="text-sm font-medium">Anexos do e-mail</h3><p className="text-xs text-muted-foreground">Até 10 arquivos adicionais, somando 10 MB. Enviados junto ao manual para cada empresa selecionada. Anexos salvos e compartilhados entre Administrador, Cadastro e Administradoras.</p></div>
+          <div><h3 className="text-sm font-medium">Anexos do e-mail</h3><p className="text-xs text-muted-foreground">Até 10 arquivos adicionais, somando 10 MB. Enviados junto ao manual para cada empresa selecionada. Anexos salvos e compartilhados entre Administrador, Cadastro e Administradoras. Cada arquivo pode ser aberto ou removido.</p></div>
           <Button variant="outline" disabled={!!progresso || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError} onClick={() => inputAnexos.current?.click()}><Paperclip className="mr-2 h-4 w-4" />Adicionar anexos</Button>
           <Input ref={inputAnexos} type="file" multiple accept={Object.keys(TIPOS_ANEXOS_PORTAL).map(e => `.${e}`).join(",")} className="hidden" aria-label="Selecionar anexos do Portal" onChange={e => { adicionarAnexos(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
         </div>
         <div className="flex flex-wrap gap-2">
-          <span className="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs"><Paperclip className="h-3.5 w-3.5 shrink-0" />Manual_Portal_Samel.pdf<Badge variant="secondary">Incluído</Badge></span>
-          {anexos.map((a, i) => <span key={`${a.name}-${i}`} className="inline-flex max-w-full items-center gap-2 rounded-md border px-3 py-1.5 text-xs"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-all">{a.name} ({(a.size / 1024).toFixed(0)} KB)</span><Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!progresso || salvandoAnexos} aria-label={`Remover anexo ${a.name}`} title={`Remover anexo ${a.name}`} onClick={() => removerAnexo(a)}><X className="h-3.5 w-3.5" /></Button></span>)}
+          <span className="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs"><Paperclip className="h-3.5 w-3.5 shrink-0" />Manual_Portal_Samel.pdf<Badge variant="secondary">Incluído</Badge><Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!abrindo} aria-label="Abrir manual do Portal" title="Abrir manual do Portal" onClick={abrirManual}><ExternalLink className="h-3.5 w-3.5" /></Button></span>
+          {anexos.map((a, i) => <span key={`${a.name}-${i}`} className="inline-flex max-w-full items-center gap-2 rounded-md border px-3 py-1.5 text-xs"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-all">{a.name} ({(a.size / 1024).toFixed(0)} KB)</span><Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!abrindo} aria-label={`Abrir anexo ${a.name}`} title={`Abrir anexo ${a.name}`} onClick={() => abrirAnexo(a)}><ExternalLink className="h-3.5 w-3.5" /></Button><Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!progresso || salvandoAnexos} aria-label={`Remover anexo ${a.name}`} title={`Remover anexo ${a.name}`} onClick={() => removerAnexo(a)}><X className="h-3.5 w-3.5" /></Button></span>)}
         </div>
         {anexosSalvos.isPending && <p className="text-xs text-muted-foreground">Carregando anexos...</p>}
         {salvandoAnexos && <p className="text-xs text-muted-foreground">Salvando anexos...</p>}

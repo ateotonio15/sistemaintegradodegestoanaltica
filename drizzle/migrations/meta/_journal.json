@@ -1023,6 +1023,13 @@
       "when": 1796916808486,
       "tag": "0145_portal_email_anexos_compartilhados",
       "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1796917315035,
+      "tag": "0146_portal_manual_leitura",
+      "breakpoints": true
     }
   ]
 }
