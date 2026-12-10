@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
     if (!para.length) return json({ error: "Empresa sem e-mail de destino" }, 400);
 
     const dados = { ...montarVariaveis({ empresa: emp.nome, razaoSocial: emp.razao_social, contrato: emp.codigo_contrato, responsavelContrato: emp.responsavel_contrato, hojeISO: hoje() }),
-      portal_usuario: acesso.usuario, portal_senha_inicial: acesso.senha_inicial };
+      portal_url: "https://portalempresa.samel.com.br/#/login", portal_usuario: acesso.usuario, portal_senha_inicial: acesso.senha_inicial };
     const r = renderizarModelo({ assunto: assuntoModelo, corpo, fechamento: fechamento ?? null }, dados);
     if (temVariavel(r.assunto) || temVariavel(r.corpo) || temVariavel(r.fechamento ?? "")) return json({ error: "O texto tem variável desconhecida" }, 400);
     if (r.faltando.length) return json({ error: `Falta preencher: ${r.faltando.join(", ")}` }, 400);
