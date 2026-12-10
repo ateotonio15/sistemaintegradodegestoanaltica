@@ -170,10 +170,6 @@ export const salvarServidorAgenda = (c: ConfigServidorAgenda) => {
 };
 const baseDireta = () => `${normalizarBaseAgenda(lerServidorAgenda().url) || SERVIDORES_AGENDA.producao}/integracao`;
 
-// Valor de reserva: o build do Lovable só injeta as variáveis do Supabase, então a
-// chave do .env não chega à publicação. Só funciona na rede interna Samel/VPN.
-// Remover quando a TI liberar a API para o modo servidor.
-const CHAVE_AGENDA_RESERVA = "2ocp8FJQSAImAg/laevZ5UloynIAxaF1EcB4seHiGQRte20t9b/pdPTWeARQnqEs";
 
 export const obterChaveEnv = (): string => {
   try {
@@ -182,7 +178,7 @@ export const obterChaveEnv = (): string => {
   } catch {
     /* ignore */
   }
-  return CHAVE_AGENDA_RESERVA;
+  return "";
 };
 
 export const temChaveEnv = (): boolean => !!obterChaveEnv();

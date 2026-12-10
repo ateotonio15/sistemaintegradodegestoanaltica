@@ -41,6 +41,8 @@ Deno.serve(async (req) => {
       if (!token) return json({ ok: false, error: "Unauthorized" }, 401);
       const { data, error } = await createClient(url, anon, { global: { headers: { Authorization: `Bearer ${token}` } } }).auth.getUser();
       if (error || !data?.user) return json({ ok: false, error: "Unauthorized" }, 401);
+      const { data: papeis } = await db.from("user_roles").select("role").eq("user_id", data.user.id);
+      if (!(papeis ?? []).some((p: { role: string }) => ["admin", "financeiro", "comum"].includes(p.role))) return json({ ok: false, error: "Forbidden" }, 403);
     }
 
     const r = await fetch(UPSTREAM);

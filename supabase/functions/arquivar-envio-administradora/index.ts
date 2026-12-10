@@ -33,9 +33,11 @@ Deno.serve(async (req) => {
       const { data: blob } = await admin.storage.from("anexos-movimentacoes").download(a.storage_path);
       if (!blob) continue;
       const bytes = new Uint8Array(await blob.arrayBuffer());
+      const ext = String(a.nome_arquivo ?? "").split(".").pop()?.toLowerCase() ?? "";
+      if (bytes.length === 0 || bytes.length > 20 * 1024 * 1024 || !["xlsx", "xls", "pdf"].includes(ext)) continue;
       const contrato = String(a.empresas.codigo_contrato);
       const path = `envios/${a.movimentacao_id}/${envioId}/${contrato}-xlsx-${nomeSeguro(a.nome_arquivo)}`;
-      const mime = a.mime_type || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      const mime = ({ xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xls: "application/vnd.ms-excel", pdf: "application/pdf" } as Record<string, string>)[ext];
       const { error: upErr } = await admin.storage.from(BUCKET_ENVIOS).upload(path, bytes, { contentType: mime, upsert: false });
       if (upErr) continue;
       itens.push({ movimentacao_id: a.movimentacao_id, empresa_id: a.empresa_id, contrato, competencia: String(a.movimentacoes?.mes_referencia ?? ""), periodo: a.movimentacoes?.periodo ?? null, nome_arquivo: a.nome_arquivo, bucket: BUCKET_ENVIOS, storage_path: path, mime_type: mime, tamanho_bytes: bytes.length, tipo_relatorio: "OPS Mensalidades" });

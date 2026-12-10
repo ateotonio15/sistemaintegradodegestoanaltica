@@ -4988,6 +4988,25 @@ export type Database = {
         }
         Relationships: []
       }
+      lock_desbloqueios: {
+        Row: {
+          expira_em: string
+          lock_key: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          expira_em: string
+          lock_key: string
+          user_id: string
+        }
+        Update: {
+          expira_em?: string
+          lock_key?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       mailing_brindes: {
         Row: {
           cargo: string | null
@@ -8114,15 +8133,32 @@ export type Database = {
       }
     }
     Functions: {
+      _anexo_movimentacao_existe: { Args: { _path: string }; Returns: boolean }
       _criar_alerta_reajuste_role: {
         Args: { p_reajuste: string; p_role: string; p_tipo: string }
         Returns: undefined
+      }
+      _dashboard_movimentacoes_core: {
+        Args: { p_mes_fim?: string; p_mes_ini: string }
+        Returns: {
+          data_envio_empresa: string
+          data_envio_financeiro: string
+          empresa_id: string
+          empresa_nome: string
+          id: string
+          mes_referencia: string
+          periodo: string
+          responsavel_contrato: string
+          responsavel_user_id: string
+          tipo_movimentacao: string
+        }[]
       }
       _historico_nome_usuario: { Args: { _id: string }; Returns: string }
       _historico_usuario: {
         Args: Record<PropertyKey, never>
         Returns: Record<string, unknown>
       }
+      _lock_liberado: { Args: { _lock_key: string }; Returns: boolean }
       _log_impl: {
         Args: { _acao: string; _detalhes: Json; _impl: string }
         Returns: undefined
@@ -8345,7 +8381,7 @@ export type Database = {
         Returns: number
       }
       dashboard_movimentacoes: {
-        Args: { p_mes_fim?: string; p_mes_ini: string }
+        Args: { p_mes_fim: string; p_mes_ini: string }
         Returns: {
           data_envio_empresa: string
           data_envio_financeiro: string

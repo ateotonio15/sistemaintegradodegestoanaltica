@@ -19,6 +19,9 @@ Deno.serve(async (req) => {
     const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
     const { data: claims } = await userClient.auth.getClaims(auth.slice(7));
     if (!claims?.claims?.sub) return json({ error: "Não autorizado" }, 401);
+    const adminCheck = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: papeis } = await adminCheck.from("user_roles").select("role").eq("user_id", claims.claims.sub);
+    if (!(papeis ?? []).some((p: { role: string }) => ["admin", "executivo"].includes(p.role))) return json({ error: "Sem permissão" }, 403);
     const parsed = Body.safeParse(await req.json());
     if (!parsed.success) return json({ error: "Requisição inválida" }, 400);
     const key = Deno.env.get("LOVABLE_API_KEY");

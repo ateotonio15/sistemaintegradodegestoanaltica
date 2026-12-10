@@ -51,6 +51,8 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: "Dados inválidos" }, 400);
     const admin = createClient(url, srv);
+    const { data: papeis } = await admin.from("user_roles").select("role").eq("user_id", uid);
+    const isAdmin = (papeis ?? []).some((p: { role: string }) => p.role === "admin");
     const desde = new Date(Date.now() - CACHE_DIAS * 864e5).toISOString();
     const out = [];
     for (const it of parsed.data.itens) {
@@ -62,8 +64,9 @@ Deno.serve(async (req) => {
       const k = await chave(cpf, nasc || "");
       if (!nasc) { r = { status: "sem_data_nasc" }; origem = "siga"; }
       else {
-        const { data: prev } = await admin.from("cpf_validacoes").select("status,situacao,origem")
-          .eq("chave_consulta", k).neq("status", "indisponivel").neq("status", "sem_data_nasc")
+        let consulta = admin.from("cpf_validacoes").select("status,situacao,origem").eq("chave_consulta", k);
+        if (!isAdmin) consulta = consulta.eq("usuario_id", uid); // cache only from the caller's own lookups
+        const { data: prev } = await consulta.neq("status", "indisponivel").neq("status", "sem_data_nasc")
           .gte("consultado_em", desde).order("consultado_em", { ascending: false }).limit(1).maybeSingle();
         if (prev) { r = { status: prev.status as Status, situacao: prev.situacao }; origem = prev.origem; reaproveitado = true; }
         else { const c = await consultarServico(cpf, nasc).catch(() => ({ r: { status: "indisponivel" as Status }, origem: "erro_tecnico" })); r = c.r; origem = c.origem; }

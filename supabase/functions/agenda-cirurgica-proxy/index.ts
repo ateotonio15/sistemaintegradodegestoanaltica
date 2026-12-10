@@ -24,6 +24,8 @@ Deno.serve(async (req) => {
     });
     const { data: u, error } = await userClient.auth.getUser();
     if (error || !u?.user) return json(semSessao);
+    const { data: papeis } = await userClient.from("user_roles").select("role").eq("user_id", u.user.id);
+    if (!papeis?.length) return json({ sucesso: false, mensagem: "Sem permissão para consultar a agenda." }, 403);
 
     const body = await req.json().catch(() => ({}));
     const acao = String(body?.acao ?? "listar");

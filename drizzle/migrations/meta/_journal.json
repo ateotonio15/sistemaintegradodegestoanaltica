@@ -1037,6 +1037,13 @@
       "when": 1796917575018,
       "tag": "0147_relatorio_cliente_taxa_adesao",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1796920779171,
+      "tag": "0148_security_hardening_funcoes",
+      "breakpoints": true
     }
   ]
 }
