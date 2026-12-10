@@ -1,5 +1,9 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Abrir e remover anexos do Portal — 10/12
+- [x] Botão para abrir cada arquivo anexado e o manual, mais a remoção já existente; manual liberado para leitura por Administrador, Cadastro e Administradoras sem permitir trocá-lo pelo navegador.
+- [x] Abertura do anexo e do manual conferida na prévia com sessão autorizada (nova aba) e remoção persistente; dois testes aprovados; nenhum e-mail real enviado.
+
 ## Anexos compartilhados do Portal — 10/12
 - [x] Salvar arquivos privados e compartilhá-los entre Administrador, Cadastro e Administradoras, mantendo envios existentes.
 - [x] Verificada persistência entre duas contas (Administrador e Cadastro), envio interceptado com os bytes corretos e remoção persistente; nenhum e-mail real enviado.
