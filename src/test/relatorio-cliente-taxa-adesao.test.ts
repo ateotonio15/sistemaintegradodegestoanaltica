@@ -14,7 +14,7 @@ async function gerar(rows: unknown[][]) {
 describe('relatório do cliente taxa de adesão', () => {
   it('inclusão de valor igual à pós-prazo sem mensalidade vira mensalidade; inclusões viram taxa de adesão', async () => {
     const { d, tipos } = await gerar([l('Inclusão Pós-Prazo',300,'N1'), l('Inclusão de Valor',300,'N1'), l('Bonificação',-180,'N1')]);
-    expect(tipos(d)).toEqual(['Taxa de Adesão','Mensalidade','Bonificação']);
+    expect(tipos(d)).toEqual(['Taxa de Adesão','Mensalidade']); expect(d.getRow(2).getCell(6).value).toBe(120);
   });
   it('inclusão de valor com mensalidade soma e some', async () => {
     const { d } = await gerar([l('Mensalidade',80), l('Inclusão de Valor',20)]);
@@ -28,13 +28,17 @@ describe('relatório do cliente taxa de adesão', () => {
     const { d, r } = await gerar([l('Inclusão Pós-Prazo',300,'N1'), l('Inclusão de Valor',300,'N1'), l('Reajuste - Variação de Custo',10,'N1')]);
     expect(d.rowCount).toBe(3); expect(r.quantidadeMensalidade).toBe(1); expect(d.getRow(3).getCell(6).value).toBe(310);
   });
-  it('resumo: módulos, Taxa de Adesão, Bonificação e Total Geral com todos os valores', async () => {
+  it('resumo: módulos, Taxa de Adesão líquida sem Bonificação e Total Geral com todos os valores', async () => {
     const { s, r } = await gerar([l('Mensalidade',100,'C1'), l('Mensalidade',100,'C2'), l('Bonificação',-60,'N1'), l('Inclusão',100,'N1'), l('Inclusão Pós-Prazo',100,'N2')]);
     const linhas = Array.from({ length: s.rowCount }, (_, i) => s.getRow(i + 1).values as unknown[]).filter(v => v.length);
-    expect(linhas.map(v => v[2])).toEqual(['Grupo','Master','Taxa de Adesão','Bonificação','',undefined]);
-    expect(linhas[2][3]).toBe(2); expect(linhas[2][5]).toBe(200);
-    expect(linhas[4][1]).toBe('Total Geral'); expect(linhas[4][3]).toBe(2); expect(linhas[4][5]).toBe(340);
+    expect(linhas.map(v => v[2])).toEqual(['Grupo','Master','Taxa de Adesão','',undefined]);
+    expect(linhas[2][3]).toBe(2); expect(linhas[2][5]).toBe(140);
+    expect(linhas[3][1]).toBe('Total Geral'); expect(linhas[3][3]).toBe(2); expect(linhas[3][5]).toBe(340);
     expect(r.totalRelatorio).toBe(r.totalOriginal);
+  });
+  it('bonificação sem taxa de adesão na mesma carteirinha permanece', async () => {
+    const { tipos, d } = await gerar([l('Mensalidade',100,'C1'), l('Bonificação',-60,'N9'), l('Inclusão',314,'N1')]);
+    expect(tipos(d)).toEqual(['Mensalidade','Bonificação','Taxa de Adesão']); expect(d.getRow(4).getCell(6).value).toBe(314);
   });
   it('não aplica regras de outros tipos: pós-prazo não vira mensalidade', async () => {
     const { tipos, d } = await gerar([l('Inclusão Pós-Prazo',50)]);

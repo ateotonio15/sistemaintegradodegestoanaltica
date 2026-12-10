@@ -205,6 +205,16 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
       m[valor] = Number(m[valor]) + Number(r[valor]); return false;
     });
     if (taxa) linhas.forEach(r => { if (ehTipo(r,'inclusao','inclusao pos-prazo')) r[tipo] = 'Taxa de Adesão'; });
+    if (taxa) {
+      // The client sees the adesão net of its Bonificação (same carteirinha); unmatched bonuses stay.
+      const adesao = new Map<string, unknown[]>();
+      linhas.forEach(r => { const k = texto(r[cart]); if (k && ehTipo(r,'taxa de adesao') && !adesao.has(k)) adesao.set(k, r); });
+      linhas = linhas.filter(r => {
+        if (!ehTipo(r,'bonificacao')) return true;
+        const a = adesao.get(texto(r[cart])); if (!a) return true;
+        a[valor] = Math.round(Number(a[valor]) + Number(r[valor])); return false;
+      });
+    }
     const principal = frequente(linhas.map(r => texto(r[pagador])).filter(Boolean));
     const numeroContrato = frequente(linhas.filter(r => texto(r[pagador]) === principal).map(r => texto(r[contrato])).filter(Boolean));
     const mes = linhas.map(r => competencia(r[comp])).sort().at(-1);

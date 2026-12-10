@@ -274,6 +274,20 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
     if (taxa) linhas.forEach((r) => {
       if (ehTipo(r, "inclusao", "inclusao pos-prazo")) r[tipo] = "Taxa de Ades\xE3o";
     });
+    if (taxa) {
+      const adesao = /* @__PURE__ */ new Map();
+      linhas.forEach((r) => {
+        const k = texto(r[cart]);
+        if (k && ehTipo(r, "taxa de adesao") && !adesao.has(k)) adesao.set(k, r);
+      });
+      linhas = linhas.filter((r) => {
+        if (!ehTipo(r, "bonificacao")) return true;
+        const a = adesao.get(texto(r[cart]));
+        if (!a) return true;
+        a[valor] = Math.round(Number(a[valor]) + Number(r[valor]));
+        return false;
+      });
+    }
     const principal2 = frequente(linhas.map((r) => texto(r[pagador])).filter(Boolean));
     const numeroContrato2 = frequente(linhas.filter((r) => texto(r[pagador]) === principal2).map((r) => texto(r[contrato])).filter(Boolean));
     const mes2 = linhas.map((r) => competencia(r[comp])).sort().at(-1);
