@@ -149,6 +149,17 @@ Deno.serve(async (req) => {
       const bloqueio = validarEscolhaCenario({ sugerido: cenarioSugerido, escolhido: cenario, justificativa: parsed.data.justificativa, motivoAlteracao: parsed.data.motivo_alteracao });
       if (bloqueio) return json({ error: bloqueio }, 400);
     }
+    // Recipients must be internal or already registered for this company (company e-mail or its saved report recipients).
+    {
+      const { data: empEmail } = await userClient.from("empresas").select("email_empresa").eq("id", mov.empresa_id).maybeSingle();
+      const { data: salvos } = await userClient.from("movimentacao_relatorios").select("destinatarios, cc, movimentacoes!inner(empresa_id)").eq("movimentacoes.empresa_id", mov.empresa_id).limit(500);
+      const conhecidos = new Set<string>();
+      const add = (t?: string | null) => String(t ?? "").split(/[,;\s]+/).map(e => e.trim().toLowerCase()).filter(e => e.includes("@")).forEach(e => conhecidos.add(e));
+      add((empEmail as any)?.email_empresa);
+      for (const r of (salvos ?? []) as any[]) { add(r.destinatarios); add(r.cc); }
+      const naoCadastrados = [...destinatarios, ...(cc ?? [])].map(e => e.toLowerCase()).filter(e => !e.endsWith("@samel.com.br") && !conhecidos.has(e));
+      if (naoCadastrados.length) return json({ error: `E-mail não cadastrado para esta empresa: ${naoCadastrados.join(", ")}. Cadastre-o na empresa antes de enviar.` }, 400);
+    }
     // Contrato suspenso: nada de e-mail de conferência para a empresa (segue a regra de suspensos).
     if (emp.contrato_suspenso && cenario !== "financeiro") return json({ error: "Contrato suspenso — envio para empresa não aplicável." }, 409);
     const { data: perfilEnvio } = await admin.from("profiles").select("display_name").eq("user_id", u.user.id).maybeSingle();
