@@ -3,12 +3,13 @@ import ExcelJS from 'exceljs';
 export const ORIGEM_RELATORIO_CLIENTE = 'Relatório do cliente (gerado)';
 export const normalizar = (v: unknown): string => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\s]+/g, ' ').trim();
 export const ehNaoProRata = (tipo: unknown) => normalizar(tipo) === 'nao-prorata';
-export type ModoRelatorioCliente = 'nao-prorata' | 'prorata';
+export type ModoRelatorioCliente = 'nao-prorata' | 'prorata' | 'taxa-adesao';
 /** Which client report layout a contract's billing type uses; null = not supported. */
 export const modoRelatorioCliente = (tipo: unknown): ModoRelatorioCliente | null => {
   const t = normalizar(tipo);
   if (t === 'nao-prorata') return 'nao-prorata';
   if (t === 'inclusao' || t === 'inclusao/exclusao') return 'prorata';
+  if (t === 'taxa adesao') return 'taxa-adesao';
   return null;
 };
 export class TotalDivergenteErro extends Error {
@@ -116,11 +117,11 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
   let rows = t.rows.map(r => {
     const a = [...r]; a[valor] = centavos(a[valor]);
     a[titular] = normalizar(texto(a[titularidade])) === 'titular' ? '' : tit.get(texto(a[familia])) ?? '';
-    if (normalizar(texto(a[tipo])) === 'inclusao pos-prazo') a[tipo] = 'Mensalidade';
+    if (modo !== 'taxa-adesao' && normalizar(texto(a[tipo])) === 'inclusao pos-prazo') a[tipo] = 'Mensalidade';
     const digits = texto(a[cnpj]).replace(/\D/g,''); a[cnpj] = digits.length === 13 ? `0${digits}` : texto(a[cnpj]);
     return a;
-  }).filter(r => modo === 'prorata' || !['inclusao','abatimento','exclusao'].includes(normalizar(texto(r[tipo]))));
-  if (modo === 'prorata') return proRata();
+  }).filter(r => modo !== 'nao-prorata' || !['inclusao','abatimento','exclusao'].includes(normalizar(texto(r[tipo]))));
+  if (modo !== 'nao-prorata') return proRata(modo === 'taxa-adesao');
   // Family + beneficiary identity + payer + contract prevent cross-person or cross-contract consolidation.
   const identidade = (r: unknown[]) => JSON.stringify([texto(r[familia]), normalizar(texto(r[beneficiario])), cpf >= 0 ? texto(r[cpf]) : '', texto(r[cnpj]), texto(r[contrato])]);
   const mensal = new Map<string, unknown[]>();
@@ -182,17 +183,28 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
   const nome = nomeArquivo(principal, mes);
   return { bytes:new Uint8Array(await wb.xlsx.writeBuffer()), nome,totalOriginal:original/100,totalRelatorio:total/100,quantidadeMensalidade:mens.length,competencia:mes };
 
-  async function proRata() {
+  async function proRata(taxa: boolean) {
     const cart = coluna(t.headers, ['Carteirinha']);
     const ehTipo = (r: unknown[], ...k: string[]) => k.includes(normalizar(texto(r[tipo])));
     const mensal = new Map<string, unknown[]>();
     rows.forEach(r => { const k = texto(r[cart]); if (k && ehTipo(r,'mensalidade') && !mensal.has(k)) mensal.set(k, r); });
+    if (taxa) {
+      // TAXA ADESÃO: an "Inclusão de Valor" equal to the carteirinha's post-deadline inclusion is that month's Mensalidade.
+      const posPrazo = new Map<string, unknown[][]>();
+      rows.forEach(r => { const k = texto(r[cart]); if (k && ehTipo(r,'inclusao pos-prazo')) posPrazo.set(k, [...(posPrazo.get(k) ?? []), r]); });
+      rows.forEach(r => {
+        const k = texto(r[cart]);
+        if (!k || !ehTipo(r,'inclusao de valor') || mensal.has(k)) return;
+        if ((posPrazo.get(k) ?? []).some(p => Math.abs(Number(p[valor]) - Number(r[valor])) < 1)) { r[tipo] = 'Mensalidade'; mensal.set(k, r); }
+      });
+    }
     // Per-beneficiary value differences and reajustes are folded into that carteirinha's Mensalidade.
     let linhas = rows.filter(r => {
       if (!ehTipo(r,'inclusao de valor','reajuste - variacao de custo','reajuste - mudanca de faixa-etaria')) return true;
       const m = mensal.get(texto(r[cart])); if (!m) return true;
       m[valor] = Number(m[valor]) + Number(r[valor]); return false;
     });
+    if (taxa) linhas.forEach(r => { if (ehTipo(r,'inclusao','inclusao pos-prazo')) r[tipo] = 'Taxa de Adesão'; });
     const principal = frequente(linhas.map(r => texto(r[pagador])).filter(Boolean));
     const numeroContrato = frequente(linhas.filter(r => texto(r[pagador]) === principal).map(r => texto(r[contrato])).filter(Boolean));
     const mes = linhas.map(r => competencia(r[comp])).sort().at(-1);
@@ -221,7 +233,9 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
       const unit = mode !== undefined && vals.filter(x=>x===mode).length>1 ? mode/100 : soma/100/f.length;
       rs.addRow(['Por Módulo',label,f.length,unit,soma/100]);
     });
-    const tipos = new Map<string,string>(); linhas.forEach(r => { const k = normalizar(texto(r[tipo])); if(k!=='mensalidade' && !tipos.has(k)) tipos.set(k, texto(r[tipo])); });
+    const tipos = new Map<string,string>();
+    if (taxa) ['Taxa de Adesão','Bonificação'].forEach(l => { if (linhas.some(r => normalizar(texto(r[tipo])) === normalizar(l))) tipos.set(normalizar(l), l); });
+    linhas.forEach(r => { const k = normalizar(texto(r[tipo])); if(k!=='mensalidade' && !tipos.has(k)) tipos.set(k, texto(r[tipo])); });
     tipos.forEach((label,k) => { const f = linhas.filter(r => normalizar(texto(r[tipo])) === k); rs.addRow(['Por Tipo de Cobrança',label,f.length,'',f.reduce((a,r)=>a+Number(r[valor]),0)/100]); });
     rs.addRow(['Total Geral','',mens.length,'',total/100]).font={bold:true};
     formatar(rs,[3,4],2,rs.rowCount);

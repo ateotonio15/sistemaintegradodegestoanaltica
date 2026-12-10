@@ -1325,7 +1325,7 @@ export function EditarMovimentacaoDialog({ open, onOpenChange, movimentacao, emp
                         {ext === "xlsx" && !a.relatorio_fonte_id && canEditFinanceiro && (
                           <Button type="button" variant="outline" size="sm" className="h-auto min-h-7 mt-1 whitespace-normal text-left text-xs"
                             disabled={gerandoRelatorio !== null || !modoRelatorioCliente(empresaCfg?.tipo_financeiro)}
-                            title={!modoRelatorioCliente(empresaCfg?.tipo_financeiro) ? "Disponível somente para contratos NÃO-PRORATA, INCLUSÃO e INCLUSÃO/EXCLUSÃO" : undefined}
+                            title={!modoRelatorioCliente(empresaCfg?.tipo_financeiro) ? "Disponível somente para contratos NÃO-PRORATA, INCLUSÃO, INCLUSÃO/EXCLUSÃO e TAXA ADESÃO" : undefined}
                             onClick={() => gerarRelatorio(a.id)}>
                             {gerandoRelatorio === a.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Receipt className="mr-1 h-3.5 w-3.5" />}
                             {gerandoRelatorio === a.id ? "Gerando relatório..." : "Gerar relatório do cliente"}

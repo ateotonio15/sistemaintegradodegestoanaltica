@@ -9,6 +9,7 @@ var modoRelatorioCliente = (tipo) => {
   const t = normalizar(tipo);
   if (t === "nao-prorata") return "nao-prorata";
   if (t === "inclusao" || t === "inclusao/exclusao") return "prorata";
+  if (t === "taxa adesao") return "taxa-adesao";
   return null;
 };
 var TotalDivergenteErro = class extends Error {
@@ -132,12 +133,12 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
     const a = [...r];
     a[valor] = centavos(a[valor]);
     a[titular] = normalizar(texto(a[titularidade])) === "titular" ? "" : tit.get(texto(a[familia])) ?? "";
-    if (normalizar(texto(a[tipo])) === "inclusao pos-prazo") a[tipo] = "Mensalidade";
+    if (modo !== "taxa-adesao" && normalizar(texto(a[tipo])) === "inclusao pos-prazo") a[tipo] = "Mensalidade";
     const digits = texto(a[cnpj]).replace(/\D/g, "");
     a[cnpj] = digits.length === 13 ? `0${digits}` : texto(a[cnpj]);
     return a;
-  }).filter((r) => modo === "prorata" || !["inclusao", "abatimento", "exclusao"].includes(normalizar(texto(r[tipo]))));
-  if (modo === "prorata") return proRata();
+  }).filter((r) => modo !== "nao-prorata" || !["inclusao", "abatimento", "exclusao"].includes(normalizar(texto(r[tipo]))));
+  if (modo !== "nao-prorata") return proRata(modo === "taxa-adesao");
   const identidade = (r) => JSON.stringify([texto(r[familia]), normalizar(texto(r[beneficiario])), cpf >= 0 ? texto(r[cpf]) : "", texto(r[cnpj]), texto(r[contrato])]);
   const mensal = /* @__PURE__ */ new Map();
   rows.forEach((r) => {
@@ -240,7 +241,7 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
   footer.height = 15;
   const nome = nomeArquivo(principal, mes);
   return { bytes: new Uint8Array(await wb.xlsx.writeBuffer()), nome, totalOriginal: original / 100, totalRelatorio: total / 100, quantidadeMensalidade: mens.length, competencia: mes };
-  async function proRata() {
+  async function proRata(taxa) {
     const cart = coluna(t.headers, ["Carteirinha"]);
     const ehTipo = (r, ...k) => k.includes(normalizar(texto(r[tipo])));
     const mensal2 = /* @__PURE__ */ new Map();
@@ -248,12 +249,30 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
       const k = texto(r[cart]);
       if (k && ehTipo(r, "mensalidade") && !mensal2.has(k)) mensal2.set(k, r);
     });
+    if (taxa) {
+      const posPrazo = /* @__PURE__ */ new Map();
+      rows.forEach((r) => {
+        const k = texto(r[cart]);
+        if (k && ehTipo(r, "inclusao pos-prazo")) posPrazo.set(k, [...posPrazo.get(k) ?? [], r]);
+      });
+      rows.forEach((r) => {
+        const k = texto(r[cart]);
+        if (!k || !ehTipo(r, "inclusao de valor") || mensal2.has(k)) return;
+        if ((posPrazo.get(k) ?? []).some((p) => Math.abs(Number(p[valor]) - Number(r[valor])) < 1)) {
+          r[tipo] = "Mensalidade";
+          mensal2.set(k, r);
+        }
+      });
+    }
     let linhas = rows.filter((r) => {
       if (!ehTipo(r, "inclusao de valor", "reajuste - variacao de custo", "reajuste - mudanca de faixa-etaria")) return true;
       const m = mensal2.get(texto(r[cart]));
       if (!m) return true;
       m[valor] = Number(m[valor]) + Number(r[valor]);
       return false;
+    });
+    if (taxa) linhas.forEach((r) => {
+      if (ehTipo(r, "inclusao", "inclusao pos-prazo")) r[tipo] = "Taxa de Ades\xE3o";
     });
     const principal2 = frequente(linhas.map((r) => texto(r[pagador])).filter(Boolean));
     const numeroContrato2 = frequente(linhas.filter((r) => texto(r[pagador]) === principal2).map((r) => texto(r[contrato])).filter(Boolean));
@@ -296,6 +315,9 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
       rs2.addRow(["Por M\xF3dulo", label, f.length, unit, soma / 100]);
     });
     const tipos2 = /* @__PURE__ */ new Map();
+    if (taxa) ["Taxa de Ades\xE3o", "Bonifica\xE7\xE3o"].forEach((l) => {
+      if (linhas.some((r) => normalizar(texto(r[tipo])) === normalizar(l))) tipos2.set(normalizar(l), l);
+    });
     linhas.forEach((r) => {
       const k = normalizar(texto(r[tipo]));
       if (k !== "mensalidade" && !tipos2.has(k)) tipos2.set(k, texto(r[tipo]));

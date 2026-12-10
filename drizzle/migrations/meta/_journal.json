@@ -1030,6 +1030,13 @@
       "when": 1796917315035,
       "tag": "0146_portal_manual_leitura",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1796917575018,
+      "tag": "0147_relatorio_cliente_taxa_adesao",
+      "breakpoints": true
     }
   ]
 }

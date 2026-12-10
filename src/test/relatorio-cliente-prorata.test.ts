@@ -16,7 +16,9 @@ describe('relatório do cliente pró-rata', () => {
     expect(modoRelatorioCliente('INCLUSÃO/EXCLUSÃO')).toBe('prorata');
     expect(modoRelatorioCliente('NÃO-PRORATA')).toBe('nao-prorata');
     expect(modoRelatorioCliente('INCLUSÃO/EXCLUSÃO/COPAR')).toBeNull();
-    expect(modoRelatorioCliente('TAXA ADESÃO')).toBeNull();
+    expect(modoRelatorioCliente('TAXA ADESÃO')).toBe('taxa-adesao');
+    expect(modoRelatorioCliente('NÃO-PRORATA/COPAR')).toBeNull();
+    expect(modoRelatorioCliente('30 dias')).toBeNull();
   });
   it('mantém inclusão, exclusão e abatimento', async () => {
     const { r, d } = await gerar([l('Mensalidade',100), l('Inclusão',20,'C2'), l('Exclusão',-5,'C3'), l('Abatimento',-3,'C4')]);

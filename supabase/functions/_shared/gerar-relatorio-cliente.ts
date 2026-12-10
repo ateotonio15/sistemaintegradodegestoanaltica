@@ -10,7 +10,7 @@ export async function gerarEAnexarRelatorio(db: SupabaseClient, fonteId: string,
   const { data: empresa, error: ee } = await db.from('empresas').select('tipo_financeiro').eq('id',mov.empresa_id).single();
   if(ee || !empresa) throw new Error('Não foi possível consultar o tipo do contrato.');
   const modo = modoRelatorioCliente(empresa.tipo_financeiro);
-  if(!modo) throw new RelatorioErro('CONTRATO_NAO_SUPORTADO','Geração disponível somente para contratos NÃO-PRORATA, INCLUSÃO e INCLUSÃO/EXCLUSÃO.');
+  if(!modo) throw new RelatorioErro('CONTRATO_NAO_SUPORTADO','Geração disponível somente para contratos NÃO-PRORATA, INCLUSÃO, INCLUSÃO/EXCLUSÃO e TAXA ADESÃO.');
   if(fonte.tamanho_bytes > 10*1024*1024) throw new Error('Limite de 10 MB para o Excel original.');
   const { data: blob, error: eb } = await db.storage.from(fonte.bucket || 'anexos-financeiro').download(fonte.storage_path);
   if(eb || !blob) throw new Error('Não foi possível baixar o Excel original.');
