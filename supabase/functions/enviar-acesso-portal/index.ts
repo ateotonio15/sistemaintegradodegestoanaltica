@@ -6,6 +6,7 @@ import { enviarSmtp } from "../_shared/smtp.ts";
 import { montarVariaveis, renderizarModelo, temVariavel } from "../_shared/email-modelo-render.ts";
 import { montarLayoutRelatorio } from "../_shared/relatorio-email-layout.ts";
 import { montarLinhaRastreio, urlPixelRastreio } from "../_shared/email-rastreamento.ts";
+import { decodificarAnexosPortal, MAX_ANEXOS_PORTAL, MAX_BYTES_ANEXOS_PORTAL } from "../_shared/portal-email-anexos.ts";
 
 // Envia o e-mail de acesso ao Portal (manual + usuário/senha) para uma empresa por chamada.
 const Body = z.object({
@@ -14,6 +15,7 @@ const Body = z.object({
   corpo: z.string().trim().min(10).max(20000),
   fechamento: z.string().max(2000).nullable().optional(),
   fonte: z.string().max(40).optional(),
+  anexos: z.array(z.object({ nome: z.string().min(1).max(180), base64: z.string().max(Math.ceil(MAX_BYTES_ANEXOS_PORTAL / 3) * 4) })).max(MAX_ANEXOS_PORTAL).optional().default([]),
 });
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date());
@@ -34,6 +36,9 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json());
     if (!parsed.success) return json({ error: "Dados inválidos" }, 400);
     const { empresa_id, assunto: assuntoModelo, corpo, fechamento, fonte } = parsed.data;
+    let anexosAdicionais: ReturnType<typeof decodificarAnexosPortal>;
+    try { anexosAdicionais = decodificarAnexosPortal(parsed.data.anexos); }
+    catch (e) { return json({ error: e instanceof Error ? e.message : "Anexos inválidos" }, 400); }
 
     // Leituras com a permissão de quem envia.
     const { data: acesso } = await userClient.from("portal_acessos").select("id, usuario, senha_inicial, email_destino").eq("empresa_id", empresa_id).maybeSingle();
@@ -77,7 +82,7 @@ Deno.serve(async (req) => {
     try {
       await enviarSmtp({ fromNome: rem?.nome_remetente || "Samel", fromEmail, replyTo, para, cc: [],
         bcc: [...new Set([fromEmail, replyTo].filter((e): e is string => !!e && /@/.test(e)))], assunto: r.assunto, html, texto: textoCompleto,
-        anexos: [{ nome: "Manual_Portal_Samel.pdf", mime: "application/pdf", conteudo: new Uint8Array(await manual.arrayBuffer()) }],
+        anexos: [{ nome: "Manual_Portal_Samel.pdf", mime: "application/pdf", conteudo: new Uint8Array(await manual.arrayBuffer()) }, ...anexosAdicionais],
         inline: [{ cid: "assinatura-samel", nome: "assinatura.png", mime, conteudo: assinatura }] });
     } catch (e) {
       if (rastreioId) await admin.from("email_rastreamentos").delete().eq("id", rastreioId);

@@ -1,5 +1,9 @@
 # Roadmap — Primeiro pacote financeiro
 
+## Anexos adicionais do Portal — 10/12
+- [x] Seleção e remoção de arquivos na aba, preservando o manual e reutilizando envios individual e em lote; seleção temporária claramente indicada.
+- [x] Oito testes aprovados; seleção, remoção e envio individual interceptado conferidos com sessão autorizada, incluindo celular. Função atualizada, compilação aprovada; nenhum e-mail real enviado (entrega SMTP não exercitada).
+
 ## Saber se a empresa abriu o e-mail — 09/12
 - [x] Tabela `email_rastreamentos` com leitura por movimentação/empresa (RLS), função pública `rastrear-email` (pixel 1x1) e RPC `registrar_evento_email` só para o serviço; marca invisível incluída no corpo do e-mail de conferência.
 - [x] Dezessete testes aprovados; abertura, cliques e programa automático conferidos no próprio sistema, com registro de teste apagado.
