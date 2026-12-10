@@ -167,7 +167,13 @@ export function AcessosPortal() {
   const enviarUma = async (empresaId: string, arquivos: AnexoPortal[]) => {
     if (!texto) throw new Error("Texto do e-mail não carregado");
     const { data, error } = await supabase.functions.invoke("enviar-acesso-portal", { body: { empresa_id: empresaId, ...texto, anexos: arquivos } });
-    if (error) throw error;
+    if (error) {
+      // Show the function's own message instead of the generic "non-2xx" text.
+      const ctx = (error as { context?: Response }).context;
+      let msg = "";
+      try { msg = ctx ? ((await ctx.clone().json()) as { error?: string })?.error ?? "" : ""; } catch { /* corpo sem JSON */ }
+      throw new Error(msg || "Não foi possível enviar o e-mail.");
+    }
     if (data?.error) throw new Error(data.error);
   };
   const enviar = async (alvos: { id: string; nome: string }[]) => {
