@@ -33,10 +33,18 @@ export function AcessosPortal() {
   const [salvandoAnexos, setSalvandoAnexos] = useState(false);
   const [abrindo, setAbrindo] = useState("");
   const bucketAnexos = supabase.storage.from("portal-email-anexos");
+  // Storage keys reject "%", so names with spaces/accents are stored base64url-encoded.
+  const codificarNome = (nome: string) => btoa(String.fromCharCode(...new TextEncoder().encode(nome))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const nomeDoCaminho = (path: string) => {
+    const resto = path.slice(38);
+    if (!resto.startsWith("b64-")) return decodeURIComponent(resto);
+    const b = atob(resto.slice(4).replace(/-/g, "+").replace(/_/g, "/"));
+    return new TextDecoder().decode(Uint8Array.from(b, c => c.charCodeAt(0)));
+  };
   const listarAnexos = async () => {
     const { data, error } = await bucketAnexos.list("", { limit: 100, sortBy: { column: "created_at", order: "asc" } });
     if (error) throw error;
-    return (data ?? []).filter(a => a.id).map(a => ({ path: a.name, name: decodeURIComponent(a.name.slice(38)), size: Number(a.metadata?.size ?? 0) }));
+    return (data ?? []).filter(a => a.id).map(a => ({ path: a.name, name: nomeDoCaminho(a.name), size: Number(a.metadata?.size ?? 0) }));
   };
   const anexosSalvos = useQuery({ queryKey: ["portal-email-anexos"], queryFn: listarAnexos, refetchOnWindowFocus: true, refetchInterval: 30_000 });
   const anexos = anexosSalvos.data ?? [];
@@ -48,7 +56,7 @@ export function AcessosPortal() {
       validarArquivosPortal([...atuais.map(a => ({ nome: a.name, tamanho: a.size })), ...novos.map(a => ({ nome: a.name, tamanho: a.size }))]);
       for (const arquivo of novos) {
         const extensao = arquivo.name.split(".").pop()?.toLowerCase() ?? "";
-        const { error } = await bucketAnexos.upload(`${crypto.randomUUID()}__${encodeURIComponent(arquivo.name)}`, arquivo, { contentType: TIPOS_ANEXOS_PORTAL[extensao], upsert: false });
+        const { error } = await bucketAnexos.upload(`${crypto.randomUUID()}__b64-${codificarNome(arquivo.name)}`, arquivo, { contentType: TIPOS_ANEXOS_PORTAL[extensao], upsert: false });
         if (error) throw error;
       }
       toast.success("Anexos salvos");
