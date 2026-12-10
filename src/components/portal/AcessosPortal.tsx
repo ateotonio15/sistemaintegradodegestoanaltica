@@ -30,15 +30,39 @@ export function AcessosPortal() {
   const [editando, setEditando] = useState(false);
   const [enviando, setEnviando] = useState<Set<string>>(new Set());
   const [progresso, setProgresso] = useState("");
-  const [anexos, setAnexos] = useState<File[]>([]);
+  const [salvandoAnexos, setSalvandoAnexos] = useState(false);
+  const bucketAnexos = supabase.storage.from("portal-email-anexos");
+  const listarAnexos = async () => {
+    const { data, error } = await bucketAnexos.list("", { limit: 100, sortBy: { column: "created_at", order: "asc" } });
+    if (error) throw error;
+    return (data ?? []).filter(a => a.id).map(a => ({ path: a.name, name: decodeURIComponent(a.name.slice(38)), size: Number(a.metadata?.size ?? 0) }));
+  };
+  const anexosSalvos = useQuery({ queryKey: ["portal-email-anexos"], queryFn: listarAnexos, refetchOnWindowFocus: true, refetchInterval: 30_000 });
+  const anexos = anexosSalvos.data ?? [];
   const inputAnexos = useRef<HTMLInputElement>(null);
-  const adicionarAnexos = (novos: File[]) => {
-    const todos = [...anexos];
-    for (const arquivo of novos) if (!todos.some(a => a.name === arquivo.name && a.size === arquivo.size && a.lastModified === arquivo.lastModified)) todos.push(arquivo);
+  const adicionarAnexos = async (novos: File[]) => {
+    setSalvandoAnexos(true);
     try {
-      validarArquivosPortal(todos.map(a => ({ nome: a.name, tamanho: a.size })));
-      setAnexos(todos);
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível anexar os arquivos."); }
+      const atuais = await listarAnexos();
+      validarArquivosPortal([...atuais.map(a => ({ nome: a.name, tamanho: a.size })), ...novos.map(a => ({ nome: a.name, tamanho: a.size }))]);
+      for (const arquivo of novos) {
+        const extensao = arquivo.name.split(".").pop()?.toLowerCase() ?? "";
+        const { error } = await bucketAnexos.upload(`${crypto.randomUUID()}__${encodeURIComponent(arquivo.name)}`, arquivo, { contentType: TIPOS_ANEXOS_PORTAL[extensao], upsert: false });
+        if (error) throw error;
+      }
+      toast.success("Anexos salvos");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar os anexos."); }
+    finally { await qc.invalidateQueries({ queryKey: ["portal-email-anexos"] }); setSalvandoAnexos(false); }
+  };
+  const removerAnexo = async (arquivo: { path: string; name: string }) => {
+    if (!window.confirm(`Remover ${arquivo.name} dos anexos compartilhados do Portal?`)) return;
+    setSalvandoAnexos(true);
+    try {
+      const { error } = await bucketAnexos.remove([arquivo.path]);
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["portal-email-anexos"] });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível remover o anexo."); }
+    finally { setSalvandoAnexos(false); }
   };
   // Texto inicial: modelo do Portal salvo em "Modelos" (ativo primeiro); sem ele, o texto padrão.
   useQuery({ queryKey: ["portal-acessos-modelo"], queryFn: async () => {
@@ -113,6 +137,7 @@ export function AcessosPortal() {
     if (data?.error) throw new Error(data.error);
   };
   const enviar = async (alvos: { id: string; nome: string }[]) => {
+    if (anexosSalvos.isError || anexosSalvos.isPending || salvandoAnexos) { toast.error("Aguarde o carregamento dos anexos antes de enviar."); return; }
     if (!alvos.length) { toast.error("Nenhuma empresa com usuário, senha e e-mail preenchidos."); return; }
     const resumoAnexos = `\nAnexos: Manual_Portal_Samel.pdf${anexos.length ? `, ${anexos.map(a => a.name).join(", ")}` : ""}.`;
     if (!window.confirm((alvos.length === 1 ? `Enviar o e-mail do Portal para ${alvos[0].nome}?` : `Enviar o e-mail do Portal para ${alvos.length} empresas?`) + resumoAnexos)) return;
@@ -120,12 +145,14 @@ export function AcessosPortal() {
     let arquivos: AnexoPortal[];
     try {
       arquivos = await Promise.all(anexos.map(async arquivo => {
-        const bytes = new Uint8Array(await arquivo.arrayBuffer());
+        const { data, error } = await bucketAnexos.download(arquivo.path);
+        if (error || !data) throw new Error("Não foi possível carregar o anexo.");
+        const bytes = new Uint8Array(await data.arrayBuffer());
         let binario = "";
         for (let i = 0; i < bytes.length; i += 0x8000) binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
         return { nome: arquivo.name, base64: btoa(binario) };
       }));
-    } catch { setProgresso(""); toast.error("Não foi possível ler os anexos. Selecione os arquivos novamente."); return; }
+    } catch { setProgresso(""); toast.error("Não foi possível carregar os anexos salvos. Nenhum e-mail foi enviado."); return; }
     setEnviando(new Set(alvos.map(a => a.id)));
     let ok = 0; const falhas: string[] = [];
     for (const [i, a] of alvos.entries()) {
@@ -147,19 +174,22 @@ export function AcessosPortal() {
         <CardDescription>Todas as empresas ativas. Preencha usuário e senha de cada contrato; o e-mail de destino é o mesmo do envio de Movimentações.</CardDescription></div>
       <div className="flex flex-wrap gap-2"><Input placeholder="Empresa, contrato ou usuário..." value={busca} onChange={e => setBusca(e.target.value)} className="w-64" />
         <Button variant="outline" onClick={() => setEditando(v => !v)}><Pencil className="mr-2 h-4 w-4" />{editando ? "Fechar edição" : "Editar e-mail"}</Button>
-        <Button disabled={!!progresso || !texto} onClick={() => enviar(prontas)}><Send className="mr-2 h-4 w-4" />Enviar para todas ({prontas.length})</Button></div>
+        <Button disabled={!!progresso || !texto || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError} onClick={() => enviar(prontas)}><Send className="mr-2 h-4 w-4" />Enviar para todas ({prontas.length})</Button></div>
     </CardHeader>
     <CardContent className="overflow-x-auto">
       <section className="mb-4 space-y-2 border-b pb-4" aria-label="Anexos do e-mail do Portal">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h3 className="text-sm font-medium">Anexos do e-mail</h3><p className="text-xs text-muted-foreground">Até 10 arquivos adicionais, somando 10 MB. Enviados junto ao manual para cada empresa selecionada. A seleção não é salva ao sair.</p></div>
-          <Button variant="outline" disabled={!!progresso} onClick={() => inputAnexos.current?.click()}><Paperclip className="mr-2 h-4 w-4" />Adicionar anexos</Button>
+          <div><h3 className="text-sm font-medium">Anexos do e-mail</h3><p className="text-xs text-muted-foreground">Até 10 arquivos adicionais, somando 10 MB. Enviados junto ao manual para cada empresa selecionada. Anexos salvos e compartilhados entre Administrador, Cadastro e Administradoras.</p></div>
+          <Button variant="outline" disabled={!!progresso || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError} onClick={() => inputAnexos.current?.click()}><Paperclip className="mr-2 h-4 w-4" />Adicionar anexos</Button>
           <Input ref={inputAnexos} type="file" multiple accept={Object.keys(TIPOS_ANEXOS_PORTAL).map(e => `.${e}`).join(",")} className="hidden" aria-label="Selecionar anexos do Portal" onChange={e => { adicionarAnexos(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
         </div>
         <div className="flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs"><Paperclip className="h-3.5 w-3.5 shrink-0" />Manual_Portal_Samel.pdf<Badge variant="secondary">Incluído</Badge></span>
-          {anexos.map((a, i) => <span key={`${a.name}-${i}`} className="inline-flex max-w-full items-center gap-2 rounded-md border px-3 py-1.5 text-xs"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-all">{a.name} ({(a.size / 1024).toFixed(0)} KB)</span><Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!progresso} aria-label={`Remover anexo ${a.name}`} title={`Remover anexo ${a.name}`} onClick={() => setAnexos(lista => lista.filter((_, indice) => indice !== i))}><X className="h-3.5 w-3.5" /></Button></span>)}
+          {anexos.map((a, i) => <span key={`${a.name}-${i}`} className="inline-flex max-w-full items-center gap-2 rounded-md border px-3 py-1.5 text-xs"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-all">{a.name} ({(a.size / 1024).toFixed(0)} KB)</span><Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!progresso || salvandoAnexos} aria-label={`Remover anexo ${a.name}`} title={`Remover anexo ${a.name}`} onClick={() => removerAnexo(a)}><X className="h-3.5 w-3.5" /></Button></span>)}
         </div>
+        {anexosSalvos.isPending && <p className="text-xs text-muted-foreground">Carregando anexos...</p>}
+        {salvandoAnexos && <p className="text-xs text-muted-foreground">Salvando anexos...</p>}
+        {anexosSalvos.isError && <div className="flex items-center gap-2 text-sm text-destructive">Não foi possível carregar os anexos.<Button variant="outline" size="sm" onClick={() => anexosSalvos.refetch()}>Tentar novamente</Button></div>}
       </section>
       {progresso && <p className="mb-2 text-sm font-medium text-primary">{progresso}</p>}
       {editando && texto && <div className="mb-4 space-y-3 rounded-md border p-3">
@@ -186,7 +216,7 @@ export function AcessosPortal() {
                 {visto ? <p className="flex items-center gap-1 font-medium text-primary" title={avisoLeituraEmail(l) ?? undefined}><Eye className="h-3.5 w-3.5" />{visto}</p> : <p className="text-muted-foreground">Abertura não registrada</p>}</div>}</TableCell>
               <TableCell className="text-right whitespace-nowrap">
                 <Button variant="ghost" size="icon" aria-label={`Preencher acesso de ${e.nome}`} onClick={() => setForm({ id: a?.id, empresa_id: e.id, usuario: a?.usuario ?? "", senha_inicial: a?.senha_inicial ?? "", email_destino: destino })}><Pencil className="h-4 w-4" /></Button>
-                {a?.usuario && a?.senha_inicial && destino && <Button variant="ghost" size="icon" aria-label={`Enviar e-mail do Portal para ${e.nome}`} disabled={!!progresso || enviando.has(e.id)} onClick={() => enviar([{ id: e.id, nome: e.nome }])}><Send className="h-4 w-4 text-primary" /></Button>}
+                {a?.usuario && a?.senha_inicial && destino && <Button variant="ghost" size="icon" aria-label={`Enviar e-mail do Portal para ${e.nome}`} disabled={!!progresso || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError || enviando.has(e.id)} onClick={() => enviar([{ id: e.id, nome: e.nome }])}><Send className="h-4 w-4 text-primary" /></Button>}
                 {a && <Button variant="ghost" size="icon" aria-label="Excluir acesso" onClick={() => { if (window.confirm(`Apagar usuário e senha de ${e.nome}?`)) excluir.mutate(a.id); }}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
               </TableCell>
             </TableRow>; })}

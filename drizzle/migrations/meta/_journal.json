@@ -1016,6 +1016,13 @@
       "when": 1796847311234,
       "tag": "0144_relatorio_cliente_prorata",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1796916808486,
+      "tag": "0145_portal_email_anexos_compartilhados",
+      "breakpoints": true
     }
   ]
 }
