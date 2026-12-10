@@ -740,6 +740,18 @@ function totalDeclaradoResumoConfere(wb, esperado) {
   }
   return false;
 }
+function resumoDeclaraAjustes(wb) {
+  const rows = lerRowsAbaResumo(wb);
+  if (!rows) return false;
+  return rows.some((r) => {
+    const cel = (r || []).map((c2) => c2 && typeof c2 === "object" && "result" in c2 ? c2.result : c2);
+    const i = cel.findIndex((c2) => /^(inclus|exclus)/.test(norm(c2)));
+    return i >= 0 && cel.slice(i + 1).some((c2) => {
+      const n = toNumber(c2);
+      return !isNaN(n) && Math.abs(n) >= 0.01;
+    });
+  });
+}
 function lerRowsAbaResumo(wb) {
   const ws = wb.worksheets.find((s) => norm(s.name).includes("resumo"));
   if (!ws) return null;
@@ -1312,7 +1324,8 @@ function analisarResumoRetroativoPorCompetencia(wb) {
 async function analisarExcelFinanceiroPorCnpj(buffer) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
-  if (wb.creator === "SIGA - Relat\xF3rio do cliente (gerado)") throw new Error("Relat\xF3rio do cliente (gerado) n\xE3o entra na an\xE1lise de faturamento.");
+  const viaRelCliente = analisarRelatorioCliente(wb);
+  if (viaRelCliente) return viaRelCliente;
   const viaCompetencias = analisarResumoRetroativoPorCompetencia(wb);
   if (viaCompetencias) return viaCompetencias;
   const viaResumo = analisarResumoSheet(wb);
@@ -2388,6 +2401,83 @@ function mesclarBlocosPorNomeForcado(blocos) {
     merged.push(novoBloco);
   }
   return [...ordem, ...merged];
+}
+function analisarRelatorioCliente(wb) {
+  const ws = wb.worksheets.find((w) => norm(w.name) === norm("RELATORIO BENEFICIARIOS"));
+  if (!ws) return null;
+  const linhas = [];
+  ws.eachRow({ includeEmpty: false }, (row) => {
+    const v = row.values.slice(1).map((c2) => c2 && typeof c2 === "object" && "result" in c2 ? c2.result : c2);
+    linhas.push(v);
+  });
+  const hi = linhas.findIndex((r) => r.some((c2) => norm(c2) === "tipo cobranca") && r.some((c2) => norm(c2) === "valor"));
+  if (hi < 0) return null;
+  const h = linhas[hi].map((c2) => norm(c2));
+  const col = (...n) => h.findIndex((c2) => n.includes(c2));
+  const iTipo = col("tipo cobranca"), iValor = col("valor"), iMod = col("modulo", "plano");
+  const iCnpj = col("cd_pagador", "cnpj"), iPag = col("pagador");
+  const num = (v) => typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0;
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const grupos = /* @__PURE__ */ new Map();
+  for (const r of linhas.slice(hi + 1)) {
+    const tipo = norm(r[iTipo]);
+    if (!tipo || tipo === "tipo cobranca") continue;
+    const cnpj = iCnpj >= 0 ? normalizarCnpj(String(r[iCnpj] ?? "").padStart(14, "0")) : "";
+    let g = grupos.get(cnpj);
+    if (!g) {
+      g = { nome: String(r[iPag] ?? "").trim(), cats: { enfermaria: { q: 0, t: 0, vals: [] }, apartamento: { q: 0, t: 0, vals: [] } }, extra: {}, total: 0, avisos: [] };
+      grupos.set(cnpj, g);
+    }
+    const v = num(r[iValor]);
+    g.total += v;
+    if (tipo === "mensalidade") {
+      const c2 = classificarPlano(String(r[iMod] ?? "")) ?? "enfermaria";
+      g.cats[c2].q++;
+      g.cats[c2].t += v;
+      g.cats[c2].vals.push(r2(v));
+    } else {
+      const k = tipo.includes("retroativ") ? "retroativas" : tipo.includes("devolu") ? "devolucoes" : tipo.includes("exclus") ? "exclusoes" : tipo.includes("adesao") ? "taxaAdesao" : "outros";
+      const e = g.extra[k] ??= { quantidade: 0, total: 0 };
+      e.quantidade++;
+      e.total += v;
+    }
+  }
+  if (!grupos.size) return null;
+  const relacaoTemAjustes = [...grupos.values()].some((g) => Object.keys(g.extra).length > 0);
+  if (!relacaoTemAjustes && resumoDeclaraAjustes(wb)) return null;
+  const moda = (vals, t, q) => {
+    const m = /* @__PURE__ */ new Map();
+    vals.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1));
+    let best = 0, cnt = 1;
+    m.forEach((c2, x) => {
+      if (c2 > cnt) {
+        cnt = c2;
+        best = x;
+      }
+    });
+    return cnt > 1 ? best : q ? r2(t / q) : 0;
+  };
+  return [...grupos.entries()].map(([cnpj, g]) => {
+    const cat = (k) => ({ beneficiarios: g.cats[k].q, mensalidade: moda(g.cats[k].vals, g.cats[k].t, g.cats[k].q), total: r2(g.cats[k].t) });
+    const fx = (k) => g.extra[k] ? { quantidade: g.extra[k].quantidade, total: r2(g.extra[k].total) } : void 0;
+    const retro2 = fx("retroativas"), outros = fx("outros");
+    const inclusoes = { quantidade: (retro2?.quantidade ?? 0) + (outros?.quantidade ?? 0), total: r2((retro2?.total ?? 0) + (outros?.total ?? 0)) };
+    return {
+      cnpj,
+      nome: g.nome,
+      nomeExibicao: cnpj ? formatNomeComCnpj(g.nome, cnpj) : g.nome,
+      enfermaria: cat("enfermaria"),
+      apartamento: cat("apartamento"),
+      inclusoes,
+      retroativas: retro2,
+      retroativasBeneficiarios: retro2,
+      exclusoes: fx("exclusoes"),
+      devolucoes: fx("devolucoes"),
+      taxaAdesao: fx("taxaAdesao"),
+      totalDeclaradoExcel: r2(g.total),
+      avisos: g.avisos
+    };
+  });
 }
 
 // scripts/nfse-server/pdfjs-shim.js

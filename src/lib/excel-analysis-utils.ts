@@ -1455,6 +1455,17 @@ function totalDeclaradoResumoConfere(wb: ExcelJS.Workbook, esperado: number): bo
   return false;
 }
 
+/** RESUMO com linha "Inclusões"/"Exclusões" e valor diferente de zero. */
+function resumoDeclaraAjustes(wb: ExcelJS.Workbook): boolean {
+  const rows = lerRowsAbaResumo(wb);
+  if (!rows) return false;
+  return rows.some((r) => {
+    const cel = (r || []).map((c) => (c && typeof c === "object" && "result" in (c as object) ? (c as { result: unknown }).result : c));
+    const i = cel.findIndex((c) => /^(inclus|exclus)/.test(norm(c)));
+    return i >= 0 && cel.slice(i + 1).some((c) => { const n = toNumber(c); return !isNaN(n) && Math.abs(n) >= 0.01; });
+  });
+}
+
 function lerRowsAbaResumo(wb: ExcelJS.Workbook): unknown[][] | null {
   const ws = wb.worksheets.find((s) => norm(s.name).includes("resumo"));
   if (!ws) return null;
@@ -3620,6 +3631,11 @@ export function analisarRelatorioCliente(wb: ExcelJS.Workbook): AnalisePorCnpj[]
     }
   }
   if (!grupos.size) return null;
+  // Planilhas montadas à mão reaproveitam o nome da aba, mas lançam inclusões
+  // e exclusões só na RESUMO. Sem esses lançamentos na relação, a leitura
+  // completa da RESUMO é que vale.
+  const relacaoTemAjustes = [...grupos.values()].some((g) => Object.keys(g.extra).length > 0);
+  if (!relacaoTemAjustes && resumoDeclaraAjustes(wb)) return null;
   const moda = (vals: number[], t: number, q: number) => {
     const m = new Map<number, number>(); vals.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1));
     let best = 0, cnt = 1; m.forEach((c, x) => { if (c > cnt) { cnt = c; best = x; } });
