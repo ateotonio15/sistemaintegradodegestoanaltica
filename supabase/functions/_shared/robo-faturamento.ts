@@ -154,3 +154,22 @@ export function validarConfigFinanceiraRobo(empresa: {
   }
   return { ok: faltantes.length === 0, faltantes };
 }
+
+/** Dados de cobrança da empresa, somente leitura, para as respostas da API. */
+export async function dadosCobrancaEmpresa(empresaId: string) {
+  const { data, error } = await db().from("empresas")
+    .select("codigo_contrato, cnpj, razao_social, nome, tipo_financeiro, tem_coparticipacao")
+    .eq("id", empresaId).single();
+  if (error || !data) throw new ApiError(500, "ERRO_INTERNO", "Erro interno", "Falha ao consultar os dados de cobrança");
+  const e = data as any;
+  const tipo = typeof e.tipo_financeiro === "string" && e.tipo_financeiro.trim() ? e.tipo_financeiro : null;
+  return {
+    tipo_cobranca: tipo,
+    empresa: {
+      codigo_contrato: e.codigo_contrato ?? null,
+      cnpj: e.cnpj ? String(e.cnpj).replace(/\D/g, "") : null,
+      razao_social: e.razao_social || e.nome || null,
+    },
+    possui_coparticipacao: e.tem_coparticipacao === true,
+  };
+}

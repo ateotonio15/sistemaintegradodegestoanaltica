@@ -1,7 +1,7 @@
 // Inicia o faturamento pelo usuário fixo configurado, reproduzindo o botão da tela.
 // Servidor-a-servidor (HMAC, sem CORS). Não altera a RPC usada pela interface.
 import {
-  ApiError, autenticar, bad, db, json, localizarEmpresa, localizarMovimentacoes, problem,
+  ApiError, autenticar, bad, db, json, localizarEmpresa, localizarMovimentacoes, dadosCobrancaEmpresa, problem,
   registrarLog, RE_COMPETENCIA, RE_PERIODO, resolverUsuarioFaturamento, sha256hex,
   validarConfigFinanceiraRobo,
 } from "../_shared/robo-faturamento.ts";
@@ -161,6 +161,7 @@ export async function handler(req: Request): Promise<Response> {
 
     if (!jaIniciado) await notificarOrbit(empresa, usuario.username);
 
+    const cobranca = await dadosCobrancaEmpresa(empresa.id);
     const body = {
       financeiro_movimentacao_id: mov.id,
       periodo: mov.periodo,
@@ -168,6 +169,7 @@ export async function handler(req: Request): Promise<Response> {
       iniciado_por_nome: iniciadoPorNome ?? "Usuário",
       iniciado_em: atual.faturamento_iniciado_em,
       contratos_do_grupo: contratosDoGrupo,
+      ...cobranca,
       avisos,
       correlation_id: correlationId,
     };

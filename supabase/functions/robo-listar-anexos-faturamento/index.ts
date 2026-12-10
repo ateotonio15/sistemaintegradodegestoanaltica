@@ -1,6 +1,6 @@
 // Lista anexos da movimentação do Financeiro para o robô (sem URLs de download).
 import {
-  ApiError, autenticar, bad, db, json, localizarEmpresa, localizarMovimentacoes, problem,
+  ApiError, autenticar, bad, db, json, localizarEmpresa, localizarMovimentacoes, dadosCobrancaEmpresa, problem,
   registrarLog, RE_COMPETENCIA, RE_PERIODO, sha256hex,
 } from "../_shared/robo-faturamento.ts";
 
@@ -32,9 +32,11 @@ export async function handler(req: Request): Promise<Response> {
       .select("id, financeiro_movimentacao_id, nome_arquivo, created_at, origem, lote, competencia_cobranca, tamanho_bytes, relatorio_fonte_id")
       .in("financeiro_movimentacao_id", movs.map((m) => m.id)).order("created_at");
     if (error) throw new ApiError(500, "ERRO_INTERNO", "Erro interno", "Falha ao consultar anexos");
+    const cobranca = await dadosCobrancaEmpresa(empresa.id);
     const resp = {
       data: movs.map((m) => ({
         financeiro_movimentacao_id: m.id, periodo: m.periodo,
+        ...cobranca,
         anexos: ((data ?? []) as any[]).filter((a) => a.financeiro_movimentacao_id === m.id).map((a) => ({
           id: a.id, nome: a.nome_arquivo, data: a.created_at, origem: a.origem,
           tipo: a.relatorio_fonte_id ? "relatorio_cliente" : "original",

@@ -290,3 +290,7 @@ if inicio.status_code in (200, 201):
         )
         print(relatorio.status_code, relatorio.json())
 ```
+
+## Dados de cobrança nas respostas
+
+`robo-listar-anexos-faturamento` (cada item de `data`) e `robo-iniciar-faturamento` (200/201) incluem `tipo_cobranca` (valor exato de `empresas.tipo_financeiro`, ou `null` se vazio), `empresa` (`codigo_contrato`, `cnpj` só dígitos, `razao_social`) e `possui_coparticipacao` (`empresas.tem_coparticipacao`). Não há campo de taxa de adesão fora do tipo de cobrança, por isso `cobra_taxa_adesao` não é enviado.
