@@ -51,9 +51,35 @@ export const handler = async (req: Request) => {
     const para = [...new Set(String(bruto).split(/[,;\s]+/).map(e => e.trim()).filter(e => EMAIL.test(e)))];
     if (!para.length) return json({ error: "Empresa sem e-mail de destino" }, 400);
 
+    // Grupo de contratos: um único e-mail, pelo contrato principal, com os acessos de todos os contratos ativos do grupo.
+    const { data: vinc } = await admin.from("grupos_financeiros_contratos").select("grupo_id").eq("empresa_id", empresa_id).eq("ativo", true).limit(1);
+    let membros: { id: string; usuario: string; senha: string; contrato: string; nome: string }[] = [];
+    if (vinc?.[0]?.grupo_id) {
+      const gid = vinc[0].grupo_id;
+      const { data: grupo } = await admin.from("grupos_financeiros").select("contrato_principal_empresa_id").eq("id", gid).maybeSingle();
+      const { data: cts } = await admin.from("grupos_financeiros_contratos").select("empresa_id").eq("grupo_id", gid).eq("ativo", true);
+      const ids = [...new Set((cts ?? []).map(c => String(c.empresa_id)))];
+      const { data: emps } = await userClient.from("empresas").select("id, nome, codigo_contrato, status_empresa").in("id", ids);
+      const ativas = (emps ?? []).filter(e => e.status_empresa === "Ativa").sort((x, y) => String(x.codigo_contrato ?? "").localeCompare(String(y.codigo_contrato ?? ""), "pt-BR", { numeric: true }));
+      const principal = ativas.some(e => e.id === grupo?.contrato_principal_empresa_id) ? grupo!.contrato_principal_empresa_id : ativas[0]?.id;
+      if (ativas.length > 1) {
+        if (principal !== empresa_id) return json({ error: "Este contrato está em grupo: o e-mail sai pelo contrato principal do grupo." }, 400);
+        const { data: acs } = await userClient.from("portal_acessos").select("id, empresa_id, usuario, senha_inicial").in("empresa_id", ativas.map(e => e.id));
+        const porEmp = new Map((acs ?? []).map(x => [x.empresa_id, x]));
+        const faltam = ativas.filter(e => !porEmp.get(e.id)?.usuario || !porEmp.get(e.id)?.senha_inicial);
+        if (faltam.length) return json({ error: `Falta usuário e senha no grupo: contrato ${faltam.map(e => e.codigo_contrato ?? e.nome).join(", ")}` }, 400);
+        membros = ativas.map(e => { const x = porEmp.get(e.id)!; return { id: String(x.id), usuario: x.usuario!, senha: x.senha_inicial!, contrato: String(e.codigo_contrato ?? ""), nome: e.nome }; });
+      }
+    }
+    const lista = membros.map(m => `Contrato ${m.contrato} - ${m.nome}\nUsuário: ${m.usuario}\nSenha: ${m.senha}`).join("\n\n");
+    let corpoFinal = corpo;
+    if (membros.length) {
+      const bloco = /^[^\n]*\{\{\s*portal_usuario\s*\}\}[^\n]*\n[^\n]*\{\{\s*portal_senha_inicial\s*\}\}[^\n]*$/m;
+      corpoFinal = bloco.test(corpo) ? corpo.replace(bloco, () => lista) : `${corpo}\n\nDados de acesso por contrato:\n\n${lista}`;
+    }
     const dados = { ...montarVariaveis({ empresa: emp.nome, razaoSocial: emp.razao_social, contrato: emp.codigo_contrato, responsavelContrato: emp.responsavel_contrato, hojeISO: hoje() }),
-      portal_url: "https://portalempresa.samel.com.br/#/login", portal_usuario: acesso.usuario, portal_senha_inicial: acesso.senha_inicial };
-    const r = renderizarModelo({ assunto: assuntoModelo, corpo, fechamento: fechamento ?? null }, dados);
+      portal_url: "https://portalempresa.samel.com.br/#/login", portal_usuario: membros.length ? "conforme lista por contrato" : acesso.usuario, portal_senha_inicial: membros.length ? "conforme lista por contrato" : acesso.senha_inicial };
+    const r = renderizarModelo({ assunto: assuntoModelo, corpo: corpoFinal, fechamento: fechamento ?? null }, dados);
     if (temVariavel(r.assunto) || temVariavel(r.corpo) || temVariavel(r.fechamento ?? "")) return json({ error: "O texto tem variável desconhecida" }, 400);
     if (r.faltando.length) return json({ error: `Falta preencher: ${r.faltando.join(", ")}` }, 400);
 
@@ -88,8 +114,8 @@ export const handler = async (req: Request) => {
       if (rastreioId) await admin.from("email_rastreamentos").delete().eq("id", rastreioId);
       return json({ error: "Não foi possível enviar o e-mail. Tente novamente mais tarde." }, 200);
     }
-    await admin.from("portal_acessos").update({ enviado_em: new Date().toISOString(), rastreamento_id: rastreioId }).eq("id", acesso.id);
-    return json({ ok: true, para });
+    await admin.from("portal_acessos").update({ enviado_em: new Date().toISOString(), rastreamento_id: rastreioId }).in("id", membros.length ? membros.map(m => m.id) : [acesso.id]);
+    return json({ ok: true, para, contratos: membros.length || 1 });
   } catch {
     return json({ error: "Não foi possível processar o envio do e-mail. Tente novamente mais tarde." }, 500);
   }

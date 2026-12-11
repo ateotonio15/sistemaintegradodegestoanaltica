@@ -132,6 +132,29 @@ export function AcessosPortal() {
     if (error) throw error; return new Map((data ?? []).map(l => [l.id, l as LeituraEmail]));
   }});
 
+  // Contrato em grupo: o envio sai uma vez só, pelo contrato principal, com os acessos de todo o grupo.
+  const grupos = useQuery({ queryKey: ["portal-acessos-grupos"], queryFn: async () => {
+    const { data, error } = await supabase.from("grupos_financeiros_contratos").select("empresa_id, grupo_id, grupos_financeiros!inner(contrato_principal_empresa_id, nome_grupo)").eq("ativo", true);
+    if (error) throw error;
+    return (data ?? []) as unknown as { empresa_id: string; grupo_id: string; grupos_financeiros: { contrato_principal_empresa_id: string | null; nome_grupo: string } }[];
+  }});
+  const envioDe = useMemo(() => {
+    const ativas = new Set((empresas.data ?? []).map(e => e.id));
+    const porGrupo = new Map<string, { principal: string | null; nome: string; ids: string[] }>();
+    for (const g of grupos.data ?? []) {
+      if (!ativas.has(g.empresa_id)) continue;
+      const v = porGrupo.get(g.grupo_id) ?? { principal: g.grupos_financeiros.contrato_principal_empresa_id, nome: g.grupos_financeiros.nome_grupo, ids: [] };
+      v.ids.push(g.empresa_id); porGrupo.set(g.grupo_id, v);
+    }
+    const mapa = new Map<string, { principal: string; nome: string; total: number }>();
+    for (const v of porGrupo.values()) {
+      if (v.ids.length < 2) continue;
+      const ordenados = [...v.ids].sort((x, y) => String((empresas.data ?? []).find(e => e.id === x)?.codigo_contrato ?? "").localeCompare(String((empresas.data ?? []).find(e => e.id === y)?.codigo_contrato ?? ""), "pt-BR", { numeric: true }));
+      const principal = v.principal && v.ids.includes(v.principal) ? v.principal : ordenados[0];
+      for (const id of v.ids) mapa.set(id, { principal, nome: v.nome, total: v.ids.length });
+    }
+    return mapa;
+  }, [grupos.data, empresas.data]);
   const nomes = useMemo(() => new Map((empresas.data ?? []).map(e => [e.id, e])), [empresas.data]);
   const linhas = useMemo(() => {
     const t = busca.trim().toLowerCase();
@@ -205,7 +228,8 @@ export function AcessosPortal() {
     if (ok) toast.success(`${ok} e-mail(s) enviado(s)`);
     if (falhas.length) toast.error(`${falhas.length} não enviado(s)`, { description: falhas.slice(0, 5).join("\n") });
   };
-  const prontas = linhas.filter(l => l.a?.usuario && l.a?.senha_inicial && l.destino && !l.a?.enviado_em).map(l => ({ id: l.e.id, nome: l.e.nome }));
+  const alvoDe = (id: string, nome: string) => { const g = envioDe.get(id); return g ? { id: g.principal, nome: `${nomes.get(g.principal)?.nome ?? nome} (grupo ${g.nome}, ${g.total} contratos)` } : { id, nome }; };
+  const prontas = [...new Map(linhas.filter(l => l.a?.usuario && l.a?.senha_inicial && l.destino && !l.a?.enviado_em).map(l => alvoDe(l.e.id, l.e.nome)).map(a => [a.id, a])).values()];
   const alternar = (id: string) => setVisiveis(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   return <Card>
@@ -214,7 +238,7 @@ export function AcessosPortal() {
         <CardDescription>Todas as empresas ativas. Preencha usuário e senha de cada contrato; o e-mail de destino é o mesmo do envio de Movimentações.</CardDescription></div>
       <div className="flex flex-wrap gap-2"><Input placeholder="Empresa, contrato ou usuário..." value={busca} onChange={e => setBusca(e.target.value)} className="w-64" />
         <Button variant="outline" onClick={() => setEditando(v => !v)}><Pencil className="mr-2 h-4 w-4" />{editando ? "Fechar edição" : "Editar e-mail"}</Button>
-        <Button disabled={!!progresso || !texto || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError} onClick={() => enviar(prontas)}><Send className="mr-2 h-4 w-4" />Enviar para todas ({prontas.length})</Button></div>
+        <Button disabled={!!progresso || !texto || grupos.isPending || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError} onClick={() => enviar(prontas)}><Send className="mr-2 h-4 w-4" />Enviar para todas ({prontas.length})</Button></div>
     </CardHeader>
     <CardContent className="overflow-x-auto">
       <section className="mb-4 space-y-2 border-b pb-4" aria-label="Anexos do e-mail do Portal">
@@ -245,7 +269,7 @@ export function AcessosPortal() {
           {!empresas.isLoading && !linhas.length && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Nenhuma empresa encontrada.</TableCell></TableRow>}
           {linhas.map(({ a, e, destino }) => { const l = a?.rastreamento_id ? leituras.data?.get(a.rastreamento_id) : null; const visto = descreverLeituraEmail(l);
             return <TableRow key={e.id}>
-              <TableCell className="font-medium">{e.nome}</TableCell>
+              <TableCell className="font-medium">{e.nome}{envioDe.has(e.id) && <p className="text-xs font-normal text-muted-foreground">Grupo {envioDe.get(e.id)!.nome}: um único e-mail com todos os acessos</p>}</TableCell>
               <TableCell>{e.codigo_contrato ?? "—"}</TableCell>
               <TableCell>{a?.usuario || <span className="text-muted-foreground">—</span>}</TableCell>
               <TableCell>{!a?.senha_inicial ? <span className="text-muted-foreground">—</span> : <><span className="font-mono">{visiveis.has(a.id) ? a.senha_inicial : "••••••"}</span>
@@ -256,7 +280,7 @@ export function AcessosPortal() {
                 {visto ? <p className="flex items-center gap-1 font-medium text-primary" title={avisoLeituraEmail(l) ?? undefined}><Eye className="h-3.5 w-3.5" />{visto}</p> : <p className="text-muted-foreground">Abertura não registrada</p>}</div>}</TableCell>
               <TableCell className="text-right whitespace-nowrap">
                 <Button variant="ghost" size="icon" aria-label={`Preencher acesso de ${e.nome}`} onClick={() => setForm({ id: a?.id, empresa_id: e.id, usuario: a?.usuario ?? "", senha_inicial: a?.senha_inicial ?? "", email_destino: destino })}><Pencil className="h-4 w-4" /></Button>
-                {a?.usuario && a?.senha_inicial && destino && <Button variant="ghost" size="icon" aria-label={`Enviar e-mail do Portal para ${e.nome}`} disabled={!!progresso || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError || enviando.has(e.id)} onClick={() => enviar([{ id: e.id, nome: e.nome }])}><Send className="h-4 w-4 text-primary" /></Button>}
+                {a?.usuario && a?.senha_inicial && destino && <Button variant="ghost" size="icon" aria-label={`Enviar e-mail do Portal para ${e.nome}`} disabled={!!progresso || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError || enviando.has(e.id)} onClick={() => enviar([alvoDe(e.id, e.nome)])}><Send className="h-4 w-4 text-primary" /></Button>}
                 {a && <Button variant="ghost" size="icon" aria-label="Excluir acesso" onClick={() => { if (window.confirm(`Apagar usuário e senha de ${e.nome}?`)) excluir.mutate(a.id); }}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
               </TableCell>
             </TableRow>; })}
