@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Loader2, WandSparkles } from "lucide-react";
+import { KeyRound, Loader2, WandSparkles } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCreateDemanda, useUpdateDemanda } from "@/hooks/useDemandas";
@@ -29,6 +29,7 @@ import type { Demanda } from "@/lib/demandas-utils";
 import { format } from "date-fns";
 import { fetchBeneficiarioByCpf } from "@/lib/beneficiario-lookup";
 import { useAgendaPaciente } from "@/hooks/useAgendaPaciente";
+import { ChaveAgendaDialog } from "@/components/agenda/ChaveAgendaDialog";
 import { AlertaCirurgiaAgendada, AlertaCirurgiaRealizada } from "@/components/demandas/AlertaCirurgiaAgendada";
 import PessoaFisicaAutocomplete from "@/components/demandas/PessoaFisicaAutocomplete";
 import { buscarPessoaFisica, isCpfValido, type PessoaFisicaResult } from "@/lib/pessoa-fisica-lookup";
@@ -204,6 +205,7 @@ export default function DemandaFormDialog({ open, onOpenChange, demanda, initial
   // Preenchimento automático pela agenda cirúrgica (só preenche campos vazios; campos sempre editáveis)
   const cirurgicoCtx = isSurgical(form.reclamacao) || /agenda cir/i.test(form.setor_responsavel || "");
   const agenda = useAgendaPaciente(form.cpf, form.nome_cliente, open);
+  const [chaveAberta, setChaveAberta] = useState(false);
   const agendaLoading = agenda.isFetching;
   const agendaAviso = agenda.isError
     ? `Agenda cirúrgica indisponível — ${agenda.error instanceof Error ? agenda.error.message : "Não foi possível consultar a agenda."} Você pode preencher manualmente.`
@@ -470,9 +472,26 @@ export default function DemandaFormDialog({ open, onOpenChange, demanda, initial
 
 
           {(agendaLoading || agendaAviso) && (
-            <p role="status" className="md:col-span-2 text-xs text-muted-foreground flex items-center gap-1">
-              {agendaLoading ? <><Loader2 className="h-3 w-3 animate-spin" /> Consultando agenda cirúrgica…</> : agendaAviso}
-            </p>
+            <div role="status" className="md:col-span-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              {agendaLoading ? (
+                <span className="flex items-center gap-1">
+                  <Loader2 className="h-3 w-3 animate-spin" /> Consultando agenda cirúrgica…
+                </span>
+              ) : (
+                <span>{agendaAviso}</span>
+              )}
+              {agenda.isError && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 text-xs"
+                  onClick={() => setChaveAberta(true)}
+                >
+                  <KeyRound className="h-3 w-3" /> Informar chave da agenda
+                </Button>
+              )}
+            </div>
           )}
           {isSurgical(form.reclamacao) && (
             <>
@@ -590,6 +609,8 @@ export default function DemandaFormDialog({ open, onOpenChange, demanda, initial
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ChaveAgendaDialog open={chaveAberta} onOpenChange={setChaveAberta} />
     </Dialog>
   );
 }

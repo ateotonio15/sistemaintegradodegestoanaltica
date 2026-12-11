@@ -18,6 +18,13 @@ describe("Alerta de cirurgia ativa", () => {
     expect((await buscarAgendaPaciente("12345678901", "Paciente teste"))?.cirurgia?.nome_medico).toBe("Médica Teste");
     expect(listarAgendamentosDireto).not.toHaveBeenCalled();
   });
+  it("chave informada no modo direto consulta a API pelo navegador", async () => {
+    conexao.modo = "direto"; conexao.chave = "chave-ficticia-de-teste";
+    vi.mocked(listarAgendamentosDireto).mockResolvedValueOnce({ sucesso: true, dados: [cirurgia()], total_paginas: 1 } as any);
+    expect((await buscarAgendaPaciente("12345678901", "Paciente teste"))?.cirurgia?.nome_medico).toBe("Médica Teste");
+    expect(listarAgendamentosDireto).toHaveBeenCalledTimes(1);
+    expect(listarAgendamentos).not.toHaveBeenCalled();
+  });
   it("preserva falha do servidor sem tentar uma chave vazia", async () => {
     vi.mocked(listarAgendamentos).mockRejectedValueOnce(new Error("A API não respondeu ao servidor na nuvem."));
     await expect(buscarAgendaPaciente("12345678901", "Paciente teste")).rejects.toThrow("A API não respondeu ao servidor na nuvem.");

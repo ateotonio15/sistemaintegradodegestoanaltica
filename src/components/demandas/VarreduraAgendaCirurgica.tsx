@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Stethoscope, Loader2 } from "lucide-react";
+import { Stethoscope, Loader2, KeyRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { listarAgendamentosDireto, lerChaveDireta, type AgendamentoCirurgico } from "@/lib/agendaCirurgicaApi";
+import { ChaveAgendaDialog } from "@/components/agenda/ChaveAgendaDialog";
 
 const brData = (d: Date) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 
@@ -17,6 +18,7 @@ const brData = (d: Date) => `${String(d.getDate()).padStart(2, "0")}/${String(d.
  */
 async function consultarAgendaNavegador(nome: string): Promise<AgendamentoCirurgico[]> {
   if (nome.trim().length < 3) return [];
+  if (!lerChaveDireta().trim()) throw new Error("Chave da agenda não informada nesta sessão.");
   const h = new Date();
   const filtros = {
     nm_paciente: nome.trim(), limit: 200,
@@ -107,6 +109,7 @@ export function BotaoVarreduraAgenda() {
   const [progresso, setProgresso] = useState({ feito: 0, total: 0 });
   const [resumo, setResumo] = useState<Resumo | null>(null);
   const [falha, setFalha] = useState<string | null>(null);
+  const [chaveAberta, setChaveAberta] = useState(false);
   const { data: ultima } = useQuery({
     queryKey: ["demandas-cirurgia-ultima-varredura"],
     queryFn: async () => {
@@ -117,6 +120,11 @@ export function BotaoVarreduraAgenda() {
   });
 
   const executar = async () => {
+    if (!lerChaveDireta().trim()) {
+      setFalha("Informe a chave de acesso da agenda cirúrgica para verificar as reclamações.");
+      setChaveAberta(true);
+      return;
+    }
     setRodando(true); setFalha(null); setResumo(null);
     const r: Resumo = { analisadas: 0, agendada: 0, aguardando: 0, realizado: 0, cancelado: 0, validar: 0, erro: 0 };
     try {
@@ -176,6 +184,11 @@ export function BotaoVarreduraAgenda() {
             </div>
           )}
           {falha && <p className="text-sm text-destructive">{falha}</p>}
+          {falha && !rodando && (
+            <Button variant="outline" size="sm" className="gap-1.5 self-start" onClick={() => setChaveAberta(true)}>
+              <KeyRound className="h-4 w-4" /> Informar chave da agenda
+            </Button>
+          )}
           {resumo && (
             <ul className="text-sm space-y-1.5">
               <li className="flex justify-between"><span>Reclamações analisadas</span><b>{resumo.analisadas}</b></li>
@@ -192,6 +205,7 @@ export function BotaoVarreduraAgenda() {
           )}
         </DialogContent>
       </Dialog>
+      <ChaveAgendaDialog open={chaveAberta} onOpenChange={setChaveAberta} />
     </>
   );
 }

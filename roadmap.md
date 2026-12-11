@@ -2,7 +2,9 @@
 ## Agenda Cirúrgica nas demandas — 11/12
 - [x] Corrigir preferência direta sem chave, preservar diagnóstico do servidor, manter paginação no transporte funcional e não interromper a consulta antes da resposta do proxy.
 - [x] 30 testes aprovados; formulário da Jaina verificado com respostas simuladas de sucesso/falha, sem salvar demanda.
-- [ ] Restabelecer conectividade real com a API Samel: consulta autenticada confirmou que a nuvem não alcança a API; aguarda confirmação da rede/VPN da usuária e liberação de acesso pela TI, se necessária.
+- [x] Usuária confirmou estar na rede interna da Samel: o navegador alcança a API, mas a chave saiu do aplicativo e não havia como informá-la. Criada a janela "Chave de acesso da Agenda Cirúrgica" (guarda só na sessão da aba, testar conexão, remover) com botão no aviso da demanda, na tela da Agenda e na verificação de reclamações.
+- [x] 21 testes aprovados; fluxo conferido no navegador: aviso com motivo real, botão da janela, chave salva só na sessão e nada no armazenamento permanente. Função de proxy atualizada e disponibilizada.
+- [ ] Informar a chave real na prévia para confirmar preenchimento automático com a agenda respondendo: a nuvem continua sem alcançar a API e o envio do teste não foi feito.
 
 ## Análise Capital — 11/12
 - [x] Planilha real: 13 pagadores, 295 mensalidades, 2 inclusões e 427 coparticipações; enriquecimento de todos os caminhos e versão 37. Capital conferida na tela; CAP 40 não existe na planilha.

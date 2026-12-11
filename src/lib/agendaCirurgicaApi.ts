@@ -311,3 +311,10 @@ export const detalharAgendamentoDireto = (nr: number | string, chave: string) =>
   chamarDireto<any>(`${baseDireta()}/agendamentos/${encodeURIComponent(String(nr))}`, chave);
 
 export const healthAgendaDireto = () => chamarDireto<any>(`${baseDireta()}/health`, lerChaveDireta());
+
+/** Confere a rede e a chave antes de gravar qualquer coisa na sessão do navegador. */
+export const testarConexaoAgenda = (chave: string) =>
+  chamarDireto<any>(`${baseDireta()}/health`, chave.trim());
+
+/** Há uma chave guardada nesta sessão do navegador? */
+export const temChaveAgenda = (): boolean => !!lerChaveDireta().trim();

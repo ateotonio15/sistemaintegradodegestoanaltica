@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import * as XLSX from "xlsx";
-import { ArrowLeft, Download, FileText, RefreshCw, Search, Stethoscope } from "lucide-react";
+import { ArrowLeft, Download, FileText, KeyRound, RefreshCw, Search, Stethoscope } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { BarraRolagemHorizontal } from "@/components/BarraRolagemHorizontal";
@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RelatorioPendentesEmpresa } from "@/components/agenda/RelatorioPendentesEmpresa";
+import { ChaveAgendaDialog } from "@/components/agenda/ChaveAgendaDialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -43,8 +44,9 @@ export default function AgendaCirurgica() {
   const [filtros, setFiltros] = useState<FiltrosAgenda>({ dt_inicio: isoParaBr(hoje()), dt_fim: isoParaBr(hoje()), page: 1, limit: 50 });
   const [sel, setSel] = useState<AgendamentoCirurgico | null>(null);
   const [exportando, setExportando] = useState(false);
-  const [modo] = useState<ModoAcesso>(() => lerModoAgenda());
-  const [chave] = useState<string>(() => lerChaveDireta());
+  const [modo, setModo] = useState<ModoAcesso>(() => lerModoAgenda());
+  const [chave, setChave] = useState<string>(() => lerChaveDireta());
+  const [chaveAberta, setChaveAberta] = useState(false);
   const [servidor] = useState<ConfigServidorAgenda>(() => lerServidorAgenda());
   const caixaTabela = useRef<HTMLDivElement>(null);
 
@@ -101,10 +103,15 @@ export default function AgendaCirurgica() {
           <Stethoscope className="h-6 w-6 text-primary" />
           <div><h1 className="text-xl font-semibold">Agenda Cirúrgica</h1><p className="text-sm text-muted-foreground">Agendamentos cirúrgicos Samel</p></div>
         </div>
-        {aba === "agenda" && <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={`h-4 w-4 mr-1 ${isFetching ? "animate-spin" : ""}`} />Atualizar</Button>
-          <Button size="sm" onClick={exportar} disabled={exportando || !data?.total}><Download className="h-4 w-4 mr-1" />{exportando ? "Exportando..." : "Exportar Excel"}</Button>
-        </div>}
+        <div className="flex gap-2 flex-wrap">
+          <Button variant="outline" size="sm" onClick={() => setChaveAberta(true)}>
+            <KeyRound className="h-4 w-4 mr-1" />Chave de acesso
+          </Button>
+          {aba === "agenda" && (<>
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={`h-4 w-4 mr-1 ${isFetching ? "animate-spin" : ""}`} />Atualizar</Button>
+            <Button size="sm" onClick={exportar} disabled={exportando || !data?.total}><Download className="h-4 w-4 mr-1" />{exportando ? "Exportando..." : "Exportar Excel"}</Button>
+          </>)}
+        </div>
       </div>
 
       <Tabs value={aba} onValueChange={v => {setSel(null);setParams(p => { const next = new URLSearchParams(p); next.set("aba",v);return next; });}}>
@@ -206,6 +213,12 @@ export default function AgendaCirurgica() {
       </Dialog>
       </TabsContent>
       </Tabs>
+
+      <ChaveAgendaDialog
+        open={chaveAberta}
+        onOpenChange={setChaveAberta}
+        onAlterar={() => { setModo(lerModoAgenda()); setChave(lerChaveDireta()); }}
+      />
     </div>
   );
 }
