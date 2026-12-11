@@ -125,11 +125,14 @@ export type ModoAcesso = "servidor" | "direto";
 export const lerModoAgenda = (): ModoAcesso => {
   try {
     const m = localStorage.getItem(MODO_STORAGE);
-    if (m === "direto" || m === "servidor") return m;
+    if (m === "servidor") return m;
+    if (m === "direto" && lerChaveDireta().trim()) return m;
   } catch {
     /* ignore */
   }
-  return "direto";
+  // Sem uma chave de sessão, o acesso direto envia uma credencial vazia.
+  // Use a chave protegida no servidor, inclusive para preferências antigas.
+  return "servidor";
 };
 
 export const salvarModoAgenda = (modo: ModoAcesso) => {
@@ -209,6 +212,7 @@ async function chamarDireto<T>(url: string, chave: string): Promise<T> {
     // targetAddressSpace pede essa permissão corretamente (ignorado por outros navegadores).
     r = await fetch(url, {
       headers: { Accept: "application/json", "x-api-key": chave },
+      signal: AbortSignal.timeout(30_000),
       targetAddressSpace: "local",
     } as RequestInit);
   } catch {

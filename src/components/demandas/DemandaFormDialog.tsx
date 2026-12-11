@@ -206,7 +206,7 @@ export default function DemandaFormDialog({ open, onOpenChange, demanda, initial
   const agenda = useAgendaPaciente(form.cpf, form.nome_cliente, open);
   const agendaLoading = agenda.isFetching;
   const agendaAviso = agenda.isError
-    ? "Agenda cirúrgica indisponível — preencha manualmente."
+    ? `Agenda cirúrgica indisponível — ${agenda.error instanceof Error ? agenda.error.message : "Não foi possível consultar a agenda."} Você pode preencher manualmente.`
     : agenda.isSuccess && !agenda.data?.cirurgia
       ? "Paciente não encontrado na agenda cirúrgica — preencha manualmente."
       : "";

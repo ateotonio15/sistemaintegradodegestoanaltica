@@ -66,6 +66,6 @@ export function SeloCirurgiaDemanda({ cpf, nome, dataReclamacao }: { cpf?: strin
     {realizado && <Badge variant="outline" className="mt-1 gap-1 border-info/60 bg-info/10 text-foreground whitespace-nowrap" title={titulo(realizado)}>
       <CircleCheckBig className="h-3 w-3 shrink-0" /> Procedimento realizado
     </Badge>}
-    {agenda.isError && <span className="block mt-1 text-xs text-muted-foreground">Agenda indisponível</span>}
+    {agenda.isError && <span className="block mt-1 text-xs text-muted-foreground" title={agenda.error instanceof Error ? agenda.error.message : undefined}>Agenda indisponível</span>}
   </div>;
 }

@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
-vi.mock("@/lib/agendaCirurgicaApi", () => ({ listarAgendamentos: vi.fn(), listarAgendamentosDireto: vi.fn(), lerChaveDireta: () => "", lerModoAgenda: () => "servidor" }));
+import { beforeEach, describe, expect, it, vi } from "vitest";
+const conexao = vi.hoisted(() => ({ chave: "", modo: "servidor" }));
+vi.mock("@/lib/agendaCirurgicaApi", () => ({ listarAgendamentos: vi.fn(), listarAgendamentosDireto: vi.fn(), lerChaveDireta: () => conexao.chave, lerModoAgenda: () => conexao.modo }));
 import { cirurgiaAgendadaAtiva, cirurgiaRealizada, escolherAgendamento, escolherProcedimentoRealizado, buscarAgendaPaciente } from "@/lib/agenda-paciente-lookup";
-import { listarAgendamentos } from "@/lib/agendaCirurgicaApi";
+import { listarAgendamentos, listarAgendamentosDireto } from "@/lib/agendaCirurgicaApi";
 import type { AgendamentoCirurgico } from "@/lib/agendaCirurgicaApi";
 
 const cirurgia = (descricao = "Agendada", cpf = "123.456.789-01", data = "28/10/2026"): AgendamentoCirurgico => ({
@@ -10,6 +11,27 @@ const cirurgia = (descricao = "Agendada", cpf = "123.456.789-01", data = "28/10/
 });
 
 describe("Alerta de cirurgia ativa", () => {
+  beforeEach(() => { vi.resetAllMocks(); conexao.chave = ""; conexao.modo = "servidor"; });
+  it("preferência direta sem chave usa o servidor protegido", async () => {
+    conexao.modo = "direto";
+    vi.mocked(listarAgendamentos).mockResolvedValueOnce({ sucesso: true, dados: [cirurgia()], total_paginas: 1 } as any);
+    expect((await buscarAgendaPaciente("12345678901", "Paciente teste"))?.cirurgia?.nome_medico).toBe("Médica Teste");
+    expect(listarAgendamentosDireto).not.toHaveBeenCalled();
+  });
+  it("preserva falha do servidor sem tentar uma chave vazia", async () => {
+    vi.mocked(listarAgendamentos).mockRejectedValueOnce(new Error("A API não respondeu ao servidor na nuvem."));
+    await expect(buscarAgendaPaciente("12345678901", "Paciente teste")).rejects.toThrow("A API não respondeu ao servidor na nuvem.");
+    expect(listarAgendamentosDireto).not.toHaveBeenCalled();
+  });
+  it("falha direta tenta o servidor e mantém nele as páginas seguintes", async () => {
+    conexao.modo = "direto"; conexao.chave = "chave-ficticia-de-teste";
+    vi.mocked(listarAgendamentosDireto).mockRejectedValueOnce(new Error("Rede indisponível"));
+    vi.mocked(listarAgendamentos).mockResolvedValueOnce({ sucesso: true, dados: [], total_paginas: 2 } as any)
+      .mockResolvedValueOnce({ sucesso: true, dados: [cirurgia()], total_paginas: 2 } as any);
+    expect((await buscarAgendaPaciente("12345678901", "Paciente teste"))?.cirurgia?.nome_medico).toBe("Médica Teste");
+    expect(listarAgendamentosDireto).toHaveBeenCalledTimes(1);
+    expect(listarAgendamentos).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+  });
   it("Marcada com data atual ativa o alerta; sem data, passada ou cancelada não ativa", () => {
     expect(cirurgiaAgendadaAtiva(cirurgia("Marcada", undefined, "03/11/2026"), "2026-11-03")).toBe(true);
     expect(cirurgiaAgendadaAtiva(cirurgia("Marcada", undefined, ""), "2026-11-03")).toBe(false);

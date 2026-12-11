@@ -1,4 +1,9 @@
 # Roadmap — Primeiro pacote financeiro
+## Agenda Cirúrgica nas demandas — 11/12
+- [x] Corrigir preferência direta sem chave, preservar diagnóstico do servidor, manter paginação no transporte funcional e não interromper a consulta antes da resposta do proxy.
+- [x] 30 testes aprovados; formulário da Jaina verificado com respostas simuladas de sucesso/falha, sem salvar demanda.
+- [ ] Restabelecer conectividade real com a API Samel: consulta autenticada confirmou que a nuvem não alcança a API; aguarda confirmação da rede/VPN da usuária e liberação de acesso pela TI, se necessária.
+
 ## Análise Capital — 11/12
 - [x] Planilha real: 13 pagadores, 295 mensalidades, 2 inclusões e 427 coparticipações; enriquecimento de todos os caminhos e versão 37. Capital conferida na tela; CAP 40 não existe na planilha.
 - [x] 17 testes aprovados e pacote do validador atualizado; processar-recebimento-central disponibilizada. Dois testes antigos de retroativas falham também no código anterior (NAVEGAM/MITSUBA), fora desta correção.

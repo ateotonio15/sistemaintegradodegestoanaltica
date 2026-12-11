@@ -98,21 +98,32 @@ export async function buscarAgendaPaciente(cpf: string, nome: string): Promise<C
   const fim = new Date(hoje.getFullYear(), hoje.getMonth() + 6, hoje.getDate());
   const filtros = { dt_inicio: br(ini), dt_fim: br(fim), nm_paciente: nome.trim(), limit: 200 };
   // Mesmo modo de acesso da tela da Agenda Cirúrgica: a API só responde na rede interna/VPN.
-  const direto = () => listarAgendamentosDireto(filtros, lerChaveDireta());
-  let r;
-  if (lerModoAgenda() === "direto") {
-    r = await direto();
-  } else {
-    try { r = await listarAgendamentos(filtros); } catch { r = await direto(); }
-  }
+  const chave = lerChaveDireta().trim();
+  let modoDireto = lerModoAgenda() === "direto" && !!chave;
+  const consultar = async (page = 1) => {
+    const parametros = page === 1 ? filtros : { ...filtros, page };
+    if (modoDireto) {
+      try { return await listarAgendamentosDireto(parametros, chave); }
+      catch { modoDireto = false; return listarAgendamentos(parametros); }
+    }
+    try { return await listarAgendamentos(parametros); }
+    catch (erroServidor) {
+      // Não substitua o motivo real por um erro de chamada com chave vazia.
+      if (!chave) throw erroServidor;
+      try {
+        const resultado = await listarAgendamentosDireto(parametros, chave);
+        modoDireto = true;
+        return resultado;
+      } catch { throw erroServidor; }
+    }
+  };
+  const r = await consultar();
   const hojeIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
   if (!r?.sucesso || !Array.isArray(r.dados)) throw new Error("A agenda não retornou uma consulta válida.");
   const lista = [...r.dados];
   // A pesquisa por nome pode retornar homônimos em outras páginas; o CPF completo decide o vínculo.
   for (let page = 2; page <= r.total_paginas; page++) {
-    const pagina = lerModoAgenda() === "direto"
-      ? await listarAgendamentosDireto({ ...filtros, page }, lerChaveDireta())
-      : await listarAgendamentos({ ...filtros, page }).catch(() => listarAgendamentosDireto({ ...filtros, page }, lerChaveDireta()));
+    const pagina = await consultar(page);
     if (!pagina?.sucesso || !Array.isArray(pagina.dados)) throw new Error("Consulta da agenda incompleta.");
     lista.push(...pagina.dados);
   }
