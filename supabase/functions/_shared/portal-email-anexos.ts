@@ -24,12 +24,27 @@ export function decodificarAnexosPortal(anexos: AnexoPortal[]) {
   if (anexos.length > MAX_ANEXOS_PORTAL) throw new Error("Selecione no máximo 10 anexos adicionais.");
   let total = 0;
   const arquivos = anexos.map(a => {
-    if (a.base64.length > Math.ceil(MAX_BYTES_ANEXOS_PORTAL / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(a.base64)) throw new Error("Conteúdo de anexo inválido.");
+    if (a.base64.length > Math.ceil(MAX_BYTES_ANEXOS_PORTAL / 3) * 4) throw new Error("Os anexos adicionais devem somar no máximo 10 MB.");
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(a.base64)) throw new Error("Conteúdo de anexo inválido.");
     const binario = atob(a.base64);
     total += binario.length;
     if (total > MAX_BYTES_ANEXOS_PORTAL) throw new Error("Os anexos adicionais devem somar no máximo 10 MB.");
     return { nome: a.nome, mime: TIPOS_ANEXOS_PORTAL[a.nome.split(".").pop()?.toLowerCase() ?? ""], conteudo: Uint8Array.from(binario, c => c.charCodeAt(0)) };
   });
   validarArquivosPortal(arquivos.map(a => ({ nome: a.nome, tamanho: a.conteudo.length })));
+  return arquivos;
+}
+
+/** Restrição do envio; a consulta dos arquivos já armazenados permanece inalterada. */
+export function decodificarAnexosEnvioPortal(anexos: AnexoPortal[]) {
+  const arquivos = decodificarAnexosPortal(anexos);
+  for (const arquivo of arquivos) {
+    const bytes = arquivo.conteudo;
+    const assinatura = (esperada: number[]) => esperada.every((b, i) => bytes[i] === b);
+    const valido = arquivo.mime === "application/pdf" ? assinatura([0x25, 0x50, 0x44, 0x46, 0x2d])
+      : arquivo.mime === "image/png" ? assinatura([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+      : arquivo.mime === "image/jpeg" ? assinatura([0xff, 0xd8, 0xff]) : false;
+    if (!valido) throw new Error("O envio aceita somente anexos PDF, PNG e JPG válidos, somando até 10 MB.");
+  }
   return arquivos;
 }

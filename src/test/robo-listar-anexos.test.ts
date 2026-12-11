@@ -22,6 +22,7 @@ vi.mock("../../supabase/functions/_shared/robo-faturamento.ts", () => {
     json: (body: unknown, _cid: string, status = 200) => new Response(JSON.stringify(body), { status }),
     localizarEmpresa: async () => ({ id: "empresa" }),
     localizarMovimentacoes: async () => [{ id: "mov", empresa_id: "empresa", mes_referencia: "2026-11", periodo: "25-30" }],
+    dadosCobrancaEmpresa: async () => ({ tipo_cobranca: "NÃO-PRORATA", empresa: { codigo_contrato: "2194", cnpj: "12345678901234", razao_social: "EMPRESA TESTE" } }),
     problem: (e: any) => new Response(JSON.stringify({ code: e.code }), { status: e.status }),
     registrarLog: vi.fn(),
     RE_COMPETENCIA: /^\d{4}-(0[1-9]|1[0-2])$/,

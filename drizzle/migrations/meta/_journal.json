@@ -1051,6 +1051,27 @@
       "when": 1796956203747,
       "tag": "0149_retroativa_confirmacao_com_usuario",
       "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796993721124,
+      "tag": "0150_seguranca_responsavel_vinculo_portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1796993805779,
+      "tag": "0151_ativacao_contratos_financeiro_diaria",
+      "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796994095419,
+      "tag": "0152_preservar_remocao_vinculo_responsavel",
+      "breakpoints": true
     }
   ]
 }

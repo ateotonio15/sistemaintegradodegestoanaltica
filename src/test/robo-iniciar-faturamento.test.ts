@@ -47,6 +47,7 @@ vi.mock("../../supabase/functions/_shared/robo-faturamento.ts", () => {
     json: (body: unknown, _cid: string, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }),
     localizarEmpresa: mocks.localizarEmpresa,
     localizarMovimentacoes: mocks.localizarMovimentacoes,
+    dadosCobrancaEmpresa: async () => ({ tipo_cobranca: "NÃO-PRORATA", empresa: { codigo_contrato: "2194", cnpj: "12345678901234", razao_social: "EMPRESA TESTE" } }),
     problem: (e: any) => new Response(JSON.stringify({ code: e.code, detail: e.message, ...(e.extra ?? {}) }), {
       status: e.status, headers: { "Content-Type": "application/problem+json" },
     }),

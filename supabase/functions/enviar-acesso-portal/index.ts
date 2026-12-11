@@ -6,7 +6,7 @@ import { enviarSmtp } from "../_shared/smtp.ts";
 import { montarVariaveis, renderizarModelo, temVariavel } from "../_shared/email-modelo-render.ts";
 import { montarLayoutRelatorio } from "../_shared/relatorio-email-layout.ts";
 import { montarLinhaRastreio, urlPixelRastreio } from "../_shared/email-rastreamento.ts";
-import { decodificarAnexosPortal, MAX_ANEXOS_PORTAL, MAX_BYTES_ANEXOS_PORTAL } from "../_shared/portal-email-anexos.ts";
+import { decodificarAnexosEnvioPortal, MAX_ANEXOS_PORTAL, MAX_BYTES_ANEXOS_PORTAL } from "../_shared/portal-email-anexos.ts";
 
 // Envia o e-mail de acesso ao Portal (manual + usuário/senha) para uma empresa por chamada.
 const Body = z.object({
@@ -21,7 +21,7 @@ const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { sta
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date());
 const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
-Deno.serve(async (req) => {
+export const handler = async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
@@ -36,8 +36,8 @@ Deno.serve(async (req) => {
     const parsed = Body.safeParse(await req.json());
     if (!parsed.success) return json({ error: "Dados inválidos" }, 400);
     const { empresa_id, assunto: assuntoModelo, corpo, fechamento, fonte } = parsed.data;
-    let anexosAdicionais: ReturnType<typeof decodificarAnexosPortal>;
-    try { anexosAdicionais = decodificarAnexosPortal(parsed.data.anexos); }
+    let anexosAdicionais: ReturnType<typeof decodificarAnexosEnvioPortal>;
+    try { anexosAdicionais = decodificarAnexosEnvioPortal(parsed.data.anexos); }
     catch (e) { return json({ error: e instanceof Error ? e.message : "Anexos inválidos" }, 400); }
 
     // Leituras com a permissão de quem envia.
@@ -75,7 +75,7 @@ Deno.serve(async (req) => {
 
     let rastreioId: string | null = null; let pixel: string | null = null;
     try {
-      const { data: linha } = await admin.from("email_rastreamentos").insert(montarLinhaRastreio({ envioId: crypto.randomUUID(), empresaId: empresa_id, contrato: String(emp.codigo_contrato ?? ""), assunto: r.assunto, destinatarios: para })).select("id").single();
+      const { data: linha } = await admin.from("email_rastreamentos").insert({ ...montarLinhaRastreio({ envioId: crypto.randomUUID(), empresaId: empresa_id, contrato: String(emp.codigo_contrato ?? ""), assunto: r.assunto, destinatarios: para }), user_id: u.user.id }).select("id").single();
       if (linha?.id) { rastreioId = String(linha.id); pixel = urlPixelRastreio(url, rastreioId); }
     } catch { /* rastreio nunca bloqueia */ }
     const { html, textoCompleto } = montarLayoutRelatorio(r.corpo, null, { fonte: fonte ?? "Calibri", fechamento: r.fechamento, pixel });
@@ -84,13 +84,14 @@ Deno.serve(async (req) => {
         bcc: [...new Set([fromEmail, replyTo].filter((e): e is string => !!e && /@/.test(e)))], assunto: r.assunto, html, texto: textoCompleto,
         anexos: [{ nome: "Manual_Portal_Samel.pdf", mime: "application/pdf", conteudo: new Uint8Array(await manual.arrayBuffer()) }, ...anexosAdicionais],
         inline: [{ cid: "assinatura-samel", nome: "assinatura.png", mime, conteudo: assinatura }] });
-    } catch (e) {
+    } catch {
       if (rastreioId) await admin.from("email_rastreamentos").delete().eq("id", rastreioId);
-      return json({ error: e instanceof Error ? e.message : String(e) }, 200);
+      return json({ error: "Não foi possível enviar o e-mail. Tente novamente mais tarde." }, 200);
     }
     await admin.from("portal_acessos").update({ enviado_em: new Date().toISOString(), rastreamento_id: rastreioId }).eq("id", acesso.id);
     return json({ ok: true, para });
-  } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+  } catch {
+    return json({ error: "Não foi possível processar o envio do e-mail. Tente novamente mais tarde." }, 500);
   }
-});
+};
+Deno.serve(handler);

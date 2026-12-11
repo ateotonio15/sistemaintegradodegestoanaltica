@@ -1,4 +1,11 @@
 # Roadmap — Primeiro pacote financeiro
+## Revisão dos alertas de segurança — 11/12
+- [x] PIN obrigatório ao alterar nome ou usuário responsável; vínculo removido não é recriado por edições comuns.
+- [x] Permissões derivadas do responsável exigem vínculo atual em reajustes anuais, movimentações e histórico; responsáveis e permissões gerais preservados.
+- [x] Portal registra remetente, envia somente PDF/PNG/JPG válidos até 10 MB de anexos adicionais e oculta erro SMTP; texto, destinatários e tela preservados; função disponibilizada sem envio real.
+- [x] Admin/Financeiro exclusivos para ativação com usuário; rotina diária criada e confirmada às 08:00 UTC/04:00 Manaus. Sem ativação real forçada.
+- [x] 81 testes aprovados; tela conferida com perfis simulados Cadastro/Financeiro/Admin e ativação interceptada; nenhuma função robo-* ou HMAC alterado, dependências consultadas. Cinco alertas encerrados; texto livre do Portal permanece intencional e seu alerta não foi ignorado.
+
 ## Relatório do cliente — retroativas consolidadas — 11/12
 - [x] Juntar Cobrança Retroativa ao final do detalhe, uma linha por pagador, preservando total, competência, módulo mais frequente e exceção individual com carteirinha em todos os modos suportados.
 - [x] RESUMO mantém a quantidade original; testes dos quatro modos e exemplo GERBERA aprovados. Modelo real anexado confere 325 mensalidades, uma retroativa de R$ 4.433,27 e total R$ 85.683,27. A mensalidade original 789402 está removida do armazenamento, portanto não foi possível repeti-la; nenhum anexo foi alterado.

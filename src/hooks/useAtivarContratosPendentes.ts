@@ -10,12 +10,12 @@ import { useQueryClient } from "@tanstack/react-query";
  * sem depender exclusivamente do cron job diário.
  */
 export function useAtivarContratosPendentes() {
-  const { user } = useAuth();
+  const { user, isAdmin, isFinanceiro } = useAuth();
   const queryClient = useQueryClient();
   const ranRef = useRef(false);
 
   useEffect(() => {
-    if (!user || ranRef.current) return;
+    if (!user || !(isAdmin || isFinanceiro) || ranRef.current) return;
     ranRef.current = true;
     (async () => {
       try {
@@ -28,5 +28,5 @@ export function useAtivarContratosPendentes() {
         /* noop */
       }
     })();
-  }, [user, queryClient]);
+  }, [user, isAdmin, isFinanceiro, queryClient]);
 }

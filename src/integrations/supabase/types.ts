@@ -2784,6 +2784,7 @@ export type Database = {
           suspeito: boolean
           ultimo_evento_em: string | null
           ultimo_user_agent: string | null
+          user_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -2805,6 +2806,7 @@ export type Database = {
           suspeito?: boolean
           ultimo_evento_em?: string | null
           ultimo_user_agent?: string | null
+          user_id?: string | null
         }
         Update: {
           aberto_em?: string | null
@@ -2825,6 +2827,7 @@ export type Database = {
           suspeito?: boolean
           ultimo_evento_em?: string | null
           ultimo_user_agent?: string | null
+          user_id?: string | null
         }
         Relationships: []
       }

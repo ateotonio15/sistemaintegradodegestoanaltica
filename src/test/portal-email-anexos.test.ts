@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodificarAnexosPortal, validarArquivosPortal } from "../../supabase/functions/_shared/portal-email-anexos";
+import { decodificarAnexosEnvioPortal, decodificarAnexosPortal, validarArquivosPortal } from "../../supabase/functions/_shared/portal-email-anexos";
 
 describe("anexos adicionais do Portal", () => {
   it("preserva bytes e formato dos arquivos adicionais", () => {
@@ -16,5 +16,35 @@ describe("anexos adicionais do Portal", () => {
   it("limita o tamanho total a 10 MB", () => {
     expect(() => validarArquivosPortal([{ nome: "a.pdf", tamanho: 6 * 1024 * 1024 }, { nome: "b.pdf", tamanho: 5 * 1024 * 1024 }])).toThrow("no máximo 10 MB");
     expect(() => validarArquivosPortal([{ nome: "a.pdf", tamanho: 10 * 1024 * 1024 }])).not.toThrow();
+  });
+});
+
+describe("formatos permitidos no envio do Portal", () => {
+  for (const [nome, bytes, mime] of [
+    ["manual.pdf", [0x25,0x50,0x44,0x46,0x2d,0x31], "application/pdf"],
+    ["imagem.png", [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a], "image/png"],
+    ["imagem.jpg", [0xff,0xd8,0xff,0xe0], "image/jpeg"],
+    ["imagem.jpeg", [0xff,0xd8,0xff,0xe0], "image/jpeg"],
+  ] as const) {
+    it(`envia ${nome} preservando bytes`, () => {
+      const [arquivo] = decodificarAnexosEnvioPortal([{ nome, base64: btoa(String.fromCharCode(...bytes)) }]);
+      expect(arquivo.mime).toBe(mime);
+      expect([...arquivo.conteudo]).toEqual(bytes);
+    });
+  }
+  for (const extensao of ["doc", "docx", "xls", "xlsx", "txt"]) {
+    it(`não envia ${extensao}, sem retirar o arquivo da consulta`, () => {
+      const arquivo = { nome: `layout.${extensao}`, base64: btoa("arquivo") };
+      expect(decodificarAnexosPortal([arquivo])).toHaveLength(1);
+      expect(() => decodificarAnexosEnvioPortal([arquivo])).toThrow("somente anexos PDF, PNG e JPG");
+    });
+  }
+  it("não aceita executável renomeado como PDF", () => {
+    expect(() => decodificarAnexosEnvioPortal([{ nome: "falso.pdf", base64: btoa("MZ executável") }])).toThrow("somente anexos");
+  });
+  it("limita também o envio a dez arquivos e 10 MB", () => {
+    const pdf = { nome: "a.pdf", base64: btoa("%PDF-1") };
+    expect(() => decodificarAnexosEnvioPortal(Array(11).fill(pdf))).toThrow("no máximo 10 anexos");
+    expect(() => decodificarAnexosEnvioPortal([{ ...pdf, base64: btoa("%PDF-" + "a".repeat(10 * 1024 * 1024)) }])).toThrow("no máximo 10 MB");
   });
 });

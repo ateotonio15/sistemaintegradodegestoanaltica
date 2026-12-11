@@ -14,7 +14,11 @@ const ID = '22f60047-2cd8-4e93-bb16-e9b3b86f2e7c';
 const charge = { id: ID, competencia:'2026-11',valor_centavos:443327,descricao:'linha 1\nlinha 2',confirmado:false,conferencia_status:'divergente',financeiro_movimentacoes:{mes_referencia:'2026-11',periodo:'25-30'} };
 const company = {codigo_contrato:'2529',cnpj:'05.290.642/0001-96',nome:'GERBERA COSMETICOS LTDA'};
 const present = (c = charge) => apresentar(c,company,[],[]);
-beforeEach(() => { vi.clearAllMocks(); mocks.auth.mockResolvedValue(new URL('https://example.test')); mocks.resolver.mockResolvedValue({user_id:'configured-user'}); mocks.db.mockReturnValue({rpc:mocks.rpc}); });
+beforeEach(() => { vi.clearAllMocks(); mocks.auth.mockResolvedValue(new URL('https://example.test')); mocks.resolver.mockResolvedValue({user_id:'configured-user'}); mocks.db.mockReturnValue({rpc:mocks.rpc, from: () => {
+  const q: any = { maybeSingle: async () => ({ data: null, error: null }) };
+  for (const method of ['select','eq','neq']) q[method] = () => q;
+  return q;
+}}); });
 describe('Retroativas HMAC', () => {
   it('status padrão não cobrado, competência opcional', () => expect(filtros(new URL('https://example.test?codigo_contrato=2529'))).toEqual({codigo:'2529',competencia:null,status:'nao_cobrado'}));
   it('aceita os três filtros', () => { for (const status of ['nao_cobrado','cobrado','todos']) expect(filtros(new URL(`https://example.test?codigo_contrato=2529&status=${status}`)).status).toBe(status); });

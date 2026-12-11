@@ -247,7 +247,7 @@ export default function Empresas() {
   }, []);
 
   const handleGerarMovimentacoes = async () => {
-    if (gerandoMov) return;
+    if (!(isAdmin || isFinanceiro) || gerandoMov) return;
     if (!confirm("Gerar as movimentações dos novos contratos (recém implantados cuja primeira competência já chegou)?")) return;
     setGerandoMov(true);
     try {
@@ -1148,7 +1148,7 @@ export default function Empresas() {
           {(canEdit && !isEnfermeira) && (
             <div className="flex items-center gap-2 flex-wrap justify-end">
               <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleImport} />
-              {canFullEdit && (
+              {(isAdmin || isFinanceiro) && (
                 <Button variant="outline" className="rounded-lg" onClick={handleGerarMovimentacoes} disabled={gerandoMov}>
                   <RefreshCw className={cn("mr-2 h-4 w-4", gerandoMov && "animate-spin")} />
                   {gerandoMov ? "Gerando..." : "Gerar Movimentação"}
