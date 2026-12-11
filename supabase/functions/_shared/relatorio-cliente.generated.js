@@ -118,6 +118,29 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
   const comp = coluna(t.headers, ["Compet\xEAncia"]);
   const cnpj = coluna(t.headers, ["cd_pagador", "CNPJ"]);
   const cpf = coluna(t.headers, ["CPF", "cd_beneficiario", "C\xF3digo Benefici\xE1rio"], false);
+  const cart = coluna(t.headers, ["Carteirinha"], false);
+  const juntarRetroativas = (lista) => {
+    const ehRetroativa = (r) => normalizar(texto(r[tipo])) === "cobranca retroativa";
+    const retroativas2 = lista.filter(ehRetroativa);
+    const quantidadeOriginal = retroativas2.length;
+    if (!quantidadeOriginal || quantidadeOriginal === 1 && cart >= 0 && texto(retroativas2[0][cart])) return { linhas: lista, quantidadeOriginal };
+    const grupos = /* @__PURE__ */ new Map();
+    retroativas2.forEach((r) => {
+      const k = normalizar(texto(r[pagador]));
+      grupos.set(k, [...grupos.get(k) ?? [], r]);
+    });
+    const consolidadas = [...grupos.values()].map((grupo2) => {
+      const r = Array(t.headers.length).fill("");
+      r[tipo] = "Cobran\xE7a Retroativa";
+      r[valor] = grupo2.reduce((sum, x) => sum + Number(x[valor]), 0);
+      const compFrequente = frequente(grupo2.map((x) => texto(x[comp])));
+      r[comp] = grupo2.find((x) => texto(x[comp]) === compFrequente)?.[comp] ?? "";
+      r[pagador] = frequente(grupo2.map((x) => texto(x[pagador])).filter(Boolean)) ?? "";
+      r[modulo] = frequente(grupo2.map((x) => texto(x[modulo])).filter(Boolean)) ?? "";
+      return r;
+    });
+    return { linhas: [...lista.filter((r) => !ehRetroativa(r)), ...consolidadas], quantidadeOriginal };
+  };
   let titular = coluna(t.headers, ["Titular"], false);
   if (titular < 0) {
     titular = t.headers.length;
@@ -151,6 +174,8 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
     m[valor] = Number(m[valor]) + Number(r[valor]);
     return false;
   });
+  const retroativas = juntarRetroativas(rows);
+  rows = retroativas.linhas;
   const principal = frequente(rows.map((r) => texto(r[pagador])).filter(Boolean));
   const numeroContrato = frequente(rows.filter((r) => texto(r[pagador]) === principal).map((r) => texto(r[contrato])).filter(Boolean));
   const mes = rows.map((r) => competencia(r[comp])).sort().at(-1);
@@ -195,7 +220,7 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
   const presentes = /* @__PURE__ */ new Set();
   const calcular = (r, kind, g) => {
     const found = kind === "por modulo" ? mens.filter((x) => normalizar(texto(x[modulo])) === g) : rows.filter((x) => normalizar(texto(x[tipo])) === g);
-    r[qi] = found.length;
+    r[qi] = kind === "por tipo de cobranca" && g === "cobranca retroativa" ? retroativas.quantidadeOriginal : found.length;
     r[vt] = found.reduce((sum, x) => sum + Number(x[valor]), 0) / 100;
     r[vm] = "";
     if (kind === "por modulo" && found.length) {
@@ -242,7 +267,7 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
   const nome = nomeArquivo(principal, mes);
   return { bytes: new Uint8Array(await wb.xlsx.writeBuffer()), nome, totalOriginal: original / 100, totalRelatorio: total / 100, quantidadeMensalidade: mens.length, competencia: mes };
   async function proRata(taxa) {
-    const cart = coluna(t.headers, ["Carteirinha"]);
+    if (cart < 0) throw new Error("Coluna obrigat\xF3ria ausente: Carteirinha");
     const ehTipo = (r, ...k) => k.includes(normalizar(texto(r[tipo])));
     const mensal2 = /* @__PURE__ */ new Map();
     rows.forEach((r) => {
@@ -288,6 +313,8 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
         return false;
       });
     }
+    const retroativas2 = juntarRetroativas(linhas);
+    linhas = retroativas2.linhas;
     const principal2 = frequente(linhas.map((r) => texto(r[pagador])).filter(Boolean));
     const numeroContrato2 = frequente(linhas.filter((r) => texto(r[pagador]) === principal2).map((r) => texto(r[contrato])).filter(Boolean));
     const mes2 = linhas.map((r) => competencia(r[comp])).sort().at(-1);
@@ -338,7 +365,7 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
     });
     tipos2.forEach((label, k) => {
       const f = linhas.filter((r) => normalizar(texto(r[tipo])) === k);
-      rs2.addRow(["Por Tipo de Cobran\xE7a", label, f.length, "", f.reduce((a, r) => a + Number(r[valor]), 0) / 100]);
+      rs2.addRow(["Por Tipo de Cobran\xE7a", label, k === "cobranca retroativa" ? retroativas2.quantidadeOriginal : f.length, "", f.reduce((a, r) => a + Number(r[valor]), 0) / 100]);
     });
     rs2.addRow(["Total Geral", "", mens2.length, "", total2 / 100]).font = { bold: true };
     formatar(rs2, [3, 4], 2, rs2.rowCount);

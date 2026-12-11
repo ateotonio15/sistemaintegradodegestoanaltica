@@ -1,4 +1,8 @@
 # Roadmap — Primeiro pacote financeiro
+## Relatório do cliente — retroativas consolidadas — 11/12
+- [x] Juntar Cobrança Retroativa ao final do detalhe, uma linha por pagador, preservando total, competência, módulo mais frequente e exceção individual com carteirinha em todos os modos suportados.
+- [x] RESUMO mantém a quantidade original; testes dos quatro modos e exemplo GERBERA aprovados. Modelo real anexado confere 325 mensalidades, uma retroativa de R$ 4.433,27 e total R$ 85.683,27. A mensalidade original 789402 está removida do armazenamento, portanto não foi possível repeti-la; nenhum anexo foi alterado.
+
 ## API de cobranças retroativas — 11/12
 - [x] Listar cobranças e anexos por contrato com HMAC, sem mudanças nas telas; descrição completa, beneficiários cadastrados e competências preservadas, sem inventar parcelas/CPF.
 - [x] Baixar arquivos originais e confirmar cobrança atomicamente como o usuário configurado, guardando lote e sequência; RPC restrita ao serviço, divergência 409 e repetição 200.

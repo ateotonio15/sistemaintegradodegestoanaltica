@@ -109,6 +109,29 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
   const comp = coluna(t.headers, ['Competência']);
   const cnpj = coluna(t.headers, ['cd_pagador', 'CNPJ']);
   const cpf = coluna(t.headers, ['CPF', 'cd_beneficiario', 'Código Beneficiário'], false);
+  const cart = coluna(t.headers, ['Carteirinha'], false);
+  const juntarRetroativas = (lista: unknown[][]) => {
+    const ehRetroativa = (r: unknown[]) => normalizar(texto(r[tipo])) === 'cobranca retroativa';
+    const retroativas = lista.filter(ehRetroativa);
+    const quantidadeOriginal = retroativas.length;
+    if (!quantidadeOriginal || (quantidadeOriginal === 1 && cart >= 0 && texto(retroativas[0][cart]))) return { linhas: lista, quantidadeOriginal };
+    const grupos = new Map<string, unknown[][]>();
+    retroativas.forEach(r => {
+      const k = normalizar(texto(r[pagador]));
+      grupos.set(k, [...(grupos.get(k) ?? []), r]);
+    });
+    const consolidadas = [...grupos.values()].map(grupo => {
+      const r: unknown[] = Array(t.headers.length).fill('');
+      r[tipo] = 'Cobrança Retroativa';
+      r[valor] = grupo.reduce((sum, x) => sum + Number(x[valor]), 0);
+      const compFrequente = frequente(grupo.map(x => texto(x[comp])));
+      r[comp] = grupo.find(x => texto(x[comp]) === compFrequente)?.[comp] ?? '';
+      r[pagador] = frequente(grupo.map(x => texto(x[pagador])).filter(Boolean)) ?? '';
+      r[modulo] = frequente(grupo.map(x => texto(x[modulo])).filter(Boolean)) ?? '';
+      return r;
+    });
+    return { linhas: [...lista.filter(r => !ehRetroativa(r)), ...consolidadas], quantidadeOriginal };
+  };
   let titular = coluna(t.headers, ['Titular'], false);
   if (titular < 0) { titular = t.headers.length; t.headers.push('Titular'); t.rows.forEach(r => r.push('')); }
   const tit = new Map<string,string>();
@@ -131,6 +154,8 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
     const m = mensal.get(identidade(r)); if (!m) return true;
     m[valor] = Number(m[valor]) + Number(r[valor]); return false;
   });
+  const retroativas = juntarRetroativas(rows);
+  rows = retroativas.linhas;
   const principal = frequente(rows.map(r => texto(r[pagador])).filter(Boolean));
   const numeroContrato = frequente(rows.filter(r => texto(r[pagador]) === principal).map(r => texto(r[contrato])).filter(Boolean));
   const mes = rows.map(r => competencia(r[comp])).sort().at(-1);
@@ -159,7 +184,8 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
   const presentes = new Set<string>();
   const calcular = (r: unknown[], kind: string, g: string) => {
     const found = kind === 'por modulo' ? mens.filter(x => normalizar(texto(x[modulo])) === g) : rows.filter(x => normalizar(texto(x[tipo])) === g);
-    r[qi] = found.length; r[vt] = found.reduce((sum,x)=>sum+Number(x[valor]),0)/100; r[vm] = '';
+    r[qi] = kind === 'por tipo de cobranca' && g === 'cobranca retroativa' ? retroativas.quantidadeOriginal : found.length;
+    r[vt] = found.reduce((sum,x)=>sum+Number(x[valor]),0)/100; r[vm] = '';
     if(kind==='por modulo' && found.length) {
       const vals = found.map(x=>Number(x[valor])); const mode = frequente(vals);
       r[vm] = mode !== undefined && vals.filter(x=>x===mode).length>1 ? mode/100 : Number(r[vt])/found.length;
@@ -184,7 +210,7 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
   return { bytes:new Uint8Array(await wb.xlsx.writeBuffer()), nome,totalOriginal:original/100,totalRelatorio:total/100,quantidadeMensalidade:mens.length,competencia:mes };
 
   async function proRata(taxa: boolean) {
-    const cart = coluna(t.headers, ['Carteirinha']);
+    if (cart < 0) throw new Error('Coluna obrigatória ausente: Carteirinha');
     const ehTipo = (r: unknown[], ...k: string[]) => k.includes(normalizar(texto(r[tipo])));
     const mensal = new Map<string, unknown[]>();
     rows.forEach(r => { const k = texto(r[cart]); if (k && ehTipo(r,'mensalidade') && !mensal.has(k)) mensal.set(k, r); });
@@ -215,6 +241,8 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
         a[valor] = Math.round(Number(a[valor]) + Number(r[valor])); return false;
       });
     }
+    const retroativas = juntarRetroativas(linhas);
+    linhas = retroativas.linhas;
     const principal = frequente(linhas.map(r => texto(r[pagador])).filter(Boolean));
     const numeroContrato = frequente(linhas.filter(r => texto(r[pagador]) === principal).map(r => texto(r[contrato])).filter(Boolean));
     const mes = linhas.map(r => competencia(r[comp])).sort().at(-1);
@@ -246,7 +274,7 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
     const tipos = new Map<string,string>();
     if (taxa) ['Taxa de Adesão','Bonificação'].forEach(l => { if (linhas.some(r => normalizar(texto(r[tipo])) === normalizar(l))) tipos.set(normalizar(l), l); });
     linhas.forEach(r => { const k = normalizar(texto(r[tipo])); if(k!=='mensalidade' && !tipos.has(k)) tipos.set(k, texto(r[tipo])); });
-    tipos.forEach((label,k) => { const f = linhas.filter(r => normalizar(texto(r[tipo])) === k); rs.addRow(['Por Tipo de Cobrança',label,f.length,'',f.reduce((a,r)=>a+Number(r[valor]),0)/100]); });
+    tipos.forEach((label,k) => { const f = linhas.filter(r => normalizar(texto(r[tipo])) === k); rs.addRow(['Por Tipo de Cobrança',label,k === 'cobranca retroativa' ? retroativas.quantidadeOriginal : f.length,'',f.reduce((a,r)=>a+Number(r[valor]),0)/100]); });
     rs.addRow(['Total Geral','',mens.length,'',total/100]).font={bold:true};
     formatar(rs,[3,4],2,rs.rowCount);
     const footer = rs.getRow(rs.rowCount+3); footer.getCell(1).value=`Contrato: ${numeroContrato}`; footer.font={name:'Arial',size:8,bold:true}; footer.height=15;
