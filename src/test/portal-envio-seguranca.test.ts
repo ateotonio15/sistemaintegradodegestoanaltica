@@ -19,6 +19,7 @@ beforeEach(async () => {
     movimentacao_relatorios: [{ destinatarios: "movimentacoes@empresa.test" }],
     config_email_remetente_usuario: null, config_email_relatorios: null,
     email_rastreamentos: { id: "rastreio" },
+    grupos_financeiros_contratos: [],
   };
   const client = {
     auth: { getUser: async () => ({ data: { user: { id: uid } } }) },
@@ -26,7 +27,7 @@ beforeEach(async () => {
     from: (table: string) => {
       const result = () => ({ data: tables[table], error: null });
       const q: any = { then: (resolve: any) => Promise.resolve(result()).then(resolve) };
-      for (const name of ["select", "eq", "neq", "order", "limit", "update"]) q[name] = () => q;
+      for (const name of ["select", "eq", "neq", "order", "limit", "update", "in"]) q[name] = () => q;
       q.insert = (row: unknown) => { mock.insert(table, row); return q; };
       q.delete = () => { mock.remove(table); return q; };
       q.single = q.maybeSingle = async () => result();
