@@ -2422,15 +2422,18 @@ function analisarRelatorioCliente(wb) {
   const iCnpj = col("cd_pagador", "cnpj"), iPag = col("pagador");
   const num = (v) => typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0;
   const r2 = (n) => Math.round(n * 100) / 100;
+  const semCnpj = (c2) => !c2 || c2.length !== 14 || /0{6,}$/.test(c2);
   const grupos = /* @__PURE__ */ new Map();
   for (const r of linhas.slice(hi + 1)) {
     const tipo = norm(r[iTipo]);
     if (!tipo || tipo === "tipo cobranca") continue;
     const cnpj = iCnpj >= 0 ? normalizarCnpj(String(r[iCnpj] ?? "").padStart(14, "0")) : "";
-    let g = grupos.get(cnpj);
+    const nome = String(r[iPag] ?? "").trim();
+    const chave = semCnpj(cnpj) ? `__nome::${norm(nome)}` : cnpj;
+    let g = grupos.get(chave);
     if (!g) {
-      g = { nome: String(r[iPag] ?? "").trim(), cats: { enfermaria: { q: 0, t: 0, vals: [] }, apartamento: { q: 0, t: 0, vals: [] } }, extra: {}, total: 0, avisos: [] };
-      grupos.set(cnpj, g);
+      g = { nome, cats: { enfermaria: { q: 0, t: 0, vals: [] }, apartamento: { q: 0, t: 0, vals: [] } }, extra: {}, total: 0, avisos: [] };
+      grupos.set(chave, g);
     }
     const v = num(r[iValor]);
     g.total += v;
@@ -2447,6 +2450,29 @@ function analisarRelatorioCliente(wb) {
     }
   }
   if (!grupos.size) return null;
+  for (const [chave, origem] of [...grupos.entries()]) {
+    if (!chave.startsWith("__nome::")) continue;
+    const candidatos = [...grupos.entries()].filter(
+      ([id, g]) => !id.startsWith("__nome::") && !!norm(origem.nome) && norm(g.nome) === norm(origem.nome)
+    );
+    if (candidatos.length !== 1) {
+      origem.avisos.push(candidatos.length > 1 ? "Ambiguidade: mais de um pagador com CNPJ tem este nome. Devolu\xE7\xF5es e demais linhas sem CNPJ ficaram separadas \u2014 confira manualmente." : "CNPJ n\xE3o identificado nesta linha \u2014 usando apenas o nome.");
+      continue;
+    }
+    const dest = candidatos[0][1];
+    for (const cat of ["enfermaria", "apartamento"]) {
+      dest.cats[cat].q += origem.cats[cat].q;
+      dest.cats[cat].t += origem.cats[cat].t;
+      dest.cats[cat].vals.push(...origem.cats[cat].vals);
+    }
+    for (const [cat, valor] of Object.entries(origem.extra)) {
+      const alvo = dest.extra[cat] ??= { quantidade: 0, total: 0 };
+      alvo.quantidade += valor.quantidade;
+      alvo.total += valor.total;
+    }
+    dest.total += origem.total;
+    grupos.delete(chave);
+  }
   const relacaoTemAjustes = [...grupos.values()].some((g) => Object.keys(g.extra).length > 0);
   if (!relacaoTemAjustes && resumoDeclaraAjustes(wb)) return null;
   const moda = (vals, t, q) => {
@@ -2461,7 +2487,8 @@ function analisarRelatorioCliente(wb) {
     });
     return cnt > 1 ? best : q ? r2(t / q) : 0;
   };
-  return [...grupos.entries()].map(([cnpj, g]) => {
+  return [...grupos.entries()].map(([chave, g]) => {
+    const cnpj = chave.startsWith("__nome::") ? "" : chave;
     const cat = (k) => ({ beneficiarios: g.cats[k].q, mensalidade: moda(g.cats[k].vals, g.cats[k].t, g.cats[k].q), total: r2(g.cats[k].t) });
     const fx = (k) => g.extra[k] ? { quantidade: g.extra[k].quantidade, total: r2(g.extra[k].total) } : void 0;
     const retro2 = fx("retroativas"), outros = fx("outros");

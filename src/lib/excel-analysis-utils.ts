@@ -3621,14 +3621,20 @@ export function analisarRelatorioCliente(wb: ExcelJS.Workbook): AnalisePorCnpj[]
   const iCnpj = col("cd_pagador", "cnpj"), iPag = col("pagador");
   const num = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0);
   const r2 = (n: number) => Math.round(n * 100) / 100;
+  // Códigos de pagador sem sufixo fiscal (ex.: 35191350000000) não
+  // representam outro CNPJ. Só associar por nome quando houver um único
+  // pagador identificado; CNPJs distintos e nomes ambíguos ficam separados.
+  const semCnpj = (c: string) => !c || c.length !== 14 || /0{6,}$/.test(c);
   type Acc = { nome: string; cats: Record<"enfermaria" | "apartamento", { q: number; t: number; vals: number[] }>; extra: Record<string, { quantidade: number; total: number }>; total: number; avisos: string[] };
   const grupos = new Map<string, Acc>();
   for (const r of linhas.slice(hi + 1)) {
     const tipo = norm(r[iTipo]);
     if (!tipo || tipo === "tipo cobranca") continue;
     const cnpj = iCnpj >= 0 ? normalizarCnpj(String(r[iCnpj] ?? "").padStart(14, "0")) : "";
-    let g = grupos.get(cnpj);
-    if (!g) { g = { nome: String(r[iPag] ?? "").trim(), cats: { enfermaria: { q: 0, t: 0, vals: [] }, apartamento: { q: 0, t: 0, vals: [] } }, extra: {}, total: 0, avisos: [] }; grupos.set(cnpj, g); }
+    const nome = String(r[iPag] ?? "").trim();
+    const chave = semCnpj(cnpj) ? `__nome::${norm(nome)}` : cnpj;
+    let g = grupos.get(chave);
+    if (!g) { g = { nome, cats: { enfermaria: { q: 0, t: 0, vals: [] }, apartamento: { q: 0, t: 0, vals: [] } }, extra: {}, total: 0, avisos: [] }; grupos.set(chave, g); }
     const v = num(r[iValor]); g.total += v;
     if (tipo === "mensalidade") {
       const c = classificarPlano(String(r[iMod] ?? "")) ?? "enfermaria";
@@ -3639,6 +3645,31 @@ export function analisarRelatorioCliente(wb: ExcelJS.Workbook): AnalisePorCnpj[]
     }
   }
   if (!grupos.size) return null;
+  for (const [chave, origem] of [...grupos.entries()]) {
+    if (!chave.startsWith("__nome::")) continue;
+    const candidatos = [...grupos.entries()].filter(([id, g]) =>
+      !id.startsWith("__nome::") && !!norm(origem.nome) && norm(g.nome) === norm(origem.nome),
+    );
+    if (candidatos.length !== 1) {
+      origem.avisos.push(candidatos.length > 1
+        ? "Ambiguidade: mais de um pagador com CNPJ tem este nome. Devoluções e demais linhas sem CNPJ ficaram separadas — confira manualmente."
+        : "CNPJ não identificado nesta linha — usando apenas o nome.");
+      continue;
+    }
+    const dest = candidatos[0][1];
+    for (const cat of ["enfermaria", "apartamento"] as const) {
+      dest.cats[cat].q += origem.cats[cat].q;
+      dest.cats[cat].t += origem.cats[cat].t;
+      dest.cats[cat].vals.push(...origem.cats[cat].vals);
+    }
+    for (const [cat, valor] of Object.entries(origem.extra)) {
+      const alvo = (dest.extra[cat] ??= { quantidade: 0, total: 0 });
+      alvo.quantidade += valor.quantidade;
+      alvo.total += valor.total;
+    }
+    dest.total += origem.total;
+    grupos.delete(chave);
+  }
   // Planilhas montadas à mão reaproveitam o nome da aba, mas lançam inclusões
   // e exclusões só na RESUMO. Sem esses lançamentos na relação, a leitura
   // completa da RESUMO é que vale.
@@ -3649,7 +3680,8 @@ export function analisarRelatorioCliente(wb: ExcelJS.Workbook): AnalisePorCnpj[]
     let best = 0, cnt = 1; m.forEach((c, x) => { if (c > cnt) { cnt = c; best = x; } });
     return cnt > 1 ? best : q ? r2(t / q) : 0;
   };
-  return [...grupos.entries()].map(([cnpj, g]) => {
+  return [...grupos.entries()].map(([chave, g]) => {
+    const cnpj = chave.startsWith("__nome::") ? "" : chave;
     const cat = (k: "enfermaria" | "apartamento") => ({ beneficiarios: g.cats[k].q, mensalidade: moda(g.cats[k].vals, g.cats[k].t, g.cats[k].q), total: r2(g.cats[k].t) });
     const fx = (k: string) => (g.extra[k] ? { quantidade: g.extra[k].quantidade, total: r2(g.extra[k].total) } : undefined);
     const retro = fx("retroativas"), outros = fx("outros");

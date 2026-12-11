@@ -1,4 +1,7 @@
 # Roadmap — Primeiro pacote financeiro
+## Devolução junto da mensalidade — 11/12
+- [x] Unir linhas sem CNPJ fiscal ao único pagador de mesmo nome, mantendo devolução negativa no total e no histórico; preservar CNPJs distintos e ambiguidades. Versão da análise 38.
+- [x] 35 testes aprovados; planilha real da GREE conferida na prévia: um pagador, mensalidade R$ 596.762,10, devolução -R$ 103.180,00, total R$ 493.582,10 e histórico com devolução explícita, sem gravar histórico nem dados de teste. Validador compartilhado atualizado e função disponibilizada.
 ## Agenda Cirúrgica nas demandas — 11/12
 - [x] Corrigir preferência direta sem chave, preservar diagnóstico do servidor, manter paginação no transporte funcional e não interromper a consulta antes da resposta do proxy.
 - [x] 30 testes aprovados; formulário da Jaina verificado com respostas simuladas de sucesso/falha, sem salvar demanda.
