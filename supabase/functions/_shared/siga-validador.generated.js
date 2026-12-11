@@ -1321,11 +1321,53 @@ function analisarResumoRetroativoPorCompetencia(wb) {
     avisos: []
   }];
 }
+function completarCoparticipacaoResumo(wb, blocos) {
+  const rowsResumo = lerRowsAbaResumo(wb);
+  if (rowsResumo && blocos.length > 0) {
+    let coparticipItems = parseCoparticipacaoRows(rowsResumo);
+    if (coparticipItems.length === 0) {
+      coparticipItems = parseCoparticipacaoPivotTipoCobranca(rowsResumo);
+    }
+    if (coparticipItems.length > 0) {
+      const acumPorChave = /* @__PURE__ */ new Map();
+      for (const item of coparticipItems) {
+        const alvoKey = normMatch(item.nome);
+        let match = null;
+        if (blocos.length === 1) {
+          match = blocos[0];
+        } else {
+          match = blocos.find((b) => normMatch(b.nome) === alvoKey) || blocos.find((b) => {
+            const bk = normMatch(b.nome);
+            return bk && (alvoKey.includes(bk) || bk.includes(alvoKey));
+          }) || null;
+        }
+        if (!match) continue;
+        const key = match.cnpj || match.nome;
+        const acc = acumPorChave.get(key) || { substipulantes: [], quantidade: 0, total: 0 };
+        acc.substipulantes.push(item);
+        acc.quantidade += item.quantidade;
+        acc.total += item.total;
+        acumPorChave.set(key, acc);
+      }
+      for (const b of blocos) {
+        const acc = acumPorChave.get(b.cnpj || b.nome);
+        if (acc && (acc.quantidade !== 0 || acc.total !== 0)) {
+          b.coparticipacao = {
+            quantidade: acc.quantidade,
+            total: acc.total,
+            substipulantes: acc.substipulantes
+          };
+        }
+      }
+    }
+  }
+  return blocos;
+}
 async function analisarExcelFinanceiroPorCnpj(buffer) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
   const viaRelCliente = analisarRelatorioCliente(wb);
-  if (viaRelCliente) return viaRelCliente;
+  if (viaRelCliente) return completarCoparticipacaoResumo(wb, viaRelCliente);
   const viaCompetencias = analisarResumoRetroativoPorCompetencia(wb);
   if (viaCompetencias) return viaCompetencias;
   const viaResumo = analisarResumoSheet(wb);
@@ -2023,45 +2065,7 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
       }))
     };
   });
-  const rowsResumo = lerRowsAbaResumo(wb);
-  if (rowsResumo && blocos.length > 0) {
-    let coparticipItems = parseCoparticipacaoRows(rowsResumo);
-    if (coparticipItems.length === 0) {
-      coparticipItems = parseCoparticipacaoPivotTipoCobranca(rowsResumo);
-    }
-    if (coparticipItems.length > 0) {
-      const acumPorChave = /* @__PURE__ */ new Map();
-      for (const item of coparticipItems) {
-        const alvoKey = normMatch(item.nome);
-        let match = null;
-        if (blocos.length === 1) {
-          match = blocos[0];
-        } else {
-          match = blocos.find((b) => normMatch(b.nome) === alvoKey) || blocos.find((b) => {
-            const bk = normMatch(b.nome);
-            return bk && (alvoKey.includes(bk) || bk.includes(alvoKey));
-          }) || null;
-        }
-        if (!match) continue;
-        const key = match.cnpj || match.nome;
-        const acc = acumPorChave.get(key) || { substipulantes: [], quantidade: 0, total: 0 };
-        acc.substipulantes.push(item);
-        acc.quantidade += item.quantidade;
-        acc.total += item.total;
-        acumPorChave.set(key, acc);
-      }
-      for (const b of blocos) {
-        const acc = acumPorChave.get(b.cnpj || b.nome);
-        if (acc && (acc.quantidade !== 0 || acc.total !== 0)) {
-          b.coparticipacao = {
-            quantidade: acc.quantidade,
-            total: acc.total,
-            substipulantes: acc.substipulantes
-          };
-        }
-      }
-    }
-  }
+  completarCoparticipacaoResumo(wb, blocos);
   return completarRetroPivotsResumo(
     wb,
     dividirBlocosPorSubBlocosDeclarados(wb, mesclarBlocosPorNomeForcado(blocos))

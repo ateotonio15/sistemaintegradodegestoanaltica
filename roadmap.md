@@ -1,4 +1,7 @@
 # Roadmap — Primeiro pacote financeiro
+## Análise Capital — 11/12
+- [x] Planilha real: 13 pagadores, 295 mensalidades, 2 inclusões e 427 coparticipações; enriquecimento de todos os caminhos e versão 37. Capital conferida na tela; CAP 40 não existe na planilha.
+- [x] 17 testes aprovados e pacote do validador atualizado; processar-recebimento-central disponibilizada. Dois testes antigos de retroativas falham também no código anterior (NAVEGAM/MITSUBA), fora desta correção.
 ## Revisão dos alertas de segurança — 11/12
 - [x] PIN obrigatório ao alterar nome ou usuário responsável; vínculo removido não é recriado por edições comuns.
 - [x] Permissões derivadas do responsável exigem vínculo atual em reajustes anuais, movimentações e histórico; responsáveis e permissões gerais preservados.
