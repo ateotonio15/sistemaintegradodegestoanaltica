@@ -46,6 +46,19 @@ export function apresentar(c: any, empresa: any, anexos: any[], beneficiarios: a
     criado_por_nome: c.profiles?.display_name ?? c.profiles?.username ?? null, criado_em: c.created_at,
   };
 }
+// Itens "Reajuste" da tela Cobrança Retroativa: arquivos com categoria Reajuste, sem valor próprio.
+export function apresentarReajuste(a: any, empresa: any, autor: any) {
+  const m = a.financeiro_movimentacoes;
+  return {
+    id: a.id, codigo_contrato: empresa.codigo_contrato, cnpj: (empresa.cnpj ?? '').replace(/\D/g, ''), empresa: empresa.nome,
+    tipo: 'Reajuste', competencia_cobranca: a.competencia, competencia_movimentacao: m?.mes_referencia ?? null,
+    periodo: m?.periodo ?? null, valor_centavos: 0, descricao: a.nome_original ?? '',
+    parcela_atual: null, parcelas_total: null, conferida: false,
+    status_cobranca: a.cobranca_confirmada ? 'cobrado' : 'nao_cobrado', divergente: false,
+    anexos: [{ id: a.id, nome: a.nome_original, mime: a.mime_type, tamanho_bytes: a.tamanho_bytes }],
+    criado_por_nome: autor?.display_name ?? autor?.username ?? null, criado_em: a.created_at,
+  };
+}
 async function listar(url: URL, cid: string) {
   const f = filtros(url);
   const local = await localizarEmpresa(f.codigo, null);
@@ -57,7 +70,28 @@ async function listar(url: URL, cid: string) {
     if (f.status !== 'todos') q = q.eq('confirmado',f.status === 'cobrado');
     return q;
   });
-  const data = [];
+  const reajustes = await paginas(() => {
+    let q = db().from('financeiro_arquivos').select('id,competencia,nome_original,mime_type,tamanho_bytes,cobranca_confirmada,uploaded_by,created_at,financeiro_movimentacao_id')
+      .eq('empresa_id',local.id).eq('categoria','Reajuste').neq('status','removido').order('id');
+    if (f.competencia !== null) q = q.eq('competencia',f.competencia);
+    if (f.status !== 'todos') q = q.eq('cobranca_confirmada',f.status === 'cobrado');
+    return q;
+  });
+  const data: any[] = [];
+  for (const a of reajustes) {
+    let autor: any = null;
+    if (a.uploaded_by) {
+      const { data: perfil, error: erroPerfil } = await db().from('profiles').select('display_name,username').eq('user_id',a.uploaded_by).maybeSingle();
+      if (erroPerfil) throw new ApiError(500,'ERRO_INTERNO','Erro interno','Falha ao consultar autor');
+      autor = perfil;
+    }
+    if (a.financeiro_movimentacao_id) {
+      const { data: mov, error: erroMov } = await db().from('financeiro_movimentacoes').select('mes_referencia,periodo').eq('id',a.financeiro_movimentacao_id).maybeSingle();
+      if (erroMov) throw new ApiError(500,'ERRO_INTERNO','Erro interno','Falha ao consultar movimentação');
+      a.financeiro_movimentacoes = mov;
+    }
+    data.push(apresentarReajuste(a,empresa,autor));
+  }
   for (const c of cobrancas) {
     const anexos = await paginas(() => db().from('anexos_financeiro').select('id,nome_arquivo,mime_type,tamanho_bytes,cobranca_retroativa_id').eq('cobranca_retroativa_id',c.id).order('id'));
     const beneficiarios = await paginas(() => db().from('cobrancas_retroativas_itens').select('codigo_beneficiario,beneficiario_nome,valor_final_centavos,valor_calculado_centavos').eq('cobranca_retroativa_id',c.id).order('id'));
@@ -68,18 +102,26 @@ async function listar(url: URL, cid: string) {
     }
     data.push(apresentar(c,empresa,anexos,beneficiarios));
   }
+  data.sort((x,y) => String(x.competencia_cobranca).localeCompare(String(y.competencia_cobranca)) || x.tipo.localeCompare(y.tipo));
   return json({data},cid);
 }
 async function baixar(url: URL, cid: string) {
   const id = validarId(url.searchParams.get('anexo_id'));
   const { data: a, error } = await db().from('anexos_financeiro').select('storage_path,bucket,nome_arquivo,mime_type').eq('id',id).maybeSingle();
   if (error) throw new ApiError(500,'ERRO_INTERNO','Erro interno','Falha ao consultar anexo');
-  if (!a) throw new ApiError(404,'ANEXO_NAO_ENCONTRADO','Não encontrado','Anexo não encontrado');
+  let alvo: any = a;
+  if (!alvo) {
+    const { data: arq, error: erroArq } = await db().from('financeiro_arquivos').select('storage_path,bucket,nome_original,mime_type').eq('id',id).eq('categoria','Reajuste').neq('status','removido').maybeSingle();
+    if (erroArq) throw new ApiError(500,'ERRO_INTERNO','Erro interno','Falha ao consultar anexo');
+    if (arq) alvo = { storage_path: arq.storage_path, bucket: arq.bucket, nome_arquivo: arq.nome_original, mime_type: arq.mime_type };
+  }
+  if (!alvo) throw new ApiError(404,'ANEXO_NAO_ENCONTRADO','Não encontrado','Anexo não encontrado');
+  const a2 = alvo;
   // Somente caminho e bucket cadastrados, nunca URL/caminho informado pelo chamador.
-  const { data: arquivo, error: erroArquivo } = await db().storage.from(a.bucket || 'anexos-financeiro').download(a.storage_path);
+  const { data: arquivo, error: erroArquivo } = await db().storage.from(a2.bucket || 'anexos-financeiro').download(a2.storage_path);
   if (erroArquivo || !arquivo) throw new ApiError(500,'ERRO_DOWNLOAD','Falha no download','Não foi possível baixar o arquivo original');
-  const nome = String(a.nome_arquivo).replace(/[\r\n"\\]/g,'_');
-  return new Response(arquivo,{headers:{'Content-Type':a.mime_type || arquivo.type || 'application/octet-stream','Content-Disposition':`attachment; filename="${nome.replace(/[^\x20-\x7e]/g,'_')}"; filename*=UTF-8''${encodeURIComponent(nome)}`,'X-Correlation-Id':cid,'Cache-Control':'no-store'}});
+  const nome = String(a2.nome_arquivo).replace(/[\r\n"\\]/g,'_');
+  return new Response(arquivo,{headers:{'Content-Type':a2.mime_type || arquivo.type || 'application/octet-stream','Content-Disposition':`attachment; filename="${nome.replace(/[^\x20-\x7e]/g,'_')}"; filename*=UTF-8''${encodeURIComponent(nome)}`,'X-Correlation-Id':cid,'Cache-Control':'no-store'}});
 }
 async function marcar(raw: Uint8Array, req: Request, cid: string) {
   if (!(req.headers.get('Content-Type') ?? '').toLowerCase().startsWith('application/json')) throw bad('Content-Type deve ser application/json');
@@ -87,12 +129,29 @@ async function marcar(raw: Uint8Array, req: Request, cid: string) {
   try { valor = JSON.parse(new TextDecoder().decode(raw)); } catch { throw bad('JSON inválido'); }
   const b = corpo(valor);
   const usuario = await resolverUsuarioFaturamento();
+  const { data: reajuste, error: erroReaj } = await db().from('financeiro_arquivos').select('id,cobranca_confirmada,cobranca_confirmada_em').eq('id',b.id).eq('categoria','Reajuste').neq('status','removido').maybeSingle();
+  if (erroReaj) throw new ApiError(500,'ERRO_INTERNO','Erro interno','Falha ao consultar a cobrança');
+  if (reajuste) return json(await marcarReajuste(reajuste,b,usuario.user_id),cid);
   const { data, error } = await db().rpc('confirmar_retroativa_com_usuario',{p_id:b.id,p_usuario:usuario.user_id,p_lote:b.lote,p_seq_mensalidade:b.seq,p_valor_centavos:b.valor});
   if (error) throw new ApiError(422,'BLOQUEADO_PELO_SIGA','Gravação bloqueada','O SIGA recusou a confirmação');
   if (data?.code === 'RETROATIVA_NAO_ENCONTRADA') throw new ApiError(404,data.code,'Não encontrado','Cobrança retroativa não encontrada');
   if (data?.code === 'VALOR_DIVERGENTE') throw new ApiError(409,data.code,'Valor divergente','Valor informado diferente da cobrança',{valor_retroativa_centavos:data.valor_retroativa_centavos,valor_informado_centavos:data.valor_informado_centavos});
   if (!data?.retroativa_id) throw new ApiError(500,'ERRO_INTERNO','Erro interno','Não foi possível confirmar a cobrança');
   return json(data,cid);
+}
+// Mesmo efeito do botão "Cobrança" da tela para itens Reajuste (valor sempre 0).
+async function marcarReajuste(r: any, b: { id: string; lote: string; seq: string; valor: number }, usuario: string) {
+  if (b.valor !== 0) throw new ApiError(409,'VALOR_DIVERGENTE','Valor divergente','Valor informado diferente da cobrança',{valor_retroativa_centavos:0,valor_informado_centavos:b.valor});
+  if (r.cobranca_confirmada) return { retroativa_id: r.id, tipo: 'Reajuste', ja_cobrada: true, confirmado_em: r.cobranca_confirmada_em, lote: b.lote, seq_mensalidade: b.seq };
+  const agora = new Date().toISOString();
+  const { data, error } = await db().from('financeiro_arquivos').update({ cobranca_confirmada: true, cobranca_confirmada_em: agora, cobranca_confirmada_por: usuario })
+    .eq('id',r.id).eq('cobranca_confirmada',false).select('cobranca_confirmada_em');
+  if (error) throw new ApiError(422,'BLOQUEADO_PELO_SIGA','Gravação bloqueada','O SIGA recusou a confirmação');
+  if (!data?.length) {
+    const { data: atual } = await db().from('financeiro_arquivos').select('cobranca_confirmada_em').eq('id',r.id).maybeSingle();
+    return { retroativa_id: r.id, tipo: 'Reajuste', ja_cobrada: true, confirmado_em: atual?.cobranca_confirmada_em ?? null, lote: b.lote, seq_mensalidade: b.seq };
+  }
+  return { retroativa_id: r.id, tipo: 'Reajuste', ja_cobrada: false, confirmado_em: data[0].cobranca_confirmada_em, lote: b.lote, seq_mensalidade: b.seq };
 }
 export function criarHandler(funcao: string, method: 'GET' | 'POST') {
   return async (req: Request): Promise<Response> => {
