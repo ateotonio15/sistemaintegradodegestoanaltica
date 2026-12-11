@@ -998,8 +998,10 @@ export type Database = {
           empresa_id: string
           financeiro_movimentacao_id: string | null
           id: string
+          lote: string | null
           motivo: string | null
           origem_retroativo: string | null
+          seq_mensalidade: string | null
           status_calc: string
           tipo: string
           tipo_ajuste: string
@@ -1024,8 +1026,10 @@ export type Database = {
           empresa_id: string
           financeiro_movimentacao_id?: string | null
           id?: string
+          lote?: string | null
           motivo?: string | null
           origem_retroativo?: string | null
+          seq_mensalidade?: string | null
           status_calc?: string
           tipo?: string
           tipo_ajuste?: string
@@ -1049,8 +1053,10 @@ export type Database = {
           empresa_id?: string
           financeiro_movimentacao_id?: string | null
           id?: string
+          lote?: string | null
           motivo?: string | null
           origem_retroativo?: string | null
+          seq_mensalidade?: string | null
           status_calc?: string
           tipo?: string
           tipo_ajuste?: string
@@ -8328,6 +8334,16 @@ export type Database = {
       confirmar_reajuste_cadastro: {
         Args: { p_id: string }
         Returns: undefined
+      }
+      confirmar_retroativa_com_usuario: {
+        Args: {
+          p_id: string
+          p_lote: string
+          p_seq_mensalidade: string
+          p_usuario: string
+          p_valor_centavos: number
+        }
+        Returns: Json
       }
       criar_contrato_processo: {
         Args: {

@@ -1,4 +1,8 @@
 # Roadmap — Primeiro pacote financeiro
+## API de cobranças retroativas — 11/12
+- [x] Listar cobranças e anexos por contrato com HMAC, sem mudanças nas telas; descrição completa, beneficiários cadastrados e competências preservadas, sem inventar parcelas/CPF.
+- [x] Baixar arquivos originais e confirmar cobrança atomicamente como o usuário configurado, guardando lote e sequência; RPC restrita ao serviço, divergência 409 e repetição 200.
+- [x] 18 testes aprovados; HMAC real listou GERBERA (443327 centavos, competência cadastrada 2026-11, período 25-30), baixou PDF original de 768584 bytes e recusou consulta sem assinatura. Registro temporário confirmou autoria/origem manual, leitura posterior e idempotência, sendo removido; cobranças reais preservadas. Dezembro retorna vazio porque não é a competência cadastrada da GERBERA.
 
 ## Abrir e remover anexos do Portal — 10/12
 - [x] Botão para abrir cada arquivo anexado e o manual, mais a remoção já existente; manual liberado para leitura por Administrador, Cadastro e Administradoras sem permitir trocá-lo pelo navegador.

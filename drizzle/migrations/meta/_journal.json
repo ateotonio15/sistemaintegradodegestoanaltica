@@ -1044,6 +1044,13 @@
       "when": 1796920779171,
       "tag": "0148_security_hardening_funcoes",
       "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1796956203747,
+      "tag": "0149_retroativa_confirmacao_com_usuario",
+      "breakpoints": true
     }
   ]
 }
