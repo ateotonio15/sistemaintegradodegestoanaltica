@@ -1,4 +1,5 @@
-import { statusCpfLocal, type StatusCpf, type ResultadoOficialCpf } from "./cpf-status";
+import { statusCpfLocal, type StatusCpf } from "./cpf-status";
+import type { ConferenciaCadsus } from "./cadsus-conferencia";
 import ExcelJS from "exceljs";
 
 export const COLUNAS_OBRIGATORIAS = [
@@ -59,10 +60,12 @@ export interface BeneficiarioLido {
   grau: string;
   /** Linha do titular ao qual o dependente pertence (ordem da planilha). */
   titular_linha: number | null;
-  /** Status de validação do CPF (camada local; consulta oficial futura). */
+  /** Status de validação local do CPF (cálculo dos dígitos). */
   cpf_status?: StatusCpf;
-  /** Resultado da consulta oficial durante a verificação do layout. */
-  cpf_oficial?: ResultadoOficialCpf | null;
+  /** NR CARTAO SUS como veio no layout. */
+  cns?: string;
+  /** Resultado da Conferência CADSUS (CPF + nascimento). */
+  cadsus?: ConferenciaCadsus | null;
 }
 
 export interface ValidacaoResultado {
@@ -303,6 +306,7 @@ export async function validarRelatorioVidas(
         nome: nomeVal,
         cpf: get("CPF").trim(),
         cpf_status: statusCpfLocal(get("CPF")),
+        cns: get("NR CARTAO SUS").trim(),
         data_nasc: dn instanceof Date
           ? `${String(dn.getUTCDate()).padStart(2, "0")}/${String(dn.getUTCMonth() + 1).padStart(2, "0")}/${dn.getUTCFullYear()}`
           : cellToString(dn).trim(),

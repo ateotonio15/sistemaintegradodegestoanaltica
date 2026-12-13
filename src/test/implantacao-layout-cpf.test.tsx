@@ -14,12 +14,12 @@ vi.mock("@/integrations/supabase/client", () => ({
 afterEach(cleanup);
 beforeEach(() => vi.clearAllMocks());
 
-async function planilha(cpfs: string[]) {
+async function planilha(linhas: { cpf: string; nasc?: string; cns?: string }[]) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Vidas");
   sheet.addRow([...COLUNAS_OBRIGATORIAS]);
-  cpfs.forEach((cpf, i) => sheet.addRow(COLUNAS_OBRIGATORIAS.map((coluna) => ({
-    "TIPO OPERACAO": "I", NOME: `Participante Teste ${i}`, CPF: cpf, "DATA NASC": "01/01/1990",
+  linhas.forEach((l, i) => sheet.addRow(COLUNAS_OBRIGATORIAS.map((coluna) => ({
+    "TIPO OPERACAO": "I", NOME: `Participante Teste ${i}`, CPF: l.cpf, "DATA NASC": l.nasc ?? "01/01/1990", "NR CARTAO SUS": l.cns ?? "",
   } as Record<string, string>)[coluna] ?? "")));
   const bytes = await workbook.xlsx.writeBuffer();
   mocks.download.mockResolvedValue({ data: { arrayBuffer: async () => bytes }, error: null });
@@ -35,35 +35,70 @@ function montar(update: ReturnType<typeof vi.fn>, anterior: unknown = null) {
   fireEvent.click(screen.getByRole("button", { name: "Verificar Layout" }));
 }
 
-describe("CPF integrado à verificação de layout", () => {
-  it("confere automaticamente os CPFs da planilha recém-lida, não os do resultado anterior", async () => {
-    await planilha(["52998224725", "11111111111"]);
-    mocks.invoke.mockResolvedValue({ data: { resultados: [{ linha: 2, status: "validado_oficial", origem: "teste", consultado_em: "2026-11-25T15:33:00Z" }] }, error: null });
+const OK = "52998224725", OK2 = "11144477735", CNS = "700000000000001", CNS2 = "898000000000002";
+const ultimo = (update: ReturnType<typeof vi.fn>) => update.mock.lastCall?.[0].relatorio_validacao;
+
+describe("Conferência CADSUS integrada à verificação de layout", () => {
+  it("consulta só CPF e data válidos da planilha recém-lida e preenche o CNS ausente", async () => {
+    await planilha([{ cpf: OK }, { cpf: "11111111111" }, { cpf: OK2, nasc: "31/02/1990" }]);
+    mocks.invoke.mockResolvedValue({ data: { resultados: [{ linha: 2, status: "cns_preenchido", cns_cadsus: CNS, origem: "Integração Samel / CADSUS", consultado_em: "2026-12-12T15:33:00Z" }] }, error: null });
     const update = vi.fn();
-    montar(update, { beneficiarios: [{ linha: 99, nome: "Anterior", cpf: "11144477735" }], colunas: [], colunas_ausentes: [], pendencias: [] });
-    await waitFor(() => expect(update.mock.lastCall?.[0].relatorio_validacao.cpf_resumo?.validados).toBe(1));
+    montar(update, { beneficiarios: [{ linha: 99, nome: "Anterior", cpf: OK2 }], colunas: [], colunas_ausentes: [], pendencias: [] });
+    await waitFor(() => expect(ultimo(update).cadsus_resumo?.preenchidos).toBe(1));
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
-    expect(mocks.invoke.mock.calls[0][1].body).toEqual({ implantacao_id: "implantacao-teste", itens: [{ linha: 2, nome: "Participante Teste 0", cpf: "52998224725", data_nasc: "01/01/1990" }] });
-    expect(update.mock.lastCall?.[0].relatorio_validacao.cpf_resumo.invalidos).toBe(1);
+    expect(mocks.invoke.mock.calls[0]).toEqual(["conferir-cadsus", { body: { acao: "conferir", implantacao_id: "implantacao-teste", itens: [{ linha: 2, nome: "Participante Teste 0", cpf: OK, data_nasc: "01/01/1990", cns: null }] } }]);
+    const r = ultimo(update);
+    expect([r.cadsus_resumo.cpf_invalidos, r.cadsus_resumo.datas_invalidas, r.total_vidas]).toEqual([1, 1, 3]);
+    expect(r.beneficiarios[0].cadsus).toMatchObject({ cns_final: CNS, origem_cns: "cadsus" });
+    expect(await screen.findByText("1 CNS preenchidos automaticamente")).toBeTruthy();
   });
 
-  it("mantém a conferência local se a consulta oficial estiver indisponível", async () => {
-    await planilha(["52998224725", "11111111111"]);
-    mocks.invoke.mockRejectedValue(new Error("indisponível"));
+  it("falha técnica vira consulta indisponível e 'Tentar novamente' reconsulta só as falhas", async () => {
+    await planilha([{ cpf: OK, cns: CNS }, { cpf: OK2 }]);
+    mocks.invoke.mockResolvedValueOnce({ data: { resultados: [{ linha: 2, status: "cns_conferido", cns_cadsus: CNS }, { linha: 3, status: "indisponivel", origem: "erro_tecnico" }] }, error: null });
     const update = vi.fn();
     montar(update);
-    await waitFor(() => expect(update.mock.lastCall?.[0].relatorio_validacao.cpf_resumo?.nao_consultados).toBe(1));
-    const resultado = update.mock.lastCall?.[0].relatorio_validacao;
-    expect(resultado.total_vidas).toBe(2);
-    expect(resultado.cpf_resumo.invalidos).toBe(1);
-    expect(resultado.beneficiarios[0].cpf_oficial.status).toBe("indisponivel");
+    await waitFor(() => expect(ultimo(update).cadsus_resumo?.indisponiveis).toBe(1));
+    expect(ultimo(update).total_vidas).toBe(2);
+    mocks.invoke.mockResolvedValueOnce({ data: { resultados: [{ linha: 3, status: "nao_localizado" }] }, error: null });
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente 1" }));
+    await waitFor(() => expect(ultimo(update).cadsus_resumo?.nao_localizados).toBe(1));
+    expect(mocks.invoke.mock.calls[1][1].body.itens.map((i: any) => i.linha)).toEqual([3]);
+    expect(ultimo(update).beneficiarios[0].cadsus.status).toBe("cns_conferido");
   });
 
-  it("não consulta CPFs localmente inválidos e ainda produz o resumo", async () => {
-    await planilha(["11111111111"]);
+  it("serviço fora do ar marca todos como indisponíveis, sem erro cadastral", async () => {
+    await planilha([{ cpf: OK }]);
+    mocks.invoke.mockRejectedValue(new Error("timeout"));
     const update = vi.fn();
     montar(update);
-    await waitFor(() => expect(update.mock.lastCall?.[0].relatorio_validacao.cpf_resumo?.invalidos).toBe(1));
+    await waitFor(() => expect(ultimo(update).cadsus_resumo?.indisponiveis).toBe(1));
+    expect(ultimo(update).erros).toBe(0);
+  });
+
+  it("CNS divergente não é trocado até a escolha, que é registrada no servidor", async () => {
+    await planilha([{ cpf: OK, cns: CNS2 }]);
+    mocks.invoke.mockResolvedValueOnce({ data: { resultados: [{ linha: 2, status: "cns_divergente", cns_cadsus: CNS }] }, error: null });
+    const update = vi.fn();
+    montar(update);
+    await waitFor(() => expect(ultimo(update).cadsus_resumo?.divergencias).toBe(1));
+    expect(ultimo(update).beneficiarios[0].cadsus.cns_final).toBe(CNS2);
+    fireEvent.click(screen.getByRole("button", { name: /Visualizar Mais/ }));
+    expect(await screen.findByText("Os dois cartões são diferentes. Nada foi substituído.")).toBeTruthy();
+    expect(screen.getAllByText(CNS2, { exact: false }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(CNS, { exact: false }).length).toBeGreaterThan(0);
+    mocks.invoke.mockResolvedValueOnce({ data: { ok: true }, error: null });
+    fireEvent.click(screen.getByRole("button", { name: "Usar CNS do CADSUS" }));
+    await waitFor(() => expect(ultimo(update).beneficiarios[0].cadsus.cns_final).toBe(CNS));
+    expect(mocks.invoke.mock.calls[1][1].body).toMatchObject({ acao: "escolha", escolha: "cadsus", item: { linha: 2, cns: CNS2 } });
+    expect(ultimo(update).cadsus_resumo.divergencias).toBe(0);
+  });
+
+  it("sem CPF ou data válidos, nada é consultado", async () => {
+    await planilha([{ cpf: "11111111111" }]);
+    const update = vi.fn();
+    montar(update);
+    await waitFor(() => expect(ultimo(update).cadsus_resumo?.cpf_invalidos).toBe(1));
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 });

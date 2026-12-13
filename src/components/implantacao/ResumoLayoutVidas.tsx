@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
-import { resumoStatusCpf, resumoValidacaoCpf } from "@/lib/cpf-status";
+import { resumoCadsus } from "@/lib/cadsus-conferencia";
 import type { PendenciaLinha, ValidacaoResultado } from "@/lib/relatorio-vidas-validator";
 import { cn } from "@/lib/utils";
 
@@ -41,24 +41,27 @@ export function ResumoLayoutVidas({ validacao }: { validacao: ValidacaoResultado
   </section>;
 }
 
-export function ResumoCpfVidas({ validacao, consultaConfigurada, tentativa }: { validacao: ValidacaoResultado; consultaConfigurada: boolean; tentativa?: ReactNode }) {
-  const lista = validacao.beneficiarios || [];
-  const local = resumoStatusCpf(lista);
-  const oficial = resumoValidacaoCpf(lista);
-  return <section className="space-y-2 border-b pb-4" aria-label="Validação de CPF">
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h4 className="text-sm font-semibold">Validação de CPF</h4><span className="text-xs text-muted-foreground">{lista.length} CPFs analisados</span></div>
-    <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
-      <span className="flex items-center gap-1.5 text-primary"><CheckCircle2 className="h-3.5 w-3.5" />{local.validos} válidos localmente</span>
-      <span className={cn("flex items-center gap-1.5", local.invalidos > 0 ? "text-destructive" : "text-muted-foreground")}><XCircle className="h-3.5 w-3.5" />{local.invalidos} inválidos</span>
-      {local.naoAnalisados > 0 && <span className="text-muted-foreground">{local.naoAnalisados} não analisados</span>}
+/** Faixa única da Conferência CADSUS: os números aparecem só aqui. */
+export function ResumoCadsusVidas({ validacao, tentativa }: { validacao: ValidacaoResultado; tentativa?: ReactNode }) {
+  const r = resumoCadsus(validacao.beneficiarios || []);
+  if (r.analisados === 0) return null;
+  const Item = ({ n, texto, tom }: { n: number; texto: string; tom: "ok" | "atencao" | "erro" | "neutro" }) => n > 0 || tom === "ok" ? (
+    <span className={cn("flex items-center gap-1.5", tom === "ok" && "text-primary", tom === "atencao" && "text-warning", tom === "erro" && "text-destructive", tom === "neutro" && "text-muted-foreground")}>
+      {tom === "ok" ? <CheckCircle2 className="h-3.5 w-3.5" /> : tom === "atencao" ? <AlertTriangle className="h-3.5 w-3.5" /> : tom === "erro" ? <XCircle className="h-3.5 w-3.5" /> : null}{n} {texto}
+    </span>) : null;
+  return <section className="space-y-2 border-b pb-4" aria-label="Conferência CADSUS">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h4 className="text-sm font-semibold">Conferência CADSUS</h4><span className="text-xs text-muted-foreground">{r.analisados} analisados · CPF + Nascimento</span></div>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+      <Item n={r.localizados} texto="localizados" tom="ok" />
+      <Item n={r.preenchidos} texto="CNS preenchidos automaticamente" tom="ok" />
+      <Item n={r.divergencias} texto={r.divergencias === 1 ? "divergência" : "divergências"} tom="atencao" />
+      <Item n={r.nao_localizados} texto={r.nao_localizados === 1 ? "não localizado" : "não localizados"} tom="atencao" />
+      <Item n={r.cpf_invalidos} texto={r.cpf_invalidos === 1 ? "CPF inválido" : "CPFs inválidos"} tom="erro" />
+      <Item n={r.datas_invalidas} texto={r.datas_invalidas === 1 ? "data de nascimento inválida" : "datas de nascimento inválidas"} tom="erro" />
+      <Item n={r.indisponiveis} texto={r.indisponiveis === 1 ? "consulta indisponível" : "consultas indisponíveis"} tom="neutro" />
+      {tentativa}
     </div>
-    {!consultaConfigurada ? <div className="space-y-1 pt-1"><p className="text-xs font-medium">Consulta oficial não configurada</p><p className="text-xs text-muted-foreground">Os CPFs foram validados localmente. A consulta cadastral oficial poderá ser habilitada futuramente.</p></div>
-      : <div className="flex flex-wrap items-center gap-2 text-xs">
-        <Badge variant="outline">{oficial.validados} Validados oficialmente</Badge>
-        <Badge variant="outline">{oficial.divergencias} Divergências</Badge>
-        <Badge variant="outline">{oficial.nao_consultados} Não consultados</Badge>
-        {oficial.alertas > 0 && <Badge variant="outline">{oficial.alertas} Situação cadastral</Badge>}{tentativa}
-      </div>}
+    {r.indisponiveis > 0 && <p className="text-xs text-muted-foreground">Consulta indisponível é falha do serviço, não erro no CPF ou na data de nascimento.</p>}
   </section>;
 }
 

@@ -23,10 +23,9 @@ import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
 import { ParticipantesVidas } from "./ParticipantesVidas";
-import { ResumoLayoutVidas, ResumoCpfVidas, PendenciasLayoutVidas, DetalhesLayoutVidas } from "./ResumoLayoutVidas";
-import { CONSULTA_OFICIAL_CONFIGURADA } from "./vidas-apresentacao";
-import { statusCpfLocal, precisaNovaTentativa, resumoValidacaoCpf, pendenciasCpfOficiais, type ResultadoOficialCpf } from "@/lib/cpf-status";
-import { validarRelatorioVidas, type ValidacaoResultado } from "@/lib/relatorio-vidas-validator";
+import { ResumoLayoutVidas, ResumoCadsusVidas, PendenciasLayoutVidas, DetalhesLayoutVidas } from "./ResumoLayoutVidas";
+import { aplicarEscolha, aplicarResposta, conferenciaLocal, pendenciasCadsus, precisaNovaTentativa, resumoCadsus, type ConferenciaCadsus, type RespostaCadsus } from "@/lib/cadsus-conferencia";
+import { validarRelatorioVidas, type BeneficiarioLido, type ValidacaoResultado } from "@/lib/relatorio-vidas-validator";
 import { AnexoPreviewDialog } from "./AnexoPreviewDialog";
 
 interface Props {
@@ -1140,9 +1139,11 @@ export function Step5Vidas({ data, update, readOnly, relAnexo }: any) {
   const [verificando, setVerificando] = useState(false);
   const [progresso, setProgresso] = useState(0);
   const validacao: ValidacaoResultado | null = data.relatorio_validacao || null;
+  const LOTE_CADSUS = 10;
+  const [conferindo, setConferindo] = useState<{ feito: number; total: number } | null>(null);
 
   const handleVerificar = async () => {
-    if (readOnly || verificando || validandoCpf) return;
+    if (readOnly || verificando || conferindo) return;
     if (!relAnexo) { toast.error("Anexe o Relatório de Vidas na Etapa 1."); return; }
     const nome = (relAnexo.nome_arquivo || "").toLowerCase();
     const ext = nome.split(".").pop() || "";
@@ -1170,7 +1171,7 @@ export function Step5Vidas({ data, update, readOnly, relAnexo }: any) {
         vidas_titulares: result.titulares,
         vidas_dependentes: result.dependentes,
       });
-      await handleValidarCpfs(false, result);
+      await handleConferirCadsus(false, result);
       if (result.valido) toast.success(`Layout válido! ${result.total_vidas} vidas.`);
       else toast.error(`${result.erros} erro(s) encontrado(s). Corrija antes de avançar.`);
     } catch (e: any) {
@@ -1181,44 +1182,61 @@ export function Step5Vidas({ data, update, readOnly, relAnexo }: any) {
     }
   };
 
-  const [validandoCpf, setValidandoCpf] = useState<{ feito: number; total: number } | null>(null);
-  const handleValidarCpfs = async (somenteFalhas = false, resultado = validacao) => {
+  // Conferência CADSUS: CPF e data são validados aqui; só os válidos seguem, em fila, para o servidor.
+  const handleConferirCadsus = async (somenteFalhas = false, resultado: ValidacaoResultado | null = validacao) => {
     if (readOnly || !resultado?.beneficiarios) return;
-    const alvos = resultado.beneficiarios.filter((b) =>
-      somenteFalhas ? precisaNovaTentativa(b) : (b.cpf_status ?? statusCpfLocal(b.cpf)) === "valido_local");
-    if (alvos.length === 0) {
-      update({ relatorio_validacao: { ...resultado, cpf_resumo: resumoValidacaoCpf(resultado.beneficiarios) } });
-      return;
+    const agora = new Date().toISOString();
+    const novos = new Map<number, ConferenciaCadsus>();
+    const alvos: BeneficiarioLido[] = [];
+    for (const b of resultado.beneficiarios) {
+      if (somenteFalhas) { if (precisaNovaTentativa(b)) alvos.push(b); continue; } // os já concluídos não são consultados de novo
+      const local = conferenciaLocal(b, agora);
+      if (local) novos.set(b.linha, local);
+      else if (local === null) alvos.push(b);
     }
-    const resultados = new Map<number, ResultadoOficialCpf>();
-    setValidandoCpf({ feito: 0, total: alvos.length });
-    // Fila controlada: um lote de 20 por vez, cedendo a vez à tela entre os lotes.
-    for (let i = 0; i < alvos.length; i += 20) {
-      const lote = alvos.slice(i, i + 20);
-      const agora = new Date().toISOString();
-      try {
-        const { data: resp, error } = await supabase.functions.invoke("validar-cpf-oficial", {
-          body: { implantacao_id: data?.id ?? null, itens: lote.map((b) => ({ linha: b.linha, nome: b.nome, cpf: b.cpf, data_nasc: b.data_nasc || null })) },
-        });
-        if (error || !resp?.resultados) throw error || new Error("sem resposta");
-        for (const r of resp.resultados) if (r.status !== "ignorado") resultados.set(r.linha, { status: r.status, situacao: r.situacao, origem: r.origem, consultado_em: r.consultado_em });
-      } catch {
-        for (const b of lote) resultados.set(b.linha, { status: "indisponivel", origem: "erro_tecnico", consultado_em: agora });
+    const gravar = () => {
+      const beneficiarios = resultado.beneficiarios!.map((b) => (novos.has(b.linha) ? { ...b, cadsus: novos.get(b.linha) } : b));
+      update({ relatorio_validacao: { ...resultado, beneficiarios, cadsus_resumo: resumoCadsus(beneficiarios) } });
+    };
+    if (alvos.length === 0) { gravar(); return; }
+    setConferindo({ feito: 0, total: alvos.length });
+    try {
+      for (let i = 0; i < alvos.length; i += LOTE_CADSUS) {
+        const lote = alvos.slice(i, i + LOTE_CADSUS);
+        const falha = (b: BeneficiarioLido) => novos.set(b.linha, aplicarResposta(b, { linha: b.linha, status: "indisponivel", origem: "erro_tecnico" }, agora));
+        try {
+          const { data: resp, error } = await supabase.functions.invoke("conferir-cadsus", {
+            body: { acao: "conferir", implantacao_id: data?.id ?? null, itens: lote.map((b) => ({ linha: b.linha, nome: b.nome, cpf: b.cpf, data_nasc: b.data_nasc || null, cns: b.cns || null })) },
+          });
+          if (error || !Array.isArray(resp?.resultados)) throw error || new Error("sem resposta");
+          const porLinha = new Map<number, RespostaCadsus>(resp.resultados.map((r: RespostaCadsus) => [r.linha, r]));
+          for (const b of lote) { const r = porLinha.get(b.linha); if (r) novos.set(b.linha, aplicarResposta(b, r, agora)); else falha(b); }
+        } catch {
+          lote.forEach(falha); // falha técnica nunca vira erro cadastral
+        }
+        setConferindo({ feito: Math.min(i + LOTE_CADSUS, alvos.length), total: alvos.length });
+        await new Promise((r) => setTimeout(r, 0)); // cede a vez à tela entre os lotes
       }
-      setValidandoCpf({ feito: Math.min(i + 20, alvos.length), total: alvos.length });
-      await new Promise((r) => setTimeout(r, 0));
-    }
-    const beneficiarios = resultado.beneficiarios.map((b) => (resultados.has(b.linha) ? { ...b, cpf_oficial: resultados.get(b.linha) } : b));
-    update({ relatorio_validacao: { ...resultado, beneficiarios, cpf_resumo: resumoValidacaoCpf(beneficiarios) } });
-    setValidandoCpf(null);
-    const indisp = [...resultados.values()].filter((r) => r.status === "indisponivel").length;
-    if (!CONSULTA_OFICIAL_CONFIGURADA) return;
-    if (indisp > 0) toast.warning(`${resultados.size - indisp} concluída(s), ${indisp} pendente(s). Isso não bloqueia a implantação.`);
-    else toast.success("Validação de CPFs concluída.");
+      gravar();
+    } finally { setConferindo(null); }
+    const indisp = alvos.filter((b) => novos.get(b.linha)?.status === "indisponivel").length;
+    if (indisp > 0) toast.warning(`Conferência CADSUS: ${alvos.length - indisp} concluída(s), ${indisp} consulta(s) indisponível(is). Isso não bloqueia a implantação.`);
+    else toast.success("Conferência CADSUS concluída.");
   };
-  const benef = validacao?.beneficiarios || [];
-  const falhasCpf = benef.filter(precisaNovaTentativa).length;
-  const pendenciasTodas = [...(validacao?.pendencias || []), ...pendenciasCpfOficiais(benef)].sort((x, y) => x.linha - y.linha);
+  // CNS divergente: nada é trocado sem a escolha de quem confere; a escolha fica no histórico.
+  const handleEscolherCns = async (b: BeneficiarioLido, escolha: "layout" | "cadsus") => {
+    if (readOnly || !validacao?.beneficiarios || !b.cadsus) return;
+    const { data: resp, error } = await supabase.functions.invoke("conferir-cadsus", {
+      body: { acao: "escolha", implantacao_id: data?.id ?? null, escolha, item: { linha: b.linha, nome: b.nome, cpf: b.cpf, data_nasc: b.data_nasc || null, cns: b.cadsus.cns_layout } },
+    });
+    if (error || !resp?.ok) { toast.error("Não foi possível registrar a escolha do CNS. Tente novamente."); return; }
+    const beneficiarios = validacao.beneficiarios.map((x) => (x.linha === b.linha && x.cadsus ? { ...x, cadsus: aplicarEscolha(x.cadsus, escolha) } : x));
+    update({ relatorio_validacao: { ...validacao, beneficiarios, cadsus_resumo: resumoCadsus(beneficiarios) } });
+    toast.success(escolha === "cadsus" ? "CNS do CADSUS adotado." : "CNS do layout mantido.");
+  };
+  const benef: BeneficiarioLido[] = validacao?.beneficiarios || [];
+  const falhasCadsus = benef.filter(precisaNovaTentativa).length;
+  const pendenciasTodas = [...(validacao?.pendencias || []), ...pendenciasCadsus(benef)].sort((x, y) => x.linha - y.linha);
 
   return (
     <div className="space-y-5">
@@ -1231,29 +1249,29 @@ export function Step5Vidas({ data, update, readOnly, relAnexo }: any) {
             </p>
           </div>
           {!readOnly && <div className="flex flex-wrap gap-2">
-            <Button onClick={handleVerificar} disabled={!relAnexo || verificando || !!validandoCpf} className="gap-2">
+            <Button onClick={handleVerificar} disabled={!relAnexo || verificando || !!conferindo} className="gap-2">
               {verificando ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Verificar Layout
             </Button>
-            {benef.length > 0 && <Button variant="outline" onClick={() => handleValidarCpfs(false)} disabled={verificando || !!validandoCpf} className="gap-2">
-              {validandoCpf ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Validar CPFs
+            {benef.length > 0 && <Button variant="outline" onClick={() => handleConferirCadsus(false)} disabled={verificando || !!conferindo} className="gap-2">
+              {conferindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Conferir no CADSUS
             </Button>}
           </div>}
         </div>
-        {validandoCpf && <div className="space-y-1">
-          <Progress value={(validandoCpf.feito / validandoCpf.total) * 100} />
-          <p className="text-xs text-muted-foreground">Validando CPFs... {validandoCpf.feito} de {validandoCpf.total} · {Math.round((validandoCpf.feito / validandoCpf.total) * 100)}%</p>
+        {conferindo && <div className="space-y-1" role="status" aria-label="Conferindo no CADSUS">
+          <Progress value={(conferindo.feito / conferindo.total) * 100} />
+          <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Conferindo no CADSUS</span> · {conferindo.feito} / {conferindo.total} · {Math.round((conferindo.feito / conferindo.total) * 100)}%</p>
         </div>}
-        {verificando && !validandoCpf && <div className="space-y-1">
+        {verificando && !conferindo && <div className="space-y-1">
           <Progress value={progresso} />
           <p className="text-xs text-muted-foreground">Processando linhas... {progresso.toFixed(0)}%</p>
         </div>}
       </section>
       {validacao && <>
         <ResumoLayoutVidas key={`resumo-${validacao.verificado_em}`} validacao={validacao} />
-        {benef.length > 0 && <ResumoCpfVidas validacao={validacao} consultaConfigurada={CONSULTA_OFICIAL_CONFIGURADA}
-          tentativa={falhasCpf > 0 && !readOnly ? <Button size="sm" variant="outline" disabled={verificando || !!validandoCpf} onClick={() => handleValidarCpfs(true)}>Tentar novamente {falhasCpf}</Button> : null} />}
+        <ResumoCadsusVidas validacao={validacao}
+          tentativa={falhasCadsus > 0 && !readOnly ? <Button size="sm" variant="outline" disabled={verificando || !!conferindo} onClick={() => handleConferirCadsus(true)}>Tentar novamente {falhasCadsus}</Button> : null} />
         <PendenciasLayoutVidas key={`pendencias-${validacao.verificado_em}`} validacao={validacao} pendencias={pendenciasTodas} />
-        <ParticipantesVidas validacao={validacao} consultaConfigurada={CONSULTA_OFICIAL_CONFIGURADA} />
+        <ParticipantesVidas validacao={validacao} onEscolherCns={readOnly ? undefined : handleEscolherCns} />
         <DetalhesLayoutVidas key={`detalhes-${validacao.verificado_em}`} validacao={validacao} />
       </>}
       <section className="space-y-3 border-t pt-4" aria-label="Distribuição das Vidas">
@@ -1333,13 +1351,14 @@ function Step6Revisao({ data, anexos, onVerConferencia }: any) {
         <Row k="Dependentes" v={data.vidas_dependentes} />
         <Row k="Layout Validado" v={data.relatorio_validacao?.valido ? "Sim" : "Não"} />
         {data.relatorio_validacao?.beneficiarios?.length > 0 && (() => {
-          const r = resumoValidacaoCpf(data.relatorio_validacao.beneficiarios);
-          const pend = r.invalidos + r.divergencias + r.alertas;
+          const r = resumoCadsus(data.relatorio_validacao.beneficiarios);
+          if (r.analisados === 0) return null;
+          const pend = r.cpf_invalidos + r.datas_invalidas + r.divergencias + r.nao_localizados;
           return (
             <div className="flex items-center justify-between text-sm py-1">
-              <span className="text-muted-foreground">Validação de CPF</span>
+              <span className="text-muted-foreground">Conferência CADSUS</span>
               <span className="flex items-center gap-2">
-                <span>{r.validados}/{r.total} CPFs confirmados{pend > 0 ? ` · ${pend} com pendência` : ""}</span>
+                <span>{r.localizados}/{r.analisados} localizados{pend > 0 ? ` · ${pend} com pendência` : ""}</span>
                 {onVerConferencia && <Button size="sm" variant="link" className="h-auto p-0" onClick={onVerConferencia}>Ver conferência</Button>}
               </span>
             </div>

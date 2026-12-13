@@ -1,2 +1,2 @@
 - Keep Step 5 summaries, disclosure panels and participant filters in presentation-only helpers; preserve the Excel parser, totals, CPF processing and save flow so visual changes cannot change implantation rules.
-- Keep CONSULTA_OFICIAL_CONFIGURADA aligned with the server provider adapter; it controls presentation only, because unavailable results must not imply a beneficiary error before a provider exists.
+- Conferência CADSUS: the browser only calls `conferir-cadsus`; the Samel CNS endpoint lives solely in `_shared/cns-service.ts`. Invalid CPF/birth date never reach it, a technical failure is "Consulta indisponível" (retryable, never a beneficiary pending), and a complete layout CNS is replaced only by an explicit user choice recorded server-side.

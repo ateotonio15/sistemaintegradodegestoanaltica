@@ -1,4 +1,9 @@
 # Roadmap — Primeiro pacote financeiro
+## Conferência CADSUS na Etapa 5 — 12/12
+- [x] Nenhuma integração existia no SIGA; criado serviço isolado no servidor (POST search-cns, sem autenticação exigida) e a função conferir-cadsus, restrita a Admin/Cadastro/Vendas/Diretora; a antiga consulta "oficial" sem provedor foi substituída.
+- [x] CPF/data inválidos não consultados; CNS ausente preenchido; divergência só muda por escolha registrada; não localizado sem CNS inventado; falha técnica = consulta indisponível; lotes de 10 com progresso; "Tentar novamente N" só nas falhas; sem consultas repetidas; faixa única de resumo; histórico com CNS anterior/encontrado/resultado.
+- [x] 26 testes aprovados; função conferida com sessão real (sem login 401, inválidos sem consulta, escolha sem divergência 409) e o serviço respondendo pela nuvem com CPF de exemplo.
+- [ ] Conferir na tela com um layout real: CNS localizado de verdade e a aparência dos cards ainda não foram vistos.
 ## Devolução junto da mensalidade — 11/12
 - [x] Unir linhas sem CNPJ fiscal ao único pagador de mesmo nome, mantendo devolução negativa no total e no histórico; preservar CNPJs distintos e ambiguidades. Versão da análise 38.
 - [x] 35 testes aprovados; planilha real da GREE conferida na prévia: um pagador, mensalidade R$ 596.762,10, devolução -R$ 103.180,00, total R$ 493.582,10 e histórico com devolução explícita, sem gravar histórico nem dados de teste. Validador compartilhado atualizado e função disponibilizada.

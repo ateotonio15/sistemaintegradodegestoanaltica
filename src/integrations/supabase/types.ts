@@ -1965,12 +1965,15 @@ export type Database = {
         Row: {
           beneficiario: string | null
           chave_consulta: string
+          cns_anterior: string | null
+          cns_encontrado: string | null
           consultado_em: string
           cpf_mascarado: string
           id: string
           implantacao_id: string | null
           linha: number | null
           origem: string
+          resultado: string | null
           situacao: string | null
           status: string
           usuario_id: string
@@ -1979,12 +1982,15 @@ export type Database = {
         Insert: {
           beneficiario?: string | null
           chave_consulta: string
+          cns_anterior?: string | null
+          cns_encontrado?: string | null
           consultado_em?: string
           cpf_mascarado: string
           id?: string
           implantacao_id?: string | null
           linha?: number | null
           origem: string
+          resultado?: string | null
           situacao?: string | null
           status: string
           usuario_id: string
@@ -1992,12 +1998,15 @@ export type Database = {
         Update: {
           beneficiario?: string | null
           chave_consulta?: string
+          cns_anterior?: string | null
+          cns_encontrado?: string | null
           consultado_em?: string
           cpf_mascarado?: string
           id?: string
           implantacao_id?: string | null
           linha?: number | null
           origem?: string
+          resultado?: string | null
           situacao?: string | null
           status?: string
           usuario_id?: string

@@ -7,62 +7,42 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import type { ValidacaoResultado, BeneficiarioLido, PendenciaLinha } from "@/lib/relatorio-vidas-validator";
 import { cn } from "@/lib/utils";
-import { mascararCpf, statusCpfLocal, statusCpfFinal, pendenciasCpfOficiais, categoriaCpf, STATUS_CPF_LABEL, type CategoriaCpf, type StatusCpf } from "@/lib/cpf-status";
-import { CONSULTA_OFICIAL_CONFIGURADA, filtrarParticipante, type FiltroParticipantes } from "./vidas-apresentacao";
+import { mascararCpf, statusCpfLocal, STATUS_CPF_LABEL } from "@/lib/cpf-status";
+import { ORIGEM_CADSUS, STATUS_CADSUS_LABEL, divergenciaAberta, filtrarCadsus, localizadoCadsus, mascararCns, pendenciasCadsus, type FiltroCadsus } from "@/lib/cadsus-conferencia";
+import { filtrarParticipante, type FiltroParticipantes } from "./vidas-apresentacao";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-function CpfStatusBadge({ b, consultaConfigurada }: { b: BeneficiarioLido; consultaConfigurada: boolean }) {
-  const s: StatusCpf = consultaConfigurada ? statusCpfFinal(b) : statusCpfLocal(b.cpf);
-  if (s === "valido_local" || s === "validado_oficial") return null;
-  const ruim = s === "invalido" || s === "divergencia" || s === "nao_localizado";
-  const atencao = s === "situacao_atencao";
-  const cls = ruim ? "border-destructive/50 text-destructive"
-    : atencao ? "border-warning/50 text-warning"
-    : "text-muted-foreground";
-  const txt =
-    s === "invalido" ? "CPF inválido"
-    : s === "divergencia" ? "⚠ Divergência cadastral"
-    : s === "nao_localizado" ? "⚠ CPF não localizado"
-    : s === "situacao_atencao" ? "⚠ Situação cadastral"
-    : s === "indisponivel" ? "Consulta com erro"
-    : s === "sem_data_nasc" ? "Consulta não realizada"
-    : STATUS_CPF_LABEL[s];
-  const o = b.cpf_oficial;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="h-auto p-0"><Badge variant="outline" className={cn("text-[10px] font-normal cursor-pointer", cls)}>{txt}</Badge></Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-72 text-xs space-y-1.5">
-        <p className="font-semibold text-sm">Validação do CPF</p>
-        <p><span className="text-muted-foreground">CPF:</span> {mascararCpf(b.cpf)}</p>
-        <p><span className="text-muted-foreground">Status:</span> {STATUS_CPF_LABEL[s]}</p>
-        {o?.situacao && <p><span className="text-muted-foreground">Situação retornada:</span> {o.situacao}</p>}
-        <p><span className="text-muted-foreground">Data/hora da consulta:</span> {o ? new Date(o.consultado_em).toLocaleString("pt-BR") : "—"}</p>
-        <p><span className="text-muted-foreground">Origem:</span> {o ? (o.origem === "nao_configurado" ? "Serviço de consulta ainda não configurado" : o.origem) : "Validação local (cálculo dos dígitos)"}</p>
-      </PopoverContent>
-    </Popover>
-  );
+/** Tudo certo: só "✓ CADSUS". Destaque individual apenas para as exceções. */
+function SeloCadsus({ b }: { b: BeneficiarioLido }) {
+  const c = b.cadsus;
+  if (!c) return statusCpfLocal(b.cpf) === "invalido" ? <Badge variant="outline" className="text-[10px] font-normal border-destructive/50 text-destructive">✕ CPF inválido</Badge> : null;
+  if (localizadoCadsus(c) && !divergenciaAberta(c)) return <span className="text-primary">✓ CADSUS</span>;
+  const erro = c.status === "cpf_invalido" || c.status === "data_invalida";
+  const txt = c.status === "nao_localizado" ? "⚠ Não localizado" : STATUS_CADSUS_LABEL[c.status];
+  return <Badge variant="outline" className={cn("text-[10px] font-normal", erro ? "border-destructive/50 text-destructive" : c.status === "indisponivel" ? "text-muted-foreground" : "border-warning/50 text-warning")}>{txt}</Badge>;
 }
 
 const PARENTESCO: Record<string, string> = { FILHO: "Filho(a)", CONJUGE: "Cônjuge", DEPENDENTE: "Outro" };
 
-export function ParticipantesVidas({ validacao, consultaConfigurada = CONSULTA_OFICIAL_CONFIGURADA }: { validacao: ValidacaoResultado; consultaConfigurada?: boolean }) {
+export function ParticipantesVidas({ validacao, onEscolherCns }: { validacao: ValidacaoResultado; onEscolherCns?: (b: BeneficiarioLido, escolha: "layout" | "cadsus") => Promise<void> | void }) {
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<FiltroParticipantes>("todos");
-  const [filtroCpf, setFiltroCpf] = useState<"todos" | CategoriaCpf>("todos");
-  const [aberto, setAberto] = useState<BeneficiarioLido | null>(null);
+  const [filtroCadsus, setFiltroCadsus] = useState<FiltroCadsus>("todos");
+  const [abertoLinha, setAbertoLinha] = useState<number | null>(null);
+  const [escolhendo, setEscolhendo] = useState(false);
+  const aberto = abertoLinha == null ? null : (validacao.beneficiarios || []).find((b) => b.linha === abertoLinha) ?? null;
+  const setAberto = (b: BeneficiarioLido | null) => setAbertoLinha(b?.linha ?? null);
+  const temCadsus = (validacao.beneficiarios || []).some((b) => b.cadsus);
 
   const pendPorLinha = useMemo(() => {
     const m = new Map<number, PendenciaLinha[]>();
-    for (const p of [...(validacao.pendencias || []), ...(consultaConfigurada ? pendenciasCpfOficiais(validacao.beneficiarios || []) : [])]) {
+    for (const p of [...(validacao.pendencias || []), ...pendenciasCadsus(validacao.beneficiarios || [])]) {
       const arr = m.get(p.linha) || [];
       arr.push(p);
       m.set(p.linha, arr);
     }
     return m;
-  }, [validacao.pendencias, validacao.beneficiarios, consultaConfigurada]);
+  }, [validacao.pendencias, validacao.beneficiarios]);
 
   const grupos = useMemo(() => {
     const lista = validacao.beneficiarios || [];
@@ -83,8 +63,7 @@ export function ParticipantesVidas({ validacao, consultaConfigurada = CONSULTA_O
     const qd = q.replace(/\D/g, "");
     const match = (b: BeneficiarioLido) =>
       (!q || b.nome.toLowerCase().includes(q) || (qd && b.cpf.replace(/\D/g, "").includes(qd))) &&
-      filtrarParticipante(b, filtro, validacao, consultaConfigurada) &&
-      (!consultaConfigurada || filtroCpf === "todos" || categoriaCpf(b) === filtroCpf);
+      filtrarParticipante(b, filtro, validacao) && filtrarCadsus(b.cadsus, filtroCadsus);
     return out
       .map((g) => {
         const titularOk = g.titular ? match(g.titular) : false;
@@ -94,7 +73,7 @@ export function ParticipantesVidas({ validacao, consultaConfigurada = CONSULTA_O
         return null;
       })
       .filter(Boolean) as { titular: BeneficiarioLido | null; deps: BeneficiarioLido[] }[];
-  }, [validacao, busca, filtro, filtroCpf, consultaConfigurada]);
+  }, [validacao, busca, filtro, filtroCadsus]);
 
   if (!validacao.beneficiarios) {
     return (
@@ -130,7 +109,7 @@ export function ParticipantesVidas({ validacao, consultaConfigurada = CONSULTA_O
             {erros > 0 && <Badge variant="destructive" className="text-[10px] gap-1"><XCircle className="h-3 w-3" />{erros} erro(s)</Badge>}
             {alertas > 0 && <Badge variant="outline" className="text-[10px] gap-1 border-warning/50 text-warning"><AlertTriangle className="h-3 w-3" />{alertas} alerta(s)</Badge>}
           </div>
-          <p className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-2">CPF: {mascararCpf(b.cpf)} · Linha {b.linha} <CpfStatusBadge b={b} consultaConfigurada={consultaConfigurada} /></p>
+          <p className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"><span>CPF: {mascararCpf(b.cpf)}</span><span>CNS: {mascararCns(b.cadsus?.cns_final || b.cns)}</span><SeloCadsus b={b} /></p>
         </div>
         <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setAberto(b)}>
           <Eye className="h-4 w-4" /> Visualizar Mais
@@ -161,15 +140,16 @@ export function ParticipantesVidas({ validacao, consultaConfigurada = CONSULTA_O
               <SelectItem value="pendencias">Com pendência</SelectItem>
             </SelectContent>
           </Select>
-          {consultaConfigurada && <Select value={filtroCpf} onValueChange={(v) => setFiltroCpf(v as "todos" | CategoriaCpf)}>
-            <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
+          {temCadsus && <Select value={filtroCadsus} onValueChange={(v) => setFiltroCadsus(v as FiltroCadsus)}>
+            <SelectTrigger aria-label="Filtrar pela Conferência CADSUS" className="h-8 w-48"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="todos">Todos</SelectItem>
-              <SelectItem value="validado">Validados</SelectItem>
-              <SelectItem value="invalido">Inválidos</SelectItem>
-              <SelectItem value="divergencia">Divergência</SelectItem>
-              <SelectItem value="situacao">Situação cadastral</SelectItem>
-              <SelectItem value="nao_consultado">Não consultados</SelectItem>
+              <SelectItem value="todos">CADSUS: todos</SelectItem>
+              <SelectItem value="localizados">Localizados</SelectItem>
+              <SelectItem value="preenchidos">CNS preenchidos</SelectItem>
+              <SelectItem value="divergentes">CNS divergente</SelectItem>
+              <SelectItem value="nao_localizados">Não localizados</SelectItem>
+              <SelectItem value="invalidos">CPF ou data inválidos</SelectItem>
+              <SelectItem value="indisponiveis">Consulta indisponível</SelectItem>
             </SelectContent>
           </Select>}
         </div>
@@ -200,12 +180,22 @@ export function ParticipantesVidas({ validacao, consultaConfigurada = CONSULTA_O
                 <div><p className="text-xs text-muted-foreground">Sexo</p><p>{aberto.sexo || "—"}</p></div>
                 <div><p className="text-xs text-muted-foreground">Tipo</p><p>{aberto.tipo === "TITULAR" ? "Titular" : `Dependente · ${PARENTESCO[aberto.tipo]}`}</p></div>
               </div>
-              {aberto.cpf_oficial && <div className="space-y-1 border-t pt-3 text-xs">
-                <p className="font-semibold">Consulta oficial</p>
-                <p>{consultaConfigurada ? STATUS_CPF_LABEL[statusCpfFinal(aberto)] : "Consulta oficial não configurada"}</p>
-                {aberto.cpf_oficial.situacao && <p>Situação retornada: {aberto.cpf_oficial.situacao}</p>}
-                <p className="text-muted-foreground">Data/hora: {new Date(aberto.cpf_oficial.consultado_em).toLocaleString("pt-BR")}</p>
-                <p className="text-muted-foreground">Origem: {aberto.cpf_oficial.origem === "nao_configurado" ? "Serviço de consulta ainda não configurado" : aberto.cpf_oficial.origem}</p>
+              {aberto.cadsus && <div className="space-y-1.5 border-t pt-3 text-xs" aria-label="Conferência CADSUS">
+                <p className="text-sm font-semibold">Conferência CADSUS</p>
+                <p>{STATUS_CADSUS_LABEL[aberto.cadsus.status]}{localizadoCadsus(aberto.cadsus) && aberto.cadsus.status !== "cns_divergente" ? " · ✓ Localizado no CADSUS" : ""}</p>
+                {aberto.cadsus.status === "indisponivel" && <p className="text-muted-foreground">Falha do serviço — não significa que o CPF ou a data de nascimento estejam errados.</p>}
+                <p><span className="text-muted-foreground">CNS do layout:</span> {aberto.cadsus.cns_layout || "—"}</p>
+                {aberto.cadsus.cns_cadsus && <p><span className="text-muted-foreground">CNS localizado no CADSUS:</span> {aberto.cadsus.cns_cadsus}</p>}
+                {aberto.cadsus.cns_final && <p><span className="text-muted-foreground">CNS considerado:</span> {aberto.cadsus.cns_final}{aberto.cadsus.origem_cns === "cadsus" ? ` · origem: ${ORIGEM_CADSUS}` : " · origem: layout"}</p>}
+                {aberto.cadsus.status === "cns_divergente" && (aberto.cadsus.escolha
+                  ? <p className="text-primary">Divergência resolvida: {aberto.cadsus.escolha === "cadsus" ? "adotado o CNS do CADSUS" : "mantido o CNS do layout"}.</p>
+                  : <p className="text-warning">Os dois cartões são diferentes. Nada foi substituído.</p>)}
+                {aberto.cadsus.status === "cns_divergente" && onEscolherCns && <div className="flex flex-wrap gap-2 pt-1">
+                  {(["layout", "cadsus"] as const).map((e) => <Button key={e} type="button" size="sm" variant={aberto.cadsus?.escolha === e ? "default" : "outline"} disabled={escolhendo}
+                    onClick={async () => { setEscolhendo(true); try { await onEscolherCns(aberto, e); } finally { setEscolhendo(false); } }}>
+                    {e === "layout" ? "Manter CNS do layout" : "Usar CNS do CADSUS"}</Button>)}
+                </div>}
+                <p className="text-muted-foreground">Data/hora: {new Date(aberto.cadsus.consultado_em).toLocaleString("pt-BR")} · Origem: {aberto.cadsus.origem === "erro_tecnico" ? "falha técnica" : aberto.cadsus.origem}</p>
               </div>}
               <div>
                 <p className="font-semibold mb-2">Erros e alertas</p>
