@@ -11,12 +11,13 @@ export async function consultarDocumentoFechamento(contexto: ContextoImportacao,
   signal.throwIfAborted();
   if (error || data?.error) throw new Error(data?.error || "Não foi possível consultar o Repositório de Envios.");
   if (data?.ausente === true) return null;
-  if (!data?.id || !data?.url || !data?.nome_arquivo) throw new Error("Documento inválido no repositório.");
+  if (!data?.id || !data?.bucket || !data?.storage_path || !data?.nome_arquivo) throw new Error("Documento inválido no repositório.");
   const job = { job_id: data.id, nr_contrato: Number(contexto.contrato), tipo };
   validarArquivoContrato(contexto.contrato, job, data.nome_arquivo);
-  const resposta = await fetch(data.url, { signal });
-  if (!resposta.ok) throw new Error("Não foi possível carregar o arquivo do Repositório de Envios.");
-  const blob = await resposta.blob();
+  // Baixa com a sessão do usuário: a permissão é conferida no momento do acesso.
+  const { data: blob, error: erroArquivo } = await supabase.storage.from(data.bucket).download(data.storage_path);
+  signal.throwIfAborted();
+  if (erroArquivo || !blob) throw new Error("Não foi possível carregar o arquivo do Repositório de Envios.");
   if (!blob.size || blob.size > 25 * 1024 * 1024) throw new Error("Arquivo vazio ou inválido no repositório.");
   const bytes = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
   const valido = tipo === "pdf" ? String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-"

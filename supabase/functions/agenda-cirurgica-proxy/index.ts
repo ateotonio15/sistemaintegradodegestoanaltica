@@ -25,7 +25,9 @@ Deno.serve(async (req) => {
     const { data: u, error } = await userClient.auth.getUser();
     if (error || !u?.user) return json(semSessao);
     const { data: papeis } = await userClient.from("user_roles").select("role").eq("user_id", u.user.id);
-    if (!papeis?.length) return json({ sucesso: false, mensagem: "Sem permissão para consultar a agenda." }, 403);
+    // Só os perfis que usam a Agenda Cirúrgica ou registram reclamações consultam a agenda.
+    const PERFIS_AGENDA = ["admin", "diretora", "diretora_saude", "coordenadora", "executivo", "executivo_externo", "enfermeira", "tec_enfermagem", "comum", "administradoras", "financeiro"];
+    if (!papeis?.some((p: { role: string }) => PERFIS_AGENDA.includes(p.role))) return json({ sucesso: false, mensagem: "Sem permissão para consultar a agenda." }, 403);
 
     const body = await req.json().catch(() => ({}));
     const acao = String(body?.acao ?? "listar");

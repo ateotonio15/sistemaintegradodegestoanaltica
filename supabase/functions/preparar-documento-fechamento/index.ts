@@ -72,9 +72,8 @@ Deno.serve(async req => {
     }
     if (!registro) throw new Error("Documento indisponível.");
     validarArquivoContrato(contrato, { nr_contrato: contrato, tipo: body.tipo, job_id: registro.id }, registro.nome_arquivo);
-    const { data: signed, error: signedError } = await client.storage.from(registro.bucket).createSignedUrl(registro.storage_path, 120);
-    if (signedError) throw signedError;
-    return json({ ausente: false, id: registro.id, nome_arquivo: registro.nome_arquivo, url: signed.signedUrl, versao: registro.versao, origem: registro.origem });
+    // Sem link temporário: o navegador baixa o arquivo com a própria sessão, conferida a cada acesso.
+    return json({ ausente: false, id: registro.id, nome_arquivo: registro.nome_arquivo, bucket: registro.bucket, storage_path: registro.storage_path, versao: registro.versao, origem: registro.origem });
   } catch {
     return json({ error: "Não foi possível consultar ou registrar o documento do fechamento. Tente novamente." }, 502);
   }

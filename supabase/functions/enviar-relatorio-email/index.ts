@@ -11,6 +11,7 @@ import { baixarRelatorioPortal, validarContratoPortal, RELATORIOS_PORTAL } from 
 import { concluirEnvioRelatorio } from "../_shared/registrar-envio-relatorio.ts";
 import { BUCKET_ENVIOS, bytesPorCaminho, montarItensEnvio, type AnexoEnviado, type DestinoEnvio } from "../_shared/envios-empresa.ts";
 import { anexarRelatoriosFechamento, salvarAnexoFechamento } from "../_shared/fechamento-anexos.ts";
+import { validarTextoEditado } from "../_shared/texto-editado-seguro.ts";
 import { montarLinhaRastreio, urlPixelRastreio } from "../_shared/email-rastreamento.ts";
 
 const Body = z.object({
@@ -71,6 +72,8 @@ Deno.serve(async (req) => {
 
     const parsed = Body.safeParse(await req.json());
     if (!parsed.success) return json({ error: "Dados inválidos", detalhes: parsed.error.flatten().fieldErrors }, 400);
+    // Edição do texto só existe junto de um modelo ativo; sem cenário, o texto é sempre o padrão.
+    if (!parsed.data.cenario && (parsed.data.assunto_editado || parsed.data.corpo_editado || parsed.data.fechamento_editado !== undefined)) return json({ error: "Edição do e-mail indisponível neste envio." }, 400);
     const { movimentacao_id, destinatarios, cc, portal_jobs, lote, resumo_png_base64 } = parsed.data;
     const grupo_jobs = parsed.data.grupo_jobs ?? [];
     const resumoPng = decodificarPng(resumo_png_base64);
@@ -181,6 +184,11 @@ Deno.serve(async (req) => {
       });
       const r = renderizarModelo(modelo, dados);
       const editado = !!(parsed.data.assunto_editado || parsed.data.corpo_editado || parsed.data.fechamento_editado !== undefined);
+      // Texto editado só leva a endereços da Samel ou a links já presentes no modelo aprovado.
+      const bloqueioTexto = validarTextoEditado(
+        [parsed.data.assunto_editado, parsed.data.corpo_editado, parsed.data.fechamento_editado],
+        [r.assunto, r.corpo, r.fechamento, modelo.assunto, modelo.corpo, modelo.fechamento]);
+      if (bloqueioTexto) return json({ error: bloqueioTexto }, 400);
       assunto = parsed.data.assunto_editado ?? r.assunto;
       texto = parsed.data.corpo_editado ?? r.corpo;
       fonte = modelo.fonte;

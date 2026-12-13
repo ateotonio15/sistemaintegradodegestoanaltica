@@ -23,13 +23,29 @@ Deno.serve(async (req) => {
     if (!parsed.success) return json({ error: "Dados inválidos" }, 400);
 
     const { data: anexos, error } = await userClient.from("anexos_movimentacao")
-      .select("id, movimentacao_id, empresa_id, nome_arquivo, storage_path, mime_type, movimentacoes(mes_referencia, periodo), empresas(codigo_contrato, tipo_contrato)")
+      .select("id, movimentacao_id, empresa_id, nome_arquivo, storage_path, mime_type, uploaded_by")
       .in("id", parsed.data.anexo_ids);
     if (error) throw error;
+    // Sem vínculo direto entre as tabelas: movimentação e empresa são lidas à parte, com a sessão do usuário.
+    const lista = (anexos ?? []) as any[];
+    const { data: movs, error: movErr } = await userClient.from("movimentacoes").select("id, empresa_id, mes_referencia, periodo").in("id", [...new Set(lista.map(a => a.movimentacao_id))]);
+    if (movErr) throw movErr;
+    const { data: emps, error: empErr } = await userClient.from("empresas").select("id, codigo_contrato, tipo_contrato").in("id", [...new Set(lista.map(a => a.empresa_id))]);
+    if (empErr) throw empErr;
+    for (const a of lista) {
+      const m = (movs ?? []).find((x: any) => x.id === a.movimentacao_id);
+      // A movimentação precisa ser da mesma empresa do anexo.
+      a.movimentacoes = m && m.empresa_id === a.empresa_id ? m : null;
+      a.empresas = (emps ?? []).find((x: any) => x.id === a.empresa_id) ?? null;
+    }
     const envioId = crypto.randomUUID();
     const itens: unknown[] = [];
     for (const a of (anexos ?? []) as any[]) {
-      if (a.empresas?.tipo_contrato !== "ADMINISTRADORA" || !a.empresas?.codigo_contrato) continue;
+      if (!a.movimentacoes || a.empresas?.tipo_contrato !== "ADMINISTRADORA" || !a.empresas?.codigo_contrato) continue;
+      // O arquivo precisa ser o que esta pessoa anexou nesta movimentação desta empresa:
+      // o caminho gravado no anexo não pode apontar para o arquivo de outra empresa.
+      if (a.uploaded_by !== u.user.id) continue;
+      if (!String(a.storage_path ?? "").startsWith(`${a.empresa_id}/${a.movimentacao_id}/`) || String(a.storage_path).includes("..")) continue;
       const { data: blob } = await admin.storage.from("anexos-movimentacoes").download(a.storage_path);
       if (!blob) continue;
       const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -48,7 +64,7 @@ Deno.serve(async (req) => {
       if (rpcErr) throw rpcErr;
     }
     return json({ ok: true, arquivados: itens.length, total: parsed.data.anexo_ids.length });
-  } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+  } catch {
+    return json({ error: "Não foi possível guardar os relatórios no Repositório de Envios." }, 500);
   }
 });

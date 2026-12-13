@@ -1072,6 +1072,13 @@
       "when": 1796994095419,
       "tag": "0152_preservar_remocao_vinculo_responsavel",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1797125455567,
+      "tag": "0153_seguranca_processos_saude_competencia",
+      "breakpoints": true
     }
   ]
 }

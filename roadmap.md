@@ -381,3 +381,7 @@
 ## Pedidos de 04/12 — anexos e PSA
 - [x] Anexos compactos com data e autoria; contrato 2552 conferido com dois arquivos reais, sem gravações e sem erros na tela.
 - [x] PSA permite selecionar 2027 mantendo novembro/dezembro; feriados nacionais de novembro, municipal de dezembro e lista anual de Manaus/AM conferidos. Cinco testes aprovados; somente prévia, sem publicação.
+
+## Revisão de segurança (13/12/2026)
+- [x] Sete alertas selecionados corrigidos (texto editado do relatório, link temporário do fechamento, arquivamento de administradoras, primeira competência, agenda cirúrgica, total de atendidos, processos de contrato).
+- [ ] Conferir nas telas, com cada perfil: "Enviar fechamento ao Financeiro" (Administradoras) guardando no Repositório de Envios e "Preparar fechamento" abrindo os documentos.
