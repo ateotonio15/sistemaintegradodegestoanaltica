@@ -20,6 +20,7 @@ import { ImportarAdministradorasDialog } from "@/components/dashboard/ImportarAd
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { computeEntradasSaidas, layoutsForEmpresaMes, type EmpresaEntradaSaida } from "@/lib/entradas-saidas-analyzer";
+import { entradasConsolidadasContrato } from "@/lib/movimentacao-quantidade";
 import { conferirInclusoesEmpresa } from "@/lib/inclusoes-vigencia-conferencia";
 import { lerVidasRelatorio, compararVidas, type ComparacaoVidas } from "@/lib/vidas-contrato-comparacao";
 import { EnviarFechamentoFinanceiroDialog } from "@/components/administradoras/EnviarFechamentoFinanceiroDialog";
@@ -915,7 +916,7 @@ export default function DashboardAdministradoras() {
                           </TableCell>
                           <TableCell className="text-center tabular-nums">
                             {es || vig ? (() => {
-                              const ent = (es?.entradas ?? 0) + vig;
+                              const ent = entradasConsolidadasContrato(es?.entradas, vig);
                               return (
                                 <div className="flex flex-col items-center leading-tight" title={vig ? `${es?.entradas ?? 0} fechamento + ${vig} vigência` : undefined}>
                                   <span className={ent > 0 ? "text-success font-semibold" : "text-muted-foreground"}>{ent > 0 ? `+${ent}` : "0"}</span>

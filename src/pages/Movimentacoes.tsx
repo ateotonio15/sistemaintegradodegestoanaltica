@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AcessosPortal } from "@/components/portal/AcessosPortal";
+import { QuantidadeMovimentacoes } from "@/components/movimentacoes/QuantidadeMovimentacoes";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -1279,6 +1280,7 @@ export default function Movimentacoes() {
                   <AcessosPortal />
                 </DialogContent>
               </Dialog>}
+              <QuantidadeMovimentacoes empresas={empresas} mesInicial={filterMes} meses={mesesOptions} />
             </div>
           </CardContent>
         </Card>
