@@ -2,6 +2,7 @@
 ## Quantidade de movimentações por contrato e mês — 14/12
 - [x] Botão junto dos filtros com consulta mensal, busca por contrato/empresa e regra compartilhada com Administradoras, sem gravar dados.
 - [x] Quatro testes aprovados; janela abriu e carregou sem erro na sessão atual, busca conferida no computador e celular. Resultados não calculados identificados sem inventar quantidades.
+- [x] Visual no padrão SIGA: resumo dos resultados filtrados, filtros e cálculo organizados, tabela com números destacados e rolagem interna. Regras preservadas; sete testes aprovados e AXES conferida com 1 entrada, 2 saídas e 3 movimentações, comparação e retorno à lista, no computador e celular, sem gravar resultados.
 ## Com cópia nos acessos do Portal — 14/12
 - [x] Campo opcional abaixo de “E-mail de destino”, salvo por contrato com as permissões existentes; envio individual/lote usa o Cc salvo, e grupos usam o contrato principal.
 - [x] Campo e validação conferidos no computador/celular; salvamento/reabertura com respostas interceptadas, sem alterar acessos reais. 25 testes aprovados e envio atualizado disponibilizado, sem disparar e-mails.
