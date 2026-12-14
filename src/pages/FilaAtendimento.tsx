@@ -387,7 +387,7 @@ export default function FilaAtendimento() {
                       }
                     }}
                   />
-                  <Button onClick={enviarResposta} disabled={sendingReply || (!replyText.trim() && pendingImages.length === 0)} size="icon">
+                  <Button onClick={enviarResposta} disabled={sendingReply || (!replyText.trim() && pendingImages.length === 0)} size="icon" aria-label="Enviar resposta">
                     {sendingReply ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                   </Button>
                 </div>
