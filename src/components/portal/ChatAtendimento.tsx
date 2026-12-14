@@ -26,6 +26,7 @@ import ReactMarkdown from "react-markdown";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { Ticks, statusFromMsg } from "@/components/atendimentos/Ticks";
+import { setorFilaAtendimento } from "@/lib/atendimento-setor";
 
 type ChatMsg =
   | { key: string; role: "user"; text: string; at?: string; lida_em?: string | null }
@@ -34,16 +35,10 @@ type ChatMsg =
 
 const setorLabel: Record<string, string> = {
   cadastro: "Cadastro",
-  relacionamento: "Relacionamento",
-  financeiro: "Financeiro",
 };
 
 const setorClasses: Record<string, string> = {
   cadastro: "bg-primary/10 text-primary border-primary/20",
-  relacionamento:
-    "bg-[hsl(var(--info)/0.12)] text-[hsl(var(--info))] border-[hsl(var(--info)/0.25)]",
-  financeiro:
-    "bg-[hsl(var(--warning)/0.14)] text-[hsl(var(--warning))] border-[hsl(var(--warning)/0.3)]",
 };
 
 const statusMeta: Record<string, { label: string; className: string }> = {
@@ -152,8 +147,7 @@ export function ChatAtendimento() {
                 Nenhuma conversa por aqui ainda
               </p>
               <p className="text-xs text-muted-foreground max-w-xs">
-                Inicie uma nova conversa e nossa IA encaminha sua solicitação para o setor
-                responsável.
+                Inicie uma nova conversa e sua solicitação será encaminhada ao Cadastro.
               </p>
               <Button size="sm" className="mt-2 gap-1.5" onClick={() => setMode({ kind: "new" })}>
                 <Plus className="h-4 w-4" />
@@ -257,7 +251,6 @@ function ConversaDialog({
   const [loading, setLoading] = useState(false);
   const [currentAtdId, setCurrentAtdId] = useState<string | null>(null);
   const [currentSetor, setCurrentSetor] = useState<string | null>(null);
-  const [setorEscolhido, setSetorEscolhido] = useState<string | null>(null);
   const [pendingImages, setPendingImages] = useState<{ url: string; name: string }[]>([]);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -276,12 +269,11 @@ function ConversaDialog({
           key: "greet",
           role: "assistant",
           text:
-            "Olá! Descreva sua solicitação e eu encaminho para o setor certo (Cadastro, Relacionamento ou Financeiro).",
+            "Olá! Descreva sua solicitação e ela será encaminhada ao Cadastro.",
         },
       ]);
       setCurrentAtdId(null);
       setCurrentSetor(null);
-      setSetorEscolhido(null);
     } else if (atendimento) {
       setCurrentAtdId(atendimento.id);
       setCurrentSetor(atendimento.setor_destino);
@@ -452,13 +444,12 @@ function ConversaDialog({
             mensagem: mensagemClass,
             empresa_id: empresaId,
             mensagem_completa: body,
-            setor: setorEscolhido ?? undefined,
           },
         });
         if (error) throw error;
         if ((data as any)?.error) throw new Error((data as any).error);
         const atdId = (data as any).atendimento_id as string | undefined;
-        const setor = (data as any).setor_destino as string | undefined;
+        const setor = setorFilaAtendimento((data as any)?.setor_destino);
         setMessages((m) => [
           ...m,
           {
@@ -635,7 +626,7 @@ function ConversaDialog({
               </div>
               <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-sm bg-card border border-border/60 px-4 py-2 text-sm text-muted-foreground shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                {currentAtdId ? "Enviando..." : "Analisando sua solicitação..."}
+                {currentAtdId ? "Enviando..." : "Registrando sua solicitação..."}
               </div>
             </div>
           )}
@@ -649,38 +640,6 @@ function ConversaDialog({
           </div>
         ) : (
         <div className="bg-background p-3">
-          {isNew && !currentAtdId && (
-            <div className="mb-2 flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-[11px] font-medium text-muted-foreground">
-                Setor destino:
-              </span>
-              {[
-                { v: null as string | null, label: "Automático" },
-                { v: "cadastro", label: "Cadastro" },
-                { v: "relacionamento", label: "Relacionamento" },
-                { v: "financeiro", label: "Financeiro" },
-              ].map((o) => {
-                const ativo = setorEscolhido === o.v;
-                return (
-                  <button
-                    key={o.label}
-                    type="button"
-                    onClick={() => setSetorEscolhido(o.v)}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                      ativo
-                        ? o.v
-                          ? setorClasses[o.v]
-                          : "bg-primary/10 text-primary border-primary/20"
-                        : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted",
-                    )}
-                  >
-                    {o.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
           {pendingImages.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
               {pendingImages.map((img, i) => (

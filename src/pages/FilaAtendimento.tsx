@@ -4,12 +4,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Loader2, ArrowRightLeft, CheckCircle2, PlayCircle, Send, Paperclip, X as XIcon } from "lucide-react";
+import { Loader2, CheckCircle2, PlayCircle, Send, Paperclip, X as XIcon } from "lucide-react";
 import { useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { MensagemBody } from "@/components/atendimentos/MensagemBody";
@@ -40,8 +38,6 @@ interface Redirecionamento {
   redirecionado_por: string;
 }
 
-const SETORES: Setor[] = ["cadastro", "relacionamento", "financeiro"];
-
 const statusBadge = (s: Status) => {
   const map: Record<Status, { label: string; variant: "default" | "secondary" | "outline" }> = {
     aberto: { label: "Aberto", variant: "default" },
@@ -54,10 +50,7 @@ const statusBadge = (s: Status) => {
 export default function FilaAtendimento() {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const [tab, setTab] = useState<Setor>("cadastro");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [redirectSetor, setRedirectSetor] = useState<Setor | "">("");
-  const [redirectObs, setRedirectObs] = useState("");
   const [saving, setSaving] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
@@ -178,22 +171,18 @@ export default function FilaAtendimento() {
   }
 
   const filtered = useMemo(() => {
-    const list = (atendimentos ?? []).filter((a) => a.setor_destino === tab);
     const order: Record<Status, number> = { aberto: 0, em_andamento: 1, resolvido: 2 };
-    return [...list].sort((a, b) => {
+    return [...(atendimentos ?? [])].sort((a, b) => {
       const s = order[a.status] - order[b.status];
       if (s !== 0) return s;
       return new Date(b.criado_em).getTime() - new Date(a.criado_em).getTime();
     });
-  }, [atendimentos, tab]);
-
-  const counts = useMemo(() => {
-    const c: Record<Setor, number> = { cadastro: 0, relacionamento: 0, financeiro: 0 };
-    (atendimentos ?? []).forEach((a) => {
-      if (a.status === "aberto") c[a.setor_destino] = (c[a.setor_destino] ?? 0) + 1;
-    });
-    return c;
   }, [atendimentos]);
+
+  const abertos = useMemo(
+    () => (atendimentos ?? []).filter((a) => a.status === "aberto").length,
+    [atendimentos],
+  );
 
   async function atualizarStatus(novo: Status) {
     if (!selected) return;
@@ -208,120 +197,67 @@ export default function FilaAtendimento() {
     qc.invalidateQueries({ queryKey: ["fila-atendimentos"] });
   }
 
-  async function redirecionar() {
-    if (!selected || !redirectSetor) return;
-    if (redirectSetor === selected.setor_destino) {
-      return toast.error("Selecione um setor diferente do atual.");
-    }
-    setSaving(true);
-    const { data: userData } = await supabase.auth.getUser();
-    const uid = userData.user?.id;
-    if (!uid) {
-      setSaving(false);
-      return toast.error("Sessão expirada.");
-    }
-    const setorDe = selected.setor_destino;
-    const { error: histErr } = await supabase.from("atendimentos_redirecionamentos").insert({
-      atendimento_id: selected.id,
-      setor_de: setorDe,
-      setor_para: redirectSetor,
-      redirecionado_por: uid,
-      observacao: redirectObs || null,
-    });
-    if (histErr) {
-      setSaving(false);
-      return toast.error(histErr.message);
-    }
-    const { error: updErr } = await supabase
-      .from("atendimentos")
-      .update({ setor_destino: redirectSetor })
-      .eq("id", selected.id);
-    setSaving(false);
-    if (updErr) return toast.error(updErr.message);
-    toast.success(`Redirecionado para ${redirectSetor}`);
-    setRedirectSetor("");
-    setRedirectObs("");
-    qc.invalidateQueries({ queryKey: ["fila-atendimentos"] });
-    qc.invalidateQueries({ queryKey: ["atendimento-historico", selected.id] });
-    setTab(redirectSetor as Setor);
-    setSelectedId(null);
-  }
-
   return (
     <div className="container mx-auto p-6 space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Fila de Atendimento</h1>
         <p className="text-muted-foreground text-sm">
-          Atendimentos recebidos das empresas, organizados por setor.
+          Atendimentos recebidos das empresas e direcionados ao Cadastro.
         </p>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Setor)}>
-        <TabsList>
-          {SETORES.map((s) => (
-            <TabsTrigger key={s} value={s} className="capitalize">
-              {s}
-              {counts[s] > 0 && (
-                <Badge variant="destructive" className="ml-2">{counts[s]}</Badge>
-              )}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-
-        {SETORES.map((s) => (
-          <TabsContent key={s} value={s} className="mt-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="capitalize text-base">Setor: {s}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {isLoading ? (
-                  <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
-                  </div>
-                ) : filtered.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Nenhum atendimento neste setor.</p>
-                ) : (
-                  <div className="divide-y">
-                    {filtered.map((a) => {
-                      const b = statusBadge(a.status);
-                      return (
-                        <button
-                          key={a.id}
-                          onClick={() => setSelectedId(a.id)}
-                          className="w-full text-left py-3 px-2 hover:bg-muted/50 transition-colors rounded"
-                        >
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 mb-1">
-                                <span className="font-medium truncate">
-                                  {a.empresas?.nome ?? "Empresa"}
-                                </span>
-                                <Badge variant={b.variant}>{b.label}</Badge>
-                                {a.setor_original !== a.setor_destino && (
-                                  <Badge variant="outline" className="text-xs">
-                                    origem: {a.setor_original}
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="text-sm text-muted-foreground line-clamp-2">
-                                {a.resumo || a.mensagem_original}
-                              </p>
-                            </div>
-                            <span className="text-xs text-muted-foreground whitespace-nowrap">
-                              {new Date(a.criado_em).toLocaleString("pt-BR")}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        ))}
-      </Tabs>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            Cadastro
+            {abertos > 0 && <Badge variant="destructive">{abertos} aberto{abertos > 1 ? "s" : ""}</Badge>}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="flex items-center gap-2 text-muted-foreground text-sm">
+              <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
+            </div>
+          ) : filtered.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum atendimento no Cadastro.</p>
+          ) : (
+            <div className="divide-y">
+              {filtered.map((a) => {
+                const b = statusBadge(a.status);
+                return (
+                  <button
+                    key={a.id}
+                    onClick={() => setSelectedId(a.id)}
+                    className="w-full text-left py-3 px-2 hover:bg-muted/50 transition-colors rounded"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="font-medium truncate">
+                            {a.empresas?.nome ?? "Empresa"}
+                          </span>
+                          <Badge variant={b.variant}>{b.label}</Badge>
+                          {a.setor_original !== a.setor_destino && (
+                            <Badge variant="outline" className="text-xs">
+                              origem: {a.setor_original}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-sm text-muted-foreground line-clamp-2">
+                          {a.resumo || a.mensagem_original}
+                        </p>
+                      </div>
+                      <span className="text-xs text-muted-foreground whitespace-nowrap">
+                        {new Date(a.criado_em).toLocaleString("pt-BR")}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelectedId(null)}>
         <DialogContent className="max-w-2xl">
@@ -464,33 +400,6 @@ export default function FilaAtendimento() {
                 >
                   <CheckCircle2 className="h-4 w-4 mr-1" /> Resolvido
                 </Button>
-              </div>
-
-              <div className="border-t pt-4">
-                <h4 className="text-sm font-semibold mb-2 flex items-center gap-2">
-                  <ArrowRightLeft className="h-4 w-4" /> Redirecionar para outro setor
-                </h4>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Select value={redirectSetor} onValueChange={(v) => setRedirectSetor(v as Setor)}>
-                    <SelectTrigger className="sm:w-56">
-                      <SelectValue placeholder="Selecione o setor" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {SETORES.filter((s) => s !== selected.setor_destino).map((s) => (
-                        <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button onClick={redirecionar} disabled={saving || !redirectSetor}>
-                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Redirecionar"}
-                  </Button>
-                </div>
-                <Textarea
-                  className="mt-2"
-                  placeholder="Observação (opcional)"
-                  value={redirectObs}
-                  onChange={(e) => setRedirectObs(e.target.value)}
-                />
               </div>
 
               {historico && historico.length > 0 && (

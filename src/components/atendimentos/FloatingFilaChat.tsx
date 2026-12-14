@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -105,25 +105,17 @@ export function FloatingFilaChat() {
     }
   }
 
-  const setoresVisiveis = useMemo<Setor[]>(() => {
-    if (role === "financeiro") return ["financeiro"];
-    if (role === "comum" || role === "administradoras") return ["cadastro"];
-    // Admin, executivo, executivo_externo, diretora, visualizacao, enfermeira, vendas, etc.
-    return ["cadastro", "relacionamento", "financeiro"];
-  }, [role]);
-
-  const canShow = !!user && setoresVisiveis.length > 0 && role !== "financeiro";
-
+  const canShow = !!user && role !== "financeiro";
 
   const { data: atendimentos = [] } = useQuery({
-    queryKey: ["floating-fila", setoresVisiveis.join(",")],
+    queryKey: ["floating-fila", "cadastro"],
     enabled: canShow && !!user,
     refetchInterval: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("atendimentos")
         .select("*, empresas:empresa_id (nome)")
-        .in("setor_destino", setoresVisiveis)
+        .eq("setor_destino", "cadastro")
         .order("status", { ascending: true })
         .order("criado_em", { ascending: false })
         .limit(80);
@@ -377,8 +369,7 @@ export function FloatingFilaChat() {
                     <div className="min-w-0">
                       <SheetTitle className="text-base leading-tight">Central de atendimentos</SheetTitle>
                       <SheetDescription className="text-xs mt-0.5 truncate">
-                        Setor{setoresVisiveis.length > 1 ? "es" : ""}:{" "}
-                        <span className="capitalize font-medium text-foreground/80">{setoresVisiveis.join(", ")}</span>
+                        Setor: <span className="font-medium text-foreground/80">Cadastro</span>
                       </SheetDescription>
                     </div>
                   </div>

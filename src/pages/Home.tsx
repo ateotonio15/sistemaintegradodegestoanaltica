@@ -440,7 +440,7 @@ const SHORTCUTS: Shortcut[] = [
   {
     to: "/admin/fila-atendimento",
     label: "Fila de Atendimento",
-    description: "Atendimentos recebidos das empresas por setor",
+    description: "Atendimentos recebidos das empresas pelo Cadastro",
     icon: MessageSquareWarning,
     group: "utilitarios",
     show: (c) => !c.isFinanceiro,
