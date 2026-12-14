@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { MensagemBody } from "@/components/atendimentos/MensagemBody";
 import { Ticks, statusFromMsg } from "@/components/atendimentos/Ticks";
+import { contarConversasComNovidade } from "@/lib/atendimento-notificacoes";
 
 function timeAgo(iso: string) {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -134,6 +135,7 @@ export function FloatingFilaChat() {
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "atendimentos_mensagens" }, () => {
         qc.invalidateQueries({ queryKey: ["floating-mensagens"] });
+        qc.invalidateQueries({ queryKey: ["floating-nao-lidas"] });
       })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
@@ -153,7 +155,27 @@ export function FloatingFilaChat() {
     },
   });
 
-  const abertos = atendimentos.filter((a) => a.status !== "resolvido").length;
+  const { data: mensagensNaoLidas = [] } = useQuery({
+    queryKey: ["floating-nao-lidas", "cadastro"],
+    enabled: canShow && !!user,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("atendimentos_mensagens")
+        .select("atendimento_id, autor_tipo, lida_em, atendimentos!inner(setor_destino)")
+        .eq("autor_tipo", "empresa")
+        .is("lida_em", null)
+        .eq("atendimentos.setor_destino", "cadastro");
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        atendimento_id: string;
+        autor_tipo: "staff" | "empresa";
+        lida_em: string | null;
+      }>;
+    },
+  });
+
+  const novidades = contarConversasComNovidade(atendimentos, mensagensNaoLidas);
   const contagens = {
     todos: atendimentos.length,
     aberto: atendimentos.filter((a) => a.status === "aberto").length,
@@ -171,6 +193,18 @@ export function FloatingFilaChat() {
     );
   });
   const selected = atendimentos.find((a) => a.id === selectedId) ?? null;
+
+  // Ao abrir uma conversa nova, ela deixa de ser uma novidade pendente.
+  useEffect(() => {
+    if (!open || !selected || selected.status !== "aberto") return;
+    (async () => {
+      const { error } = await supabase
+        .from("atendimentos")
+        .update({ status: "em_andamento" })
+        .eq("id", selected.id);
+      if (!error) qc.invalidateQueries({ queryKey: ["floating-fila"] });
+    })();
+  }, [open, selected?.id, selected?.status, qc]);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -236,18 +270,18 @@ export function FloatingFilaChat() {
           "bg-gradient-to-br from-primary via-primary to-primary/80 text-primary-foreground",
           "hover:scale-105 hover:shadow-2xl active:scale-95",
           "ring-1 ring-primary/20",
-          abertos > 0 && "animate-[pulse_2.4s_ease-in-out_infinite]"
+          novidades > 0 && "animate-[pulse_2.4s_ease-in-out_infinite]"
         )}
         title="Central de atendimentos"
         aria-label="Central de atendimentos"
       >
         <MessageSquare className="h-6 w-6 drop-shadow-sm transition-transform group-hover:rotate-[-6deg]" />
-        {abertos > 0 && (
+        {novidades > 0 && (
           <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold px-1.5 ring-2 ring-background shadow-md">
-            {abertos > 99 ? "99+" : abertos}
+            {novidades > 99 ? "99+" : novidades}
           </span>
         )}
-        {abertos > 0 && (
+        {novidades > 0 && (
           <span className="absolute inset-0 rounded-2xl ring-2 ring-primary/40 animate-ping opacity-40 pointer-events-none" />
         )}
       </button>

@@ -101,6 +101,18 @@ export default function FilaAtendimento() {
     [atendimentos, selectedId],
   );
 
+  // Abrir uma conversa nova também remove sua novidade do aviso flutuante.
+  useEffect(() => {
+    if (!selected || selected.status !== "aberto") return;
+    (async () => {
+      const { error } = await supabase
+        .from("atendimentos")
+        .update({ status: "em_andamento" })
+        .eq("id", selected.id);
+      if (!error) qc.invalidateQueries({ queryKey: ["fila-atendimentos"] });
+    })();
+  }, [selected?.id, selected?.status, qc]);
+
   const { data: historico } = useQuery({
     queryKey: ["atendimento-historico", selectedId],
     enabled: !!selectedId,
