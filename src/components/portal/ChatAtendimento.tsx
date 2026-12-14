@@ -705,6 +705,7 @@ function ConversaDialog({
               disabled={loading || (!input.trim() && pendingImages.length === 0)}
               size="icon"
               className="h-9 w-9 shrink-0"
+              aria-label="Enviar mensagem"
             >
               {loading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
