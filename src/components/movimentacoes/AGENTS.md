@@ -3,3 +3,4 @@
 - The closing above the signature can also be overridden for a single send from the "Editar envio" dialog; the override is resolved by one shared helper (supabase/functions/_shared/relatorio-email-layout.ts) used by both preview and server, an empty override removes the closing, and the override never writes back to the template.
 - Administradoras may read active sending templates through RLS; template writes and version history keep their existing permissions, so sending access never implies template management access.
 - Monthly quantity consultation is read-only, reuses Administradoras history and valid vigência inclusions, and shares entry consolidation via movimentacao-quantidade.ts; missing calculations are never presented as zero.
+- Month comparison in the quantity dialog diffs the identifiers of each month's layouts on demand for one contract, never persists, and reports a month without a readable report as not comparable instead of zero.

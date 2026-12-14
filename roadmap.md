@@ -399,3 +399,6 @@
 ## Revisão de segurança (13/12/2026)
 - [x] Sete alertas selecionados corrigidos (texto editado do relatório, link temporário do fechamento, arquivamento de administradoras, primeira competência, agenda cirúrgica, total de atendidos, processos de contrato).
 - [ ] Conferir nas telas, com cada perfil: "Enviar fechamento ao Financeiro" (Administradoras) guardando no Repositório de Envios e "Preparar fechamento" abrindo os documentos.
+
+## Comparação entre meses — 14/12
+- [x] "Comparar meses" por contrato na janela "Quantidade de movimentações" (dois meses anteriores → mês escolhido), somente leitura.

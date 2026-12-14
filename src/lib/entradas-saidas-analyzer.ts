@@ -102,7 +102,8 @@ export async function layoutsForEmpresaMes(empresaId: string, mesRef: string): P
   return refs;
 }
 
-async function cpfsForEmpresaMes(empresaId: string, mesRef: string): Promise<Set<string>> {
+/** Read-only: identifiers found in every layout of the contract in that month. */
+export async function cpfsForEmpresaMes(empresaId: string, mesRef: string): Promise<Set<string>> {
   const acc = new Set<string>();
   const refs = await layoutsForEmpresaMes(empresaId, mesRef);
 
