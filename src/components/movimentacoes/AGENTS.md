@@ -4,3 +4,4 @@
 - Administradoras may read active sending templates through RLS; template writes and version history keep their existing permissions, so sending access never implies template management access.
 - Monthly quantity consultation is read-only, reuses Administradoras history and valid vigência inclusions, and shares entry consolidation via movimentacao-quantidade.ts; missing calculations are never presented as zero.
 - Month comparison in the quantity dialog diffs the identifiers of each month's layouts on demand for one contract, never persists, and reports a month without a readable report as not comparable instead of zero.
+- Contracts without saved Administradoras history are calculated on demand in the quantity dialog (same identifier diff, in memory only, never upserted); reactivations stay blank there because the diff has no adhesion date.
