@@ -33,7 +33,7 @@ export function ComparacaoMeses({ empresa, mes, onVoltar }: { empresa: Empresa; 
       <Button type="button" variant="outline" size="sm" onClick={onVoltar}><ArrowLeft className="mr-2 h-4 w-4" />Voltar para a lista</Button>
       <p className="text-sm font-medium">{empresa.codigo_contrato ?? "—"} — {empresa.nome}</p>
     </div>
-    <p className="text-xs text-muted-foreground">Comparação dos CPFs dos relatórios anexados em cada mês, com a mesma regra de Administradoras. Nada é alterado nem salvo.</p>
+    <p className="text-xs text-muted-foreground">Comparação dos CPFs ou carteirinhas dos relatórios anexados em cada mês, com a mesma regra de Administradoras. Nada é alterado nem salvo.</p>
     {isLoading ? <p role="status">Lendo os relatórios dos três meses...</p> : isError ? <div role="alert">Não foi possível ler os relatórios. <Button type="button" variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div> : data?.map(c => <section key={c.para} className="space-y-2" aria-label={`${formatMesReferencia(c.de)} para ${formatMesReferencia(c.para)}`}>
       <h3 className="text-sm font-semibold">{formatMesReferencia(c.de)} → {formatMesReferencia(c.para)}</h3>
       {c.res ? <>
