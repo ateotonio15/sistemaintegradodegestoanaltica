@@ -101,10 +101,11 @@ Deno.serve(async (req) => {
       const { consulta, origem } = await consultar(cpf, nasc);
       const status = classificar(it.cns, consulta);
       const encontrado = consulta.tipo === "localizado" ? consulta.cns : null;
-      const { data: row } = await admin.from("cpf_validacoes").insert({
+      const { data: row, error: erroHistorico } = await admin.from("cpf_validacoes").insert({
         implantacao_id: implantacaoId, linha: it.linha, beneficiario: it.nome, cpf_mascarado: mascararCpf(cpf), usuario_id: uid,
         chave_consulta: await chave(cpf, nasc), status, origem, cns_anterior: soDigitos(it.cns) || null, cns_encontrado: encontrado, resultado: RESULTADO[status],
       }).select("consultado_em").single();
+      if (erroHistorico) console.error("conferir-cadsus: histórico não gravado", erroHistorico.code); // sem dados do beneficiário
       return { linha: it.linha, status, cns_cadsus: encontrado, origem, consultado_em: row?.consultado_em ?? new Date().toISOString() };
     });
     return json({ resultados });

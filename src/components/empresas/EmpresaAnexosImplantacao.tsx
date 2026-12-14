@@ -157,7 +157,7 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
         </div>
         {!readOnly && (
           <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" className="h-8" disabled={buscando || uploading} onClick={buscarRelatorios}>
+          <Button type="button" size="sm" variant="outline" className="h-8" disabled={buscando || uploading} onClick={buscarRelatorios}>
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${buscando ? "animate-spin" : ""}`} />
             {buscando ? "Buscando relatórios..." : "Buscar relatórios do sistema"}
           </Button>
@@ -219,7 +219,7 @@ export function EmpresaAnexosImplantacao({ empresaId, readOnly, required = true,
                     <Badge variant="outline" className="text-[10px]">{formato}</Badge>
                   </div>
                   {!readOnly && (
-                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleDelete(a)} title="Remover">
+                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleDelete(a)} title="Remover">
                       <Trash2 className="h-3.5 w-3.5 text-destructive" />
                     </Button>
                   )}
