@@ -545,11 +545,7 @@ export default function MeuPainel() {
               </section>
             )}
 
-            {secoes.chat && (
-              <div className="rounded-xl border border-border bg-card overflow-hidden">
-                <ChatAtendimento />
-              </div>
-            )}
+            {secoes.chat && <ChatAtendimento />}
           </div>
         </div>
       </main>

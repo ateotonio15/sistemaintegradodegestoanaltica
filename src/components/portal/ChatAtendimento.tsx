@@ -180,13 +180,11 @@ export function ChatAtendimento() {
   const abertos = (historico ?? []).filter((a) => a.status !== "resolvido").length;
 
   return (
-    <Card className="flex h-[560px] flex-col overflow-hidden border-border/60 shadow-sm">
-      <CardHeader className="flex flex-row items-center gap-3 border-b bg-gradient-to-r from-primary/5 via-transparent to-transparent py-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Headphones className="h-4 w-4" />
-        </div>
+    <Card className="overflow-hidden rounded-xl border-border bg-card shadow-none">
+      <CardHeader className="flex flex-row items-center gap-2 space-y-0 border-b border-border px-4 py-3 md:px-6 md:py-4">
+        <Headphones className="h-4 w-4 shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
-          <CardTitle className="flex items-center gap-2 text-base leading-tight">
+          <CardTitle className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground md:text-sm">
             Atendimento
             {totalRespostasNaoLidas > 0 && (
               <Badge variant="destructive" className="text-[10px]">
@@ -194,7 +192,7 @@ export function ChatAtendimento() {
               </Badge>
             )}
           </CardTitle>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1 text-[11px] font-normal normal-case tracking-normal text-muted-foreground md:text-xs">
             {totalRespostasNaoLidas > 0
               ? `${totalRespostasNaoLidas} resposta${totalRespostasNaoLidas > 1 ? "s" : ""} nova${totalRespostasNaoLidas > 1 ? "s" : ""}`
               : abertos > 0
@@ -202,21 +200,21 @@ export function ChatAtendimento() {
                 : "Fale com nossa equipe"}
           </p>
         </div>
-        <Button size="sm" onClick={() => setMode({ kind: "new" })} className="gap-1.5">
-          <Plus className="h-4 w-4" />
+        <Button size="sm" onClick={() => setMode({ kind: "new" })} className="h-8 shrink-0 gap-1.5 px-3 text-xs">
+          <Plus className="h-3.5 w-3.5" />
           Nova conversa
         </Button>
       </CardHeader>
 
-      <CardContent className="flex flex-1 flex-col gap-0 p-0">
-        <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-          <div className="mb-2 flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <History className="h-3.5 w-3.5" />
+      <CardContent className="p-0">
+        <div className="max-h-[420px] space-y-3 overflow-y-auto px-4 py-4 md:px-6">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <History className="h-3.5 w-3.5 text-primary" />
             Conversas anteriores
           </div>
 
           {(historico?.length ?? 0) === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/70 bg-muted/30 px-6 py-10 text-center">
+            <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/70 bg-muted/20 px-6 py-10 text-center">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <MessageSquare className="h-5 w-5" />
               </div>
