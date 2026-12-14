@@ -1,4 +1,7 @@
 # Roadmap — Primeiro pacote financeiro
+## Com cópia nos acessos do Portal — 14/12
+- [x] Campo opcional abaixo de “E-mail de destino”, salvo por contrato com as permissões existentes; envio individual/lote usa o Cc salvo, e grupos usam o contrato principal.
+- [x] Campo e validação conferidos no computador/celular; salvamento/reabertura com respostas interceptadas, sem alterar acessos reais. 25 testes aprovados e envio atualizado disponibilizado, sem disparar e-mails.
 ## Informações do convite — 14/12
 - [x] Texto, dia e local editáveis em Configurações; informações compartilhadas pela prévia e pelo convite dos usuários, imagem preservada e dia separado do período de exibição.
 - [x] Onze testes aprovados; seleção de dia, texto com quebras de linha, local, prévia no computador/celular e salvamento interceptado conferidos sem alterar o convite real.

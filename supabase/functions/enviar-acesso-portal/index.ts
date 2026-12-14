@@ -7,6 +7,7 @@ import { montarVariaveis, renderizarModelo, temVariavel } from "../_shared/email
 import { montarLayoutRelatorio } from "../_shared/relatorio-email-layout.ts";
 import { montarLinhaRastreio, urlPixelRastreio } from "../_shared/email-rastreamento.ts";
 import { decodificarAnexosEnvioPortal, MAX_ANEXOS_PORTAL, MAX_BYTES_ANEXOS_PORTAL } from "../_shared/portal-email-anexos.ts";
+import { validarCopiaPortal } from "../_shared/portal-email-cc.ts";
 
 // Envia o e-mail de acesso ao Portal (manual + usuário/senha) para uma empresa por chamada.
 const Body = z.object({
@@ -41,7 +42,7 @@ export const handler = async (req: Request) => {
     catch (e) { return json({ error: e instanceof Error ? e.message : "Anexos inválidos" }, 400); }
 
     // Leituras com a permissão de quem envia.
-    const { data: acesso } = await userClient.from("portal_acessos").select("id, usuario, senha_inicial, email_destino").eq("empresa_id", empresa_id).maybeSingle();
+    const { data: acesso } = await userClient.from("portal_acessos").select("id, usuario, senha_inicial, email_destino, cc").eq("empresa_id", empresa_id).maybeSingle();
     if (!acesso?.usuario || !acesso?.senha_inicial) return json({ error: "Usuário e senha não preenchidos" }, 400);
     const { data: emp } = await userClient.from("empresas").select("id, nome, razao_social, codigo_contrato, responsavel_contrato, email_empresa, status_empresa").eq("id", empresa_id).maybeSingle();
     if (!emp || emp.status_empresa !== "Ativa") return json({ error: "Empresa não encontrada ou inativa" }, 400);
@@ -50,6 +51,9 @@ export const handler = async (req: Request) => {
     const bruto = acesso.email_destino?.trim() || (ult?.[0] as any)?.destinatarios || emp.email_empresa || "";
     const para = [...new Set(String(bruto).split(/[,;\s]+/).map(e => e.trim()).filter(e => EMAIL.test(e)))];
     if (!para.length) return json({ error: "Empresa sem e-mail de destino" }, 400);
+    let cc: string[];
+    try { cc = validarCopiaPortal(acesso.cc).filter(email => !para.some(destino => destino.toLowerCase() === email)); }
+    catch (e) { return json({ error: e instanceof Error ? e.message : "Com cópia (Cc) inválido" }, 400); }
 
     // Grupo de contratos: um único e-mail, pelo contrato principal, com os acessos de todos os contratos ativos do grupo.
     const { data: vinc } = await admin.from("grupos_financeiros_contratos").select("grupo_id").eq("empresa_id", empresa_id).eq("ativo", true).limit(1);
@@ -106,7 +110,7 @@ export const handler = async (req: Request) => {
     } catch { /* rastreio nunca bloqueia */ }
     const { html, textoCompleto } = montarLayoutRelatorio(r.corpo, null, { fonte: fonte ?? "Calibri", fechamento: r.fechamento, pixel });
     try {
-      await enviarSmtp({ fromNome: rem?.nome_remetente || "Samel", fromEmail, replyTo, para, cc: [],
+      await enviarSmtp({ fromNome: rem?.nome_remetente || "Samel", fromEmail, replyTo, para, cc,
         bcc: [...new Set([fromEmail, replyTo].filter((e): e is string => !!e && /@/.test(e)))], assunto: r.assunto, html, texto: textoCompleto,
         anexos: [{ nome: "Manual_Portal_Samel.pdf", mime: "application/pdf", conteudo: new Uint8Array(await manual.arrayBuffer()) }, ...anexosAdicionais],
         inline: [{ cid: "assinatura-samel", nome: "assinatura.png", mime, conteudo: assinatura }] });

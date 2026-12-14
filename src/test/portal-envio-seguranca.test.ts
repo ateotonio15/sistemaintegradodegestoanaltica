@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
-const mock = vi.hoisted(() => ({ smtp: vi.fn(), insert: vi.fn(), remove: vi.fn(), clients: vi.fn() }));
+const mock = vi.hoisted(() => ({ smtp: vi.fn(), insert: vi.fn(), remove: vi.fn(), clients: vi.fn(), cc: "" }));
 vi.mock("npm:@supabase/supabase-js@2", () => ({ createClient: mock.clients }));
 vi.mock("npm:@supabase/supabase-js@2/cors", () => ({ corsHeaders: { "Access-Control-Allow-Origin": "*" } }));
 vi.mock("npm:zod@3", async () => ({ z: (await import("zod")).z }));
@@ -10,11 +10,12 @@ const uid = "00000000-0000-4000-8000-000000000001";
 const empresaId = "00000000-0000-4000-8000-000000000002";
 beforeEach(async () => {
   vi.clearAllMocks();
+  mock.cc = "";
   vi.stubGlobal("Deno", { env: { get: () => "https://example.test" }, serve: vi.fn() });
   mock.smtp.mockResolvedValue(undefined);
   const tables: Record<string, unknown> = {
     user_roles: [{ role: "comum" }],
-    portal_acessos: { id: "acesso", usuario: "rh.empresa", senha_inicial: "teste", email_destino: "destino@empresa.test" },
+    portal_acessos: { id: "acesso", usuario: "rh.empresa", senha_inicial: "teste", email_destino: "destino@empresa.test", get cc() { return mock.cc; } },
     empresas: { id: empresaId, nome: "Empresa", codigo_contrato: "673", status_empresa: "Ativa", email_empresa: "fallback@empresa.test" },
     movimentacao_relatorios: [{ destinatarios: "movimentacoes@empresa.test" }],
     config_email_remetente_usuario: null, config_email_relatorios: null,
@@ -56,4 +57,20 @@ it("recusa Word antes de chamar SMTP", async () => {
   expect(response.status).toBe(400);
   expect(mock.smtp).not.toHaveBeenCalled();
   expect(mock.insert).not.toHaveBeenCalled();
+});
+it("envia a cópia salva sem duplicar endereços nem o destinatário principal", async () => {
+  mock.cc = "COPIA@empresa.test; copia@empresa.test, destino@empresa.test\nsegunda@empresa.test";
+  expect((await handler(request())).status).toBe(200);
+  expect(mock.smtp).toHaveBeenCalledWith(expect.objectContaining({ para: ["destino@empresa.test"], cc: ["copia@empresa.test", "segunda@empresa.test"] }));
+});
+it("mantém o envio sem cópia quando o campo está vazio", async () => {
+  await handler(request());
+  expect(mock.smtp).toHaveBeenCalledWith(expect.objectContaining({ cc: [] }));
+});
+it("recusa Cc inválido antes de enviar qualquer mensagem", async () => {
+  mock.cc = "copia@empresa.test, invalido";
+  const response = await handler(request());
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: 'Informe um e-mail válido em "Com cópia (Cc)".' });
+  expect(mock.smtp).not.toHaveBeenCalled();
 });

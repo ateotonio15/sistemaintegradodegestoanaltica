@@ -15,10 +15,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { descreverLeituraEmail, avisoLeituraEmail, type LeituraEmail } from "@/lib/email-leitura";
 import { formatarEnvioRelatorio } from "@/lib/relatorio-envio-historico";
+import { validarCopiaPortal } from "../../../supabase/functions/_shared/portal-email-cc";
 
-type Acesso = { id: string; empresa_id: string; usuario: string; senha_inicial: string; email_destino: string | null; rastreamento_id: string | null; enviado_em: string | null };
+type Acesso = { id: string; empresa_id: string; usuario: string; senha_inicial: string; email_destino: string | null; cc: string; rastreamento_id: string | null; enviado_em: string | null };
 type Empresa = { id: string; nome: string; codigo_contrato: string | null; email_empresa: string | null };
-type Form = { id?: string; empresa_id: string; usuario: string; senha_inicial: string; email_destino: string };
+type Form = { id?: string; empresa_id: string; usuario: string; senha_inicial: string; email_destino: string; cc: string };
 const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
 export function AcessosPortal() {
@@ -112,7 +113,7 @@ export function AcessosPortal() {
     if (error) throw error; return (data ?? []) as Empresa[];
   }});
   const acessos = useQuery({ queryKey: ["portal-acessos"], queryFn: async () => {
-    const { data, error } = await supabase.from("portal_acessos").select("id, empresa_id, usuario, senha_inicial, email_destino, rastreamento_id, enviado_em");
+    const { data, error } = await supabase.from("portal_acessos").select("id, empresa_id, usuario, senha_inicial, email_destino, cc, rastreamento_id, enviado_em");
     if (error) throw error; return (data ?? []) as Acesso[];
   }});
   // Mesmos destinatários usados no último envio de Movimentações; sem envio, o e-mail da empresa.
@@ -171,6 +172,7 @@ export function AcessosPortal() {
     const usuario = f.usuario.trim();
     const senha = f.senha_inicial.trim();
     const email = f.email_destino.trim();
+    const cc = validarCopiaPortal(f.cc).join(", ");
     if ((usuario && !senha) || (!usuario && senha)) throw new Error("Preencha usuário e senha.");
     if (!usuario && !email) throw new Error("Preencha usuário e senha ou um e-mail de destino.");
     if (email) {
@@ -180,7 +182,7 @@ export function AcessosPortal() {
     const padrao = destinos.data?.get(f.empresa_id) || nomes.get(f.empresa_id)?.email_empresa || "";
     const emailSalvo = email && email !== padrao ? email : null;
     const { data: u } = await supabase.auth.getUser();
-    const dados = { empresa_id: f.empresa_id, usuario, senha_inicial: senha, email_destino: emailSalvo, atualizado_em: new Date().toISOString(), atualizado_por: u.user?.id ?? null };
+    const dados = { empresa_id: f.empresa_id, usuario, senha_inicial: senha, email_destino: emailSalvo, cc, atualizado_em: new Date().toISOString(), atualizado_por: u.user?.id ?? null };
     const { error } = f.id ? await supabase.from("portal_acessos").update(dados).eq("id", f.id) : await supabase.from("portal_acessos").insert(dados);
     if (error) throw new Error(error.code === "23505" ? "Essa empresa já tem acesso cadastrado." : error.message);
   }, onSuccess: () => { toast.success("Acesso salvo"); setForm(null); qc.invalidateQueries({ queryKey: ["portal-acessos"] }); }, onError: (e: Error) => toast.error(e.message) });
@@ -274,12 +276,12 @@ export function AcessosPortal() {
               <TableCell>{a?.usuario || <span className="text-muted-foreground">—</span>}</TableCell>
               <TableCell>{!a?.senha_inicial ? <span className="text-muted-foreground">—</span> : <><span className="font-mono">{visiveis.has(a.id) ? a.senha_inicial : "••••••"}</span>
                 <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={visiveis.has(a.id) ? "Ocultar senha" : "Mostrar senha"} onClick={() => alternar(a.id)}>{visiveis.has(a.id) ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</Button></>}</TableCell>
-              <TableCell className="max-w-[240px] truncate text-xs" title={destino}>{destino || <span className="text-muted-foreground">Sem e-mail</span>}</TableCell>
+              <TableCell className="max-w-[240px] text-xs"><p className="truncate" title={destino}>{destino || <span className="text-muted-foreground">Sem e-mail</span>}</p>{a?.cc && <p className="truncate text-muted-foreground" title={a.cc}>Cc: {a.cc}</p>}</TableCell>
               <TableCell>{!a?.enviado_em ? <Badge variant="secondary">Não enviado</Badge> : <div className="space-y-0.5 text-xs">
                 <p>Enviado em {formatarEnvioRelatorio(a.enviado_em)}</p>
                 {visto ? <p className="flex items-center gap-1 font-medium text-primary" title={avisoLeituraEmail(l) ?? undefined}><Eye className="h-3.5 w-3.5" />{visto}</p> : <p className="text-muted-foreground">Abertura não registrada</p>}</div>}</TableCell>
               <TableCell className="text-right whitespace-nowrap">
-                <Button variant="ghost" size="icon" aria-label={`Preencher acesso de ${e.nome}`} onClick={() => setForm({ id: a?.id, empresa_id: e.id, usuario: a?.usuario ?? "", senha_inicial: a?.senha_inicial ?? "", email_destino: destino })}><Pencil className="h-4 w-4" /></Button>
+                <Button variant="ghost" size="icon" aria-label={`Preencher acesso de ${e.nome}`} onClick={() => setForm({ id: a?.id, empresa_id: e.id, usuario: a?.usuario ?? "", senha_inicial: a?.senha_inicial ?? "", email_destino: destino, cc: a?.cc ?? "" })}><Pencil className="h-4 w-4" /></Button>
                 {a?.usuario && a?.senha_inicial && destino && <Button variant="ghost" size="icon" aria-label={`Enviar e-mail do Portal para ${e.nome}`} disabled={!!progresso || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError || enviando.has(e.id)} onClick={() => enviar([alvoDe(e.id, e.nome)])}><Send className="h-4 w-4 text-primary" /></Button>}
                 {a && <Button variant="ghost" size="icon" aria-label="Excluir acesso" onClick={() => { if (window.confirm(`Apagar usuário e senha de ${e.nome}?`)) excluir.mutate(a.id); }}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
               </TableCell>
@@ -296,6 +298,11 @@ export function AcessosPortal() {
           <Label htmlFor="pa-email">E-mail de destino</Label>
           <Input id="pa-email" value={form.email_destino} onChange={e => setForm({ ...form, email_destino: e.target.value })} placeholder="Separe mais de um e-mail com vírgula" />
           <p className="mt-1 text-xs text-muted-foreground">Deixe vazio para usar o e-mail de Movimentações.</p>
+        </div>
+        <div>
+          <Label htmlFor="pa-cc">Com cópia (Cc)</Label>
+          <Input id="pa-cc" value={form.cc} onChange={e => setForm({ ...form, cc: e.target.value })} placeholder="Separe mais de um e-mail com vírgula" />
+          <p className="mt-1 text-xs text-muted-foreground">Opcional. Recebe uma cópia visível do e-mail com os dados de acesso.{envioDe.has(form.empresa_id) && " Em grupos, vale o Cc do contrato principal."}</p>
         </div>
         <p className="text-xs text-muted-foreground">Peça para a empresa trocar a senha no primeiro acesso.</p>
       </div>

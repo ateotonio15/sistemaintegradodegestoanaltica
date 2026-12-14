@@ -6568,6 +6568,7 @@ export type Database = {
         Row: {
           atualizado_em: string
           atualizado_por: string | null
+          cc: string
           criado_em: string
           email_destino: string | null
           empresa_id: string
@@ -6581,6 +6582,7 @@ export type Database = {
         Insert: {
           atualizado_em?: string
           atualizado_por?: string | null
+          cc?: string
           criado_em?: string
           email_destino?: string | null
           empresa_id: string
@@ -6593,6 +6595,7 @@ export type Database = {
         Update: {
           atualizado_em?: string
           atualizado_por?: string | null
+          cc?: string
           criado_em?: string
           email_destino?: string | null
           empresa_id?: string
