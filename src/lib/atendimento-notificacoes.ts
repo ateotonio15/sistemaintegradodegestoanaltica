@@ -24,3 +24,13 @@ export function contarConversasComNovidade(
 
   return ids.size;
 }
+
+/** Agrupa as respostas do Cadastro ainda não lidas pela empresa. */
+export function agruparRespostasNaoLidas(mensagens: MensagemNovidade[]) {
+  const porConversa: Record<string, number> = {};
+  mensagens.forEach((m) => {
+    if (m.autor_tipo !== "staff" || m.lida_em) return;
+    porConversa[m.atendimento_id] = (porConversa[m.atendimento_id] ?? 0) + 1;
+  });
+  return porConversa;
+}

@@ -27,6 +27,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { Ticks, statusFromMsg } from "@/components/atendimentos/Ticks";
 import { setorFilaAtendimento } from "@/lib/atendimento-setor";
+import { agruparRespostasNaoLidas } from "@/lib/atendimento-notificacoes";
 
 type ChatMsg =
   | { key: string; role: "user"; text: string; at?: string; lida_em?: string | null }
@@ -68,12 +69,11 @@ interface AtendimentoHist {
   criado_em: string;
 }
 
-interface MsgHist {
+interface RespostaNaoLida {
   id: string;
   atendimento_id: string;
   autor_tipo: "staff" | "empresa";
-  mensagem: string;
-  criado_em: string;
+  lida_em: string | null;
 }
 
 function fmtDataHora(iso: string) {
@@ -109,6 +109,74 @@ export function ChatAtendimento() {
     },
   });
 
+  const { data: respostasNaoLidas = [] } = useQuery({
+    queryKey: ["portal-respostas-nao-lidas", empresaId],
+    enabled: !!empresaId,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("atendimentos_mensagens")
+        .select("id, atendimento_id, autor_tipo, lida_em, atendimentos!inner(empresa_id)")
+        .eq("autor_tipo", "staff")
+        .is("lida_em", null)
+        .eq("atendimentos.empresa_id", empresaId!);
+      if (error) throw error;
+      return (data ?? []) as RespostaNaoLida[];
+    },
+  });
+
+  const respostasPorConversa = useMemo(
+    () => agruparRespostasNaoLidas(respostasNaoLidas),
+    [respostasNaoLidas],
+  );
+  const totalRespostasNaoLidas = Object.values(respostasPorConversa)
+    .reduce((total, quantidade) => total + quantidade, 0);
+  const historicoIdsRef = useRef<Set<string>>(new Set());
+  const modoRef = useRef<DialogMode>(null);
+
+  useEffect(() => {
+    historicoIdsRef.current = new Set((historico ?? []).map((a) => a.id));
+    modoRef.current = mode;
+  }, [historico, mode]);
+
+  // Avisa assim que o Cadastro responder, mesmo com a conversa fechada.
+  useEffect(() => {
+    if (!empresaId || !user?.id) return;
+    const channel = supabase
+      .channel(`portal-respostas-${empresaId}-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "atendimentos_mensagens", filter: "autor_tipo=eq.staff" },
+        (payload) => {
+          const row = payload.new as { atendimento_id: string };
+          if (!historicoIdsRef.current.has(row.atendimento_id)) return;
+          qc.invalidateQueries({ queryKey: ["portal-respostas-nao-lidas", empresaId] });
+          const aberta = modoRef.current?.kind === "existing"
+            && modoRef.current.atendimentoId === row.atendimento_id;
+          if (!aberta) {
+            toast.info("Nova resposta do Cadastro", {
+              description: "Sua conversa no Atendimento foi respondida.",
+              action: {
+                label: "Ver resposta",
+                onClick: () => setMode({ kind: "existing", atendimentoId: row.atendimento_id }),
+              },
+            });
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "atendimentos_mensagens", filter: "autor_tipo=eq.staff" },
+        (payload) => {
+          const row = payload.new as { atendimento_id: string };
+          if (historicoIdsRef.current.has(row.atendimento_id)) {
+            qc.invalidateQueries({ queryKey: ["portal-respostas-nao-lidas", empresaId] });
+          }
+        },
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [empresaId, user?.id, qc]);
+
   const abertos = (historico ?? []).filter((a) => a.status !== "resolvido").length;
 
   return (
@@ -118,11 +186,20 @@ export function ChatAtendimento() {
           <Headphones className="h-4 w-4" />
         </div>
         <div className="min-w-0 flex-1">
-          <CardTitle className="text-base leading-tight">Atendimento</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-base leading-tight">
+            Atendimento
+            {totalRespostasNaoLidas > 0 && (
+              <Badge variant="destructive" className="text-[10px]">
+                {totalRespostasNaoLidas}
+              </Badge>
+            )}
+          </CardTitle>
           <p className="text-xs text-muted-foreground">
-            {abertos > 0
-              ? `${abertos} conversa${abertos > 1 ? "s" : ""} em aberto`
-              : "Fale com nossa equipe"}
+            {totalRespostasNaoLidas > 0
+              ? `${totalRespostasNaoLidas} resposta${totalRespostasNaoLidas > 1 ? "s" : ""} nova${totalRespostasNaoLidas > 1 ? "s" : ""}`
+              : abertos > 0
+                ? `${abertos} conversa${abertos > 1 ? "s" : ""} em aberto`
+                : "Fale com nossa equipe"}
           </p>
         </div>
         <Button size="sm" onClick={() => setMode({ kind: "new" })} className="gap-1.5">
@@ -188,6 +265,13 @@ export function ChatAtendimento() {
                             <Circle className="h-1.5 w-1.5 fill-current" />
                             {st.label}
                           </Badge>
+                          {(respostasPorConversa[a.id] ?? 0) > 0 && (
+                            <Badge variant="destructive" className="text-[10px] font-medium">
+                              {respostasPorConversa[a.id] > 1
+                                ? `${respostasPorConversa[a.id]} novas respostas`
+                                : "Nova resposta"}
+                            </Badge>
+                          )}
                         </div>
                         <p className="line-clamp-1 text-xs text-muted-foreground">
                           {a.resumo || a.mensagem_original}
@@ -216,6 +300,7 @@ export function ChatAtendimento() {
         historico={historico ?? []}
         userId={user?.id ?? null}
         empresaId={empresaId}
+        onRespostasLidas={() => qc.invalidateQueries({ queryKey: ["portal-respostas-nao-lidas", empresaId] })}
       />
     </Card>
   );
@@ -231,12 +316,14 @@ function ConversaDialog({
   historico,
   userId,
   empresaId,
+  onRespostasLidas,
 }: {
   mode: DialogMode;
   onClose: () => void;
   historico: AtendimentoHist[];
   userId: string | null;
   empresaId: string | null;
+  onRespostasLidas: () => void;
 }) {
   const open = !!mode;
   const isNew = mode?.kind === "new";
@@ -370,8 +457,9 @@ function ConversaDialog({
           unread.includes(m.key) ? ({ ...m, lida_em: nowIso } as ChatMsg) : m,
         ),
       );
+      onRespostasLidas();
     })();
-  }, [open, currentAtdId, messages]);
+  }, [open, currentAtdId, messages, onRespostasLidas]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });

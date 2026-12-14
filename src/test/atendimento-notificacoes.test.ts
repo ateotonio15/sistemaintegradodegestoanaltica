@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contarConversasComNovidade } from "@/lib/atendimento-notificacoes";
+import { agruparRespostasNaoLidas, contarConversasComNovidade } from "@/lib/atendimento-notificacoes";
 
 const andamento = { id: "a", status: "em_andamento" } as const;
 
@@ -29,5 +29,22 @@ describe("aviso de novidades da Fila de Atendimento", () => {
       { atendimento_id: "a", autor_tipo: "empresa", lida_em: null },
       { atendimento_id: "a", autor_tipo: "staff", lida_em: null },
     ])).toBe(2);
+  });
+});
+
+describe("aviso de resposta para a empresa", () => {
+  it("conta somente respostas do Cadastro ainda não lidas", () => {
+    expect(agruparRespostasNaoLidas([
+      { atendimento_id: "a", autor_tipo: "staff", lida_em: null },
+      { atendimento_id: "a", autor_tipo: "staff", lida_em: "2026-12-14T20:00:00Z" },
+      { atendimento_id: "a", autor_tipo: "empresa", lida_em: null },
+      { atendimento_id: "b", autor_tipo: "staff", lida_em: null },
+    ])).toEqual({ a: 1, b: 1 });
+  });
+
+  it("retira o aviso depois que todas as respostas foram lidas", () => {
+    expect(agruparRespostasNaoLidas([
+      { atendimento_id: "a", autor_tipo: "staff", lida_em: "2026-12-14T20:00:00Z" },
+    ])).toEqual({});
   });
 });
