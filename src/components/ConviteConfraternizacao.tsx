@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { chaveSessaoConvite, tempoAteEntradaConvite } from '@/lib/convite-confraternizacao';
 import { useConviteConfig } from '@/hooks/useConviteConfig';
 import { conviteVisivel } from '@/lib/convite-config';
+import { ConviteDetalhes } from '@/components/natal/ConviteDetalhes';
 export function ConviteConfraternizacao({menuLateral='nenhum'}:{menuLateral?:'aberto'|'recolhido'|'nenhum'}){
  const {user,role,isCorretora,isAdminEmpresa}=useAuth();
  const {data: convite}=useConviteConfig();
@@ -80,8 +81,9 @@ export function ConviteConfraternizacao({menuLateral='nenhum'}:{menuLateral?:'ab
   <Dialog open={expanded} onOpenChange={setExpanded}>
    <DialogContent className="max-h-[90dvh] overflow-y-auto">
     <DialogTitle className="break-words">{config.titulo}</DialogTitle>
-    <DialogDescription className="break-words">{config.mensagem}</DialogDescription>
+    <DialogDescription className="sr-only">Informações do convite</DialogDescription>
     {convite?.imagem && <img src={convite.imagem} className="max-h-[65dvh] w-full object-contain" alt={config.titulo}/>}
+    <ConviteDetalhes config={config}/>
    </DialogContent>
   </Dialog>
  </>;

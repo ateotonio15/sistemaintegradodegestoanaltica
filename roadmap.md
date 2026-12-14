@@ -1,4 +1,7 @@
 # Roadmap — Primeiro pacote financeiro
+## Informações do convite — 14/12
+- [x] Texto, dia e local editáveis em Configurações; informações compartilhadas pela prévia e pelo convite dos usuários, imagem preservada e dia separado do período de exibição.
+- [x] Onze testes aprovados; seleção de dia, texto com quebras de linha, local, prévia no computador/celular e salvamento interceptado conferidos sem alterar o convite real.
 ## Conferência CADSUS na Etapa 5 — 12/12
 - [x] Nenhuma integração existia no SIGA; criado serviço isolado no servidor (POST search-cns, sem autenticação exigida) e a função conferir-cadsus, restrita a Admin/Cadastro/Vendas/Diretora; a antiga consulta "oficial" sem provedor foi substituída.
 - [x] CPF/data inválidos não consultados; CNS ausente preenchido; divergência só muda por escolha registrada; não localizado sem CNS inventado; falha técnica = consulta indisponível; lotes de 10 com progresso; "Tentar novamente N" só nas falhas; sem consultas repetidas; faixa única de resumo; histórico com CNS anterior/encontrado/resultado.

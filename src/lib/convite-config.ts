@@ -7,6 +7,7 @@ export const PERFIS_CONVITE = {
 } as const;
 export const conviteSchema = z.object({
  id: z.literal(true), ativo: z.boolean(), titulo: z.string().trim().min(1).max(160), mensagem: z.string().max(500),
+ dia_evento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), local_evento: z.string().trim().max(300).optional(),
  inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), fim: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
  perfis: z.array(z.enum(Object.keys(PERFIS_CONVITE) as [keyof typeof PERFIS_CONVITE, ...(keyof typeof PERFIS_CONVITE)[]])),
  avatar: z.enum(['elfo', 'megafone', 'imagem']), imagem_path: z.string().nullable(), avatar_path: z.string().nullable(),

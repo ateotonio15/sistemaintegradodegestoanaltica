@@ -1093,6 +1093,13 @@
       "when": 1797250882202,
       "tag": "0155_cadsus_status_e_ferias_cadeado",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1797255876930,
+      "tag": "0156_convite_dia_local",
+      "breakpoints": true
     }
   ]
 }

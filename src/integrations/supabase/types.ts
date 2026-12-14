@@ -1370,10 +1370,12 @@ export type Database = {
           atualizado_em: string
           avatar: string
           avatar_path: string | null
+          dia_evento: string | null
           fim: string
           id: boolean
           imagem_path: string | null
           inicio: string
+          local_evento: string
           mensagem: string
           perfis: Database["public"]["Enums"]["app_role"][]
           titulo: string
@@ -1384,10 +1386,12 @@ export type Database = {
           atualizado_em?: string
           avatar?: string
           avatar_path?: string | null
+          dia_evento?: string | null
           fim: string
           id?: boolean
           imagem_path?: string | null
           inicio: string
+          local_evento?: string
           mensagem?: string
           perfis?: Database["public"]["Enums"]["app_role"][]
           titulo: string
@@ -1397,10 +1401,12 @@ export type Database = {
           atualizado_em?: string
           avatar?: string
           avatar_path?: string | null
+          dia_evento?: string | null
           fim?: string
           id?: boolean
           imagem_path?: string | null
           inicio?: string
+          local_evento?: string
           mensagem?: string
           perfis?: Database["public"]["Enums"]["app_role"][]
           titulo?: string
