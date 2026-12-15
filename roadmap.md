@@ -1,4 +1,7 @@
 # Roadmap — Primeiro pacote financeiro
+## Beneficiários por acomodação — 15/12
+- [x] Conferir o resumo de um PDF real e incluir quantidades compactas no Faturamento, somente leitura e com contrato validado.
+- [x] Testes de extração e integração aprovados; consulta real e PDF baixado conferem 2.110 Enfermaria e 60 Apartamento na BIC. Busca existente reaproveita o PDF; apresentação verificada no computador e celular sem alterar dados.
 ## Quantidade de movimentações por contrato e mês — 14/12
 - [x] Botão junto dos filtros com consulta mensal, busca por contrato/empresa e regra compartilhada com Administradoras, sem gravar dados.
 - [x] Quatro testes aprovados; janela abriu e carregou sem erro na sessão atual, busca conferida no computador e celular. Resultados não calculados identificados sem inventar quantidades.

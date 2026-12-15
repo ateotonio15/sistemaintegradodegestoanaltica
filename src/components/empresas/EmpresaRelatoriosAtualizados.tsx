@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Download, FileSpreadsheet, FileText, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { formatDateBR } from "@/lib/date-utils";
+import { chaveBeneficiariosPdf, lerBeneficiariosUltimaPagina } from "@/lib/empresa-beneficiarios-pdf";
 import {
   gerarRelatoriosPortal,
   validarArquivoContrato,
@@ -14,6 +16,7 @@ interface Props {
 }
 
 export function EmpresaRelatoriosAtualizados({ contrato }: Props) {
+  const queryClient = useQueryClient();
   const [arquivos, setArquivos] = useState<ArquivoPortal[]>([]);
   const [buscando, setBuscando] = useState(false);
   const [erro, setErro] = useState("");
@@ -36,12 +39,24 @@ export function EmpresaRelatoriosAtualizados({ contrato }: Props) {
     setBuscando(true);
     setErro("");
     setArquivos([]);
+    await queryClient.resetQueries({ queryKey: chaveBeneficiariosPdf(contrato), exact: true });
+    if (controller.signal.aborted) return;
 
     try {
       const resultado = await gerarRelatoriosPortal(String(contrato).trim(), controller.signal);
       resultado.forEach((arquivo) => validarArquivoContrato(contrato, arquivo, arquivo.nome_arquivo));
       if (controller.signal.aborted) return;
       setArquivos(resultado);
+      const pdf = resultado.find(a => a.tipo === "pdf");
+      if (pdf) {
+        // Reuse the downloaded PDF; a summary failure must not hide valid files.
+        try {
+          const resumo = await lerBeneficiariosUltimaPagina(pdf.blob, String(contrato));
+          if (!controller.signal.aborted) queryClient.setQueryData(chaveBeneficiariosPdf(contrato), resumo);
+        } catch {
+          // The dedicated quantity control allows a new consultation with visible errors.
+        }
+      }
     } catch (e) {
       if (!controller.signal.aborted) {
         setErro(e instanceof Error ? e.message : "Não foi possível buscar os relatórios atualizados.");

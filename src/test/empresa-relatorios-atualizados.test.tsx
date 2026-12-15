@@ -3,6 +3,17 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { EmpresaRelatoriosAtualizados } from "@/components/empresas/EmpresaRelatoriosAtualizados";
 import { gerarRelatoriosPortal } from "@/services/portalEmpresaRelatorios";
 import { supabase } from "@/integrations/supabase/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { chaveBeneficiariosPdf, lerBeneficiariosUltimaPagina } from "@/lib/empresa-beneficiarios-pdf";
+
+vi.mock("@/lib/empresa-beneficiarios-pdf", async (original) => ({
+  ...await original<typeof import("@/lib/empresa-beneficiarios-pdf")>(),
+  lerBeneficiariosUltimaPagina: vi.fn().mockResolvedValue({ modulos: [{ nome: "Master", quantidade: 2 }], impressoEm: null }),
+}));
+
+function renderRelatorios(contrato: string | null, client = new QueryClient()) {
+  return render(<QueryClientProvider client={client}><EmpresaRelatoriosAtualizados contrato={contrato} /></QueryClientProvider>);
+}
 
 vi.mock("@/services/portalEmpresaRelatorios", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/services/portalEmpresaRelatorios")>(),
@@ -42,10 +53,34 @@ afterEach(() => {
 });
 
 describe("relatórios atualizados nos detalhes da empresa", () => {
+  it("reaproveita o PDF do contrato na consulta das quantidades, sem outra geração", async () => {
+    const client = new QueryClient();
+    vi.mocked(gerarRelatoriosPortal).mockResolvedValue([pdf, excel]);
+    renderRelatorios("2490", client);
+    fireEvent.click(screen.getByRole("button", { name: "Buscar relatórios atualizados" }));
+    await waitFor(() => expect(client.getQueryData(chaveBeneficiariosPdf("2490"))).toEqual({ modulos: [{ nome: "Master", quantidade: 2 }], impressoEm: null }));
+    expect(lerBeneficiariosUltimaPagina).toHaveBeenCalledWith(pdf.blob, "2490");
+    expect(gerarRelatoriosPortal).toHaveBeenCalledTimes(1);
+    expect(client.getQueryData(chaveBeneficiariosPdf("2192"))).toBeUndefined();
+  });
+
+  it("não conserva quantidades antigas quando a nova leitura falha, mas mantém arquivos válidos", async () => {
+    const client = new QueryClient();
+    client.setQueryData(chaveBeneficiariosPdf("2490"), { modulos: [{ nome: "Master", quantidade: 900 }] });
+    vi.mocked(gerarRelatoriosPortal).mockResolvedValue([pdf, excel]);
+    vi.mocked(lerBeneficiariosUltimaPagina).mockRejectedValueOnce(new Error("Resumo não identificado"));
+    renderRelatorios("2490", client);
+    fireEvent.click(screen.getByRole("button", { name: "Buscar relatórios atualizados" }));
+    await screen.findByRole("button", { name: "Atualizar relatórios" });
+    expect(client.getQueryData(chaveBeneficiariosPdf("2490"))).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Baixar PDF" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Baixar Excel" })).toBeEnabled();
+  });
+
   it("baixa PDF e Excel do contrato aberto sem gravar nos anexos da implantação", async () => {
     vi.mocked(gerarRelatoriosPortal).mockResolvedValue([pdf, excel]);
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    render(<EmpresaRelatoriosAtualizados contrato="2490" />);
+    renderRelatorios("2490");
 
     fireEvent.click(screen.getByRole("button", { name: "Buscar relatórios atualizados" }));
     await screen.findByRole("button", { name: "Baixar PDF" });
@@ -63,7 +98,7 @@ describe("relatórios atualizados nos detalhes da empresa", () => {
   it("bloqueia o download quando o arquivo retornado é de outro contrato", async () => {
     vi.mocked(gerarRelatoriosPortal).mockResolvedValue([{ ...pdf, nome_arquivo: "Vidas_Contrato_2192_20261207.pdf" }]);
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    render(<EmpresaRelatoriosAtualizados contrato="2490" />);
+    renderRelatorios("2490");
 
     fireEvent.click(screen.getByRole("button", { name: "Buscar relatórios atualizados" }));
     await screen.findByRole("alert");
@@ -74,7 +109,7 @@ describe("relatórios atualizados nos detalhes da empresa", () => {
   });
 
   it("não consulta o sistema interno quando a empresa não tem contrato", async () => {
-    render(<EmpresaRelatoriosAtualizados contrato={null} />);
+    renderRelatorios(null);
     expect(screen.getByRole("button", { name: "Buscar relatórios atualizados" })).toBeDisabled();
     await waitFor(() => expect(gerarRelatoriosPortal).not.toHaveBeenCalled());
   });
