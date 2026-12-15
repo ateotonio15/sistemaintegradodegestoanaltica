@@ -121,3 +121,20 @@ export function calcularPeriodoCobranca(
 export function formatPeriodoCobranca(inicio: Date, fim: Date): string {
   return `${inicio.toLocaleDateString("pt-BR")} à ${fim.toLocaleDateString("pt-BR")}`;
 }
+
+/** Rótulo dos separadores de data no chat, sempre calculado no fuso local. */
+export function formatChatDayLabel(date: string | Date, now: Date = new Date()): string {
+  const day = toISODate(date);
+  if (!day) return "—";
+  if (day === toISODate(now)) return "Hoje";
+
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (day === toISODate(yesterday)) return "Ontem";
+  return formatDateBR(day);
+}
+
+export function formatChatTime(date: string | Date): string {
+  const parsed = parseDateSafe(date);
+  if (!parsed) return "—";
+  return parsed.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
