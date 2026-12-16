@@ -35,6 +35,10 @@ export interface ResultadoArquivosCentral {
   arquivos: ArquivoComposicao[];
   /** Identidade fiscal lida do próprio PDF (null quando não solicitada). */
   identidade: IdentidadeFiscal | null;
+  /** O faturamento composto tem cobrança retroativa (valor ou lançamentos). */
+  temRetroativo: boolean;
+  /** Há devolução no faturamento ou no descritivo da nota. */
+  temDevolucao: boolean;
   contextoDocumento?: { competenciaDescricao: string | null; competenciaMovimentacao: string | null; impedimento: string | null } | null;
 }
 
@@ -160,7 +164,7 @@ export async function validarArquivosCentral(i: {
     identidade = conferirIdentidadeFiscal(texto, i.identidade);
   }
   const { bloco, arquivos, ambiguidade } = await comporFaturamento(i.planilhas, i.cnpjTomador);
-  const vazio = (motivo: string): ResultadoArquivosCentral => ({ leituraOk: false, motivo, valorExcel: null, valorPdf: null, valorServico: null, comparacao: null, tomadorPdf: null, arquivos, identidade, contextoDocumento: null });
+  const vazio = (motivo: string): ResultadoArquivosCentral => ({ leituraOk: false, motivo, valorExcel: null, valorPdf: null, valorServico: null, comparacao: null, tomadorPdf: null, arquivos, identidade, contextoDocumento: null, temRetroativo: false, temDevolucao: false });
   if (!bloco) return vazio(ambiguidade ?? "Composição indeterminada.");
   const naoLidas = Object.entries(SEM_LEITURA_FISCAL).filter(([k]) => c((bloco as any)[k]?.total) !== 0)
     .map(([k, r]) => `${r} ${brl((bloco as any)[k].total)}`);
@@ -186,5 +190,7 @@ export async function validarArquivosCentral(i: {
       ? "Valor do serviço (bruto) não encontrado na NFS-e; o descritivo sozinho não é aceito."
       : "PDF incompleto: tomador ou valores não encontrados.",
     valorExcel, valorPdf, valorServico, comparacao: cmp, tomadorPdf: pdf.tomadorCnpj ?? null, arquivos, identidade,
+    temRetroativo: retro(bloco) !== 0 || (bloco.retroativas?.quantidade ?? 0) > 0,
+    temDevolucao: !!cmp.devolucoes || c(bloco.devolucoes?.total) !== 0 || (bloco.devolucoes?.quantidade ?? 0) > 0,
   };
 }

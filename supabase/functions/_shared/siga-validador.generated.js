@@ -4685,7 +4685,7 @@ async function validarArquivosCentral(i) {
     identidade = conferirIdentidadeFiscal(texto, i.identidade);
   }
   const { bloco, arquivos, ambiguidade } = await comporFaturamento(i.planilhas, i.cnpjTomador);
-  const vazio = (motivo) => ({ leituraOk: false, motivo, valorExcel: null, valorPdf: null, valorServico: null, comparacao: null, tomadorPdf: null, arquivos, identidade, contextoDocumento: null });
+  const vazio = (motivo) => ({ leituraOk: false, motivo, valorExcel: null, valorPdf: null, valorServico: null, comparacao: null, tomadorPdf: null, arquivos, identidade, contextoDocumento: null, temRetroativo: false, temDevolucao: false });
   if (!bloco) return vazio(ambiguidade ?? "Composi\xE7\xE3o indeterminada.");
   const naoLidas = Object.entries(SEM_LEITURA_FISCAL).filter(([k]) => c(bloco[k]?.total) !== 0).map(([k, r]) => `${r} ${brl2(bloco[k].total)}`);
   if (naoLidas.length)
@@ -4711,7 +4711,9 @@ async function validarArquivosCentral(i) {
     comparacao: cmp,
     tomadorPdf: pdf.tomadorCnpj ?? null,
     arquivos,
-    identidade
+    identidade,
+    temRetroativo: retro(bloco) !== 0 || (bloco.retroativas?.quantidade ?? 0) > 0,
+    temDevolucao: !!cmp.devolucoes || c(bloco.devolucoes?.total) !== 0 || (bloco.devolucoes?.quantidade ?? 0) > 0
   };
 }
 export {

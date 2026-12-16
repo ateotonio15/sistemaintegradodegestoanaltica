@@ -4,7 +4,7 @@ import { assertEquals, assert } from "jsr:@std/assert@1";
 import { z } from "npm:zod@3";
 import { processarRecebimento, chaveEntrada, type Adaptador, type Recebimento } from "./nfse-central-processador.ts";
 import { resolverDestino } from "./nfse-central-regras.ts";
-import { CHAVE_FICTICIA, PRESTADOR_FICTICIO, CNPJ_FICTICIO, pdfFicticio, pdfIlegivel, pdfSoInclusaoFicticio, planilhaFicticia, pdfAdesaoFicticio, planilhaAdesaoFicticia } from "./nfse-central-fixtures.ts";
+import { CHAVE_FICTICIA, PRESTADOR_FICTICIO, CNPJ_FICTICIO, pdfFicticio, pdfIlegivel, pdfSoInclusaoFicticio, planilhaFicticia, pdfAdesaoFicticio, planilhaAdesaoFicticia, relatorioClienteFicticio } from "./nfse-central-fixtures.ts";
 
 const MOV = { id: "mov-1", empresa_id: "emp-1" };
 
@@ -75,7 +75,7 @@ const rec = (extra: Partial<Recebimento> = {}): Recebimento => ({
   chave_acesso: CHAVE_FICTICIA, numero_nfse: "123", cnpj_prestador: PRESTADOR_FICTICIO, ...extra,
 });
 
-function fake(opts: { pdf: ArrayBuffer; xls: ArrayBuffer | ArrayBuffer[]; auto?: boolean; revisoes?: string[]; origens?: string[]; tipo?: string; versoes?: number }) {
+function fake(opts: { pdf: ArrayBuffer; xls: ArrayBuffer | ArrayBuffer[]; auto?: boolean; revisoes?: string[]; origens?: string[]; fontes?: (string | null)[]; tipo?: string; versoes?: number }) {
   const xlss = Array.isArray(opts.xls) ? opts.xls : [opts.xls];
   const salvos: Record<string, unknown>[] = [];
   const vinculos: string[] = [];
@@ -83,7 +83,7 @@ function fake(opts: { pdf: ArrayBuffer; xls: ArrayBuffer | ArrayBuffer[]; auto?:
   const revisoes = [...(opts.revisoes ?? ["r1"])];
   const ad: Adaptador = {
     resolverDestino: async () => ({ estado: "aguardando_validacao", motivo: null, destino: MOV }),
-    anexosDaMov: async () => xlss.map((_, i) => ({ id: `x${i + 1}`, mime_type: null, nome_arquivo: `fat${i + 1}.xlsx`, storage_path: `emp-1/mov-1/fat${i + 1}.xlsx`, bucket: "anexos-financeiro", origem: opts.origens?.[i] ?? "normal" })),
+    anexosDaMov: async () => xlss.map((_, i) => ({ id: `x${i + 1}`, mime_type: null, nome_arquivo: `fat${i + 1}.xlsx`, storage_path: `emp-1/mov-1/fat${i + 1}.xlsx`, bucket: "anexos-financeiro", origem: opts.origens?.[i] ?? "normal", relatorio_fonte_id: opts.fontes?.[i] ?? null })),
     revisaoAtual: async () => (revisoes.length > 1 ? revisoes.shift()! : revisoes[0]),
     tipoAnalise: async () => opts.tipo ?? "normal",
     outrasVersoes: async () => opts.versoes ?? 0,
@@ -369,4 +369,38 @@ Deno.test("identidade: DANFSe v2.0 em tabela lê número da NFS-e (não o da DPS
   assertEquals(r.campos.emissao.situacao, "confere");
   const outro = conferirIdentidadeFiscal(t, { chaveAcesso: "13026032284537141000138000000001779026109779221276", numeroNfse: "332965", cnpjPrestador: "84537141000138", cnpjTomador: "02796653000154", emitidaEm: null });
   assertEquals(outro.campos.numero.situacao, "divergente");
+});
+
+const REL = "Relatório do cliente (gerado)";
+
+Deno.test("com relatório do cliente, a nota é conferida por ele e o Excel original não é lido", async () => {
+  const f = fake({ pdf: pdfFicticio(), xls: [await planilhaFicticia(5000), await relatorioClienteFicticio()], origens: ["normal", REL], fontes: [null, "x1"] });
+  assertEquals((await processarRecebimento(rec(), f.ad)).estado, "aprovado_aguardando_liberacao");
+  assertEquals(f.baixados, ["nfse-entrada/fila/nota.pdf", "anexos-financeiro/emp-1/mov-1/fat2.xlsx"]);
+  const s = f.salvos.at(-1)!;
+  assertEquals([s.valor_excel_centavos, s.valor_pdf_centavos, s.diferenca_centavos], [100000, 100000, 0]);
+  assertEquals((s.validacao as any).fonte_faturamento, "relatorio_cliente");
+});
+
+Deno.test("relatório do cliente sozinho (original já excluído) aprova e a movimentação segue em Faturado", async () => {
+  const f = fake({ pdf: pdfFicticio(), xls: await relatorioClienteFicticio(), origens: [REL], fontes: ["apagado"] });
+  assertEquals((await processarRecebimento(rec(), f.ad)).estado, "aprovado_aguardando_liberacao");
+  const d = resolverDestino({ cnpjTomador: CNPJ_FICTICIO, empresas: [{ id: "e1", cnpj: CNPJ_FICTICIO }], pagadores: [],
+    movs: [{ id: "m1", empresa_id: "e1" }], anexos: [{ financeiro_movimentacao_id: "m1", nome_arquivo: "FATURAMENTO X - DEZEMBRO2026.xlsx", origem: REL }] });
+  assertEquals([d.estado, d.destino?.id], ["aguardando_validacao", "m1"]);
+});
+
+Deno.test("sem relatório do cliente, o Excel original continua sendo a fonte", async () => {
+  const f = fake({ pdf: pdfFicticio(), xls: await planilhaFicticia() });
+  await processarRecebimento(rec(), f.ad);
+  assertEquals((f.salvos.at(-1)!.validacao as any).fonte_faturamento, "excel_original");
+});
+
+Deno.test("relatório do cliente com cobrança retroativa não aprova sozinho, mesmo com valores iguais", async () => {
+  const f = fake({ pdf: pdfCom("200,00"), xls: await relatorioClienteFicticio(1000, [["Cobrança Retroativa", 200]]), origens: [REL], fontes: ["x0"], auto: true });
+  const r = await processarRecebimento(rec(), f.ad);
+  assertEquals(r.estado, "validacao_inconclusiva");
+  assert(/cobrança retroativa.*conferência manual/.test(r.motivo ?? ""));
+  assertEquals(f.salvos.at(-1)!.diferenca_centavos, 0);
+  assertEquals(f.vinculos.length, 0);
 });

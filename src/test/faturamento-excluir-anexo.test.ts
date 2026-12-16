@@ -103,7 +103,7 @@ const req = (anexoId: string) =>
     body: JSON.stringify({ anexo_id: anexoId }),
   });
 
-it("exclui o Excel original quando já há relatório e nota fiscal, sem mudar o status", async () => {
+it("exclui o Excel original quando já há relatório, sem mudar o status nem a nota", async () => {
   preparar([original, relatorio, nota]);
   const res = await handler(req(ORIGINAL));
   expect(res.status).toBe(200);
@@ -137,19 +137,12 @@ it("recusa quando a movimentação ainda não tem relatório do cliente", async 
   expect(state.excluidos).toEqual([]);
 });
 
-it("recusa quando a movimentação ainda não tem nota fiscal anexada", async () => {
+it("exclui o original sem nota fiscal anexada, bastando o relatório do cliente", async () => {
   preparar([original, relatorio]);
-  const res = await handler(req(ORIGINAL));
-  expect(res.status).toBe(409);
-  expect((await res.json()).code).toBe("SEM_NOTA_FISCAL");
-  expect(state.excluidos).toEqual([]);
-});
-
-it("aceita a nota fiscal vinda de um recebimento vinculado", async () => {
-  preparar([original, relatorio], [{ id: NOTA, movimentacao_destino_id: MOV, estado: "vinculado" }]);
   const res = await handler(req(ORIGINAL));
   expect(res.status).toBe(200);
   expect(state.excluidos).toEqual([ORIGINAL]);
+  expect(state.anexos.map((a) => a.id)).toEqual([RELATORIO]);
 });
 
 it("devolve 404 para anexo inexistente", async () => {

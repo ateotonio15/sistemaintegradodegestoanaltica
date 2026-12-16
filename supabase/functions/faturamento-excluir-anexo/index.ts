@@ -1,4 +1,5 @@
-// Remove o Excel original da mensalidade depois que o relatório do cliente e a nota fiscal já estão na movimentação.
+// Remove o Excel original da mensalidade depois que o relatório do cliente já está na movimentação
+// (a Central de NFS-e confere a nota pelo relatório, então a nota fiscal não é exigida).
 // Servidor-a-servidor (HMAC, sem CORS). Não altera status, nota fiscal, boleto nem a fila de NFS-e.
 import {
   ApiError, autenticar, bad, db, json, problem, registrarLog, resolverUsuarioFaturamento, sha256hex,
@@ -9,7 +10,6 @@ const BUCKET_PADRAO = "anexos-financeiro";
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RE_ORIGINAL = /^MENSALIDADE_\d+_detalhes\.xlsx$/i;
 const ORIGEM_RELATORIO = "relatório do cliente (gerado)";
-const ORIGEM_NOTA = "central_nfse";
 
 type Anexo = {
   id: string;
@@ -28,18 +28,6 @@ async function temRelatorioDoCliente(movId: string): Promise<boolean> {
     .select("id").eq("financeiro_movimentacao_id", movId).not("relatorio_fonte_id", "is", null);
   if (error) throw new ApiError(500, "ERRO_INTERNO", "Erro interno", "Falha ao consultar os anexos");
   return (data ?? []).length > 0;
-}
-
-/** A nota fiscal já está anexada à movimentação (PDF da Central ou recebimento vinculado)? */
-async function temNotaFiscal(movId: string): Promise<boolean> {
-  const { data: anexos, error } = await db().from("anexos_financeiro")
-    .select("id").eq("financeiro_movimentacao_id", movId).eq("origem", ORIGEM_NOTA);
-  if (error) throw new ApiError(500, "ERRO_INTERNO", "Erro interno", "Falha ao consultar os anexos");
-  if ((anexos ?? []).length > 0) return true;
-  const { data: recebimentos, error: err2 } = await db().from("nfse_recebimentos")
-    .select("id").eq("movimentacao_destino_id", movId).eq("estado", "vinculado");
-  if (err2) throw new ApiError(500, "ERRO_INTERNO", "Erro interno", "Falha ao consultar as notas recebidas");
-  return (recebimentos ?? []).length > 0;
 }
 
 /** Status de faturamento atual, somente leitura, o mesmo da tela e da API. */
@@ -94,14 +82,9 @@ export async function handler(req: Request): Promise<Response> {
       throw new ApiError(409, "SEM_RELATORIO", "Conflito", "A movimentação ainda não tem o relatório do cliente anexado");
     }
 
-    // 4. Precisa haver nota fiscal anexada à movimentação.
-    if (!(await temNotaFiscal(movId))) {
-      throw new ApiError(409, "SEM_NOTA_FISCAL", "Conflito", "A movimentação ainda não tem a nota fiscal anexada");
-    }
-
     const statusAntes = await statusMovimentacao(movId);
 
-    // 5. Mesmo caminho da lixeira da tela: tira o arquivo do bucket e depois a linha.
+    // 4. Mesmo caminho da lixeira da tela: tira o arquivo do bucket e depois a linha.
     //    O espelho em financeiro_arquivos e a fila de NFS-e reagem pelos próprios gatilhos.
     const bucket = anexo.bucket || BUCKET_PADRAO;
     if (anexo.storage_path) {
