@@ -35,6 +35,11 @@ export function decodificarAnexosPortal(anexos: AnexoPortal[]) {
   return arquivos;
 }
 
+/** Formatos que o envio aceita; a tela usa a mesma lista para avisar antes de enviar. */
+export const EXTENSOES_ENVIO_PORTAL = ["pdf", "png", "jpg", "jpeg"];
+export const anexoEnviavelPortal = (nome: string): boolean =>
+  EXTENSOES_ENVIO_PORTAL.includes(nome.split(".").pop()?.toLowerCase() ?? "");
+
 /** Restrição do envio; a consulta dos arquivos já armazenados permanece inalterada. */
 export function decodificarAnexosEnvioPortal(anexos: AnexoPortal[]) {
   const arquivos = decodificarAnexosPortal(anexos);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodificarAnexosEnvioPortal, decodificarAnexosPortal, validarArquivosPortal } from "../../supabase/functions/_shared/portal-email-anexos";
+import { anexoEnviavelPortal, decodificarAnexosEnvioPortal, decodificarAnexosPortal, validarArquivosPortal } from "../../supabase/functions/_shared/portal-email-anexos";
 
 describe("anexos adicionais do Portal", () => {
   it("preserva bytes e formato dos arquivos adicionais", () => {
@@ -46,5 +46,9 @@ describe("formatos permitidos no envio do Portal", () => {
     const pdf = { nome: "a.pdf", base64: btoa("%PDF-1") };
     expect(() => decodificarAnexosEnvioPortal(Array(11).fill(pdf))).toThrow("no máximo 10 anexos");
     expect(() => decodificarAnexosEnvioPortal([{ ...pdf, base64: btoa("%PDF-" + "a".repeat(10 * 1024 * 1024)) }])).toThrow("no máximo 10 MB");
+  });
+  it("a tela reconhece antes do envio os formatos que o servidor recusa", () => {
+    expect(["Manual.pdf", "foto.PNG", "tela.jpg", "tela.jpeg"].every(anexoEnviavelPortal)).toBe(true);
+    expect(["LAYOU INCLUSÃO PORTAL.xlsx", "carta.docx", "nota.txt", "semextensao"].some(anexoEnviavelPortal)).toBe(false);
   });
 });
