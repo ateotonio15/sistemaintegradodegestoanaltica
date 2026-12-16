@@ -1114,6 +1114,13 @@
       "when": 1797280326570,
       "tag": "0158_direcionar_atendimentos_ao_cadastro",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1797449313391,
+      "tag": "0159_relatorio_cliente_herda_lote",
+      "breakpoints": true
     }
   ]
 }

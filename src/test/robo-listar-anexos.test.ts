@@ -7,7 +7,7 @@ vi.mock("../../supabase/functions/_shared/robo-faturamento.ts", () => {
   }
   const anexos = [
     { id: "original", financeiro_movimentacao_id: "mov", nome_arquivo: "mensalidade.xlsx", created_at: "2026-12-01", origem: "normal", lote: "L-1", competencia_cobranca: "2026-12", tamanho_bytes: 100, relatorio_fonte_id: null },
-    { id: "relatorio", financeiro_movimentacao_id: "mov", nome_arquivo: "FATURAMENTO.xlsx", created_at: "2026-12-02", origem: "Relatório do cliente (gerado)", lote: null, competencia_cobranca: null, tamanho_bytes: 90, relatorio_fonte_id: "original" },
+    { id: "relatorio", financeiro_movimentacao_id: "mov", nome_arquivo: "FATURAMENTO.xlsx", created_at: "2026-12-02", origem: "Relatório do cliente (gerado)", lote: "L-1", competencia_cobranca: "2026-12", tamanho_bytes: 90, relatorio_fonte_id: "original" },
   ];
   const q: any = {
     select: () => q,
@@ -34,12 +34,12 @@ vi.mock("../../supabase/functions/_shared/robo-faturamento.ts", () => {
 const path = "../../supabase/functions/robo-listar-anexos-faturamento/index.ts";
 const { handler } = await import(/* @vite-ignore */ path);
 
-it("lista original e relatório do cliente com seus lotes", async () => {
+it("relatório do cliente devolve o lote e a competência de cobrança herdados do original", async () => {
   const res = await handler(new Request("https://example.test/robo-listar-anexos-faturamento?codigo_contrato=2194&competencia_movimentacao=2026-11&periodo=25-30"));
   expect(res.status).toBe(200);
   const body = await res.json();
   expect(body.data[0].anexos).toEqual([
     expect.objectContaining({ id: "original", tipo: "original", lote: "L-1", origem: "normal" }),
-    expect.objectContaining({ id: "relatorio", tipo: "relatorio_cliente", lote: null }),
+    expect.objectContaining({ id: "relatorio", tipo: "relatorio_cliente", lote: "L-1", competencia_cobranca: "2026-12" }),
   ]);
 });
