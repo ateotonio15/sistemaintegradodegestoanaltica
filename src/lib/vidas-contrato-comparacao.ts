@@ -55,3 +55,24 @@ export function compararVidas(periodo: VidaRelatorio[], atualizado: VidaRelatori
     saidas: periodo.filter((v) => !b.has(v.chave)),
   };
 }
+
+export type BaseComparacaoVidas = { tipo: "atualizado" } | { tipo: "mes_seguinte"; mes: string; permiteAtualizado: boolean };
+
+/**
+ * Com o que comparar o relatório de um mês (AAAA-MM): o mês corrente usa o relatório atualizado;
+ * um mês anterior usa o fechamento do mês seguinte. O relatório atualizado só substitui o mês
+ * seguinte quando esse mês é o corrente e ainda não tem fechamento.
+ */
+export function baseComparacaoVidas(mesRef: string, mesAtual: string): BaseComparacaoVidas {
+  if (mesRef >= mesAtual) return { tipo: "atualizado" };
+  const [y, m] = mesRef.split("-").map(Number);
+  const mes = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+  return { tipo: "mes_seguinte", mes, permiteAtualizado: mes >= mesAtual };
+}
+
+const MESES_VIDAS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+/** "2026-10" → "Outubro/2026". */
+export function formatarMesVidas(mesRef: string): string {
+  const [y, m] = mesRef.split("-").map(Number);
+  return `${MESES_VIDAS[m - 1] ?? mesRef}/${y}`;
+}

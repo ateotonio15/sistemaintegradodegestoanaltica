@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import { computeEntradasSaidas, layoutsForEmpresaMes, type EmpresaEntradaSaida } from "@/lib/entradas-saidas-analyzer";
 import { entradasConsolidadasContrato } from "@/lib/movimentacao-quantidade";
 import { conferirInclusoesEmpresa } from "@/lib/inclusoes-vigencia-conferencia";
-import { lerVidasRelatorio, compararVidas, type ComparacaoVidas } from "@/lib/vidas-contrato-comparacao";
+import { lerVidasRelatorio, compararVidas, type ComparacaoVidas, baseComparacaoVidas, formatarMesVidas } from "@/lib/vidas-contrato-comparacao";
 import { EnviarFechamentoFinanceiroDialog } from "@/components/administradoras/EnviarFechamentoFinanceiroDialog";
 import { gerarRelatorioPortal } from "@/services/portalEmpresaRelatorios";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend, LineChart, Line } from "recharts";
@@ -385,8 +385,11 @@ export default function DashboardAdministradoras() {
         total_anterior: vc.res.periodo, total_atual: vc.res.atualizado, calculado_em: new Date().toISOString(),
       }, { onConflict: "empresa_id,mes_referencia" });
       if (e1) throw e1;
-      const { error: e2 } = await supabase.from("empresas").update({ vidas: vc.res.atualizado }).eq("id", vc.empresa.id);
-      if (e2) throw e2;
+      // As vidas ativas do contrato só mudam quando a comparação usou o relatório de hoje
+      if (!vc.mesBase) {
+        const { error: e2 } = await supabase.from("empresas").update({ vidas: vc.res.atualizado }).eq("id", vc.empresa.id);
+        if (e2) throw e2;
+      }
       toast.success("Atualização de vidas salva.");
       queryClient.invalidateQueries();
       setVidasContrato(null);
@@ -394,51 +397,70 @@ export default function DashboardAdministradoras() {
       toast.error("Não foi possível salvar: " + (e?.message ?? String(e)));
     } finally { setSalvandoVidas(false); }
   };
-  const [vidasContrato, setVidasContrato] = useState<{ empresa: Empresa; carregando: boolean; erro?: string; arquivoPeriodo?: string; arquivoAtual?: string; res?: ComparacaoVidas } | null>(null);
+  const [vidasContrato, setVidasContrato] = useState<{ empresa: Empresa; carregando: boolean; erro?: string; arquivoPeriodo?: string; arquivoAtual?: string; mesBase?: string | null; res?: ComparacaoVidas } | null>(null);
+  /** Relatórios de vidas (Excel) do Cadastro de um mês: anexos manuais do fechamento e Repositório de Envios. */
+  const lerVidasCadastroDoMes = async (empresa: Empresa, mesAlvo: string) => {
+    // SOMENTE os anexos colocados manualmente no fechamento do mês
+    // (não usa Faturamento, implantação nem arquivos importados por API)
+    const { data: movs, error } = await supabase.from("movimentacoes").select("id")
+      .eq("empresa_id", empresa.id).eq("mes_referencia", mesAlvo);
+    if (error) throw error;
+    const movIds = (movs ?? []).map((m: any) => m.id);
+    const { data: anexos, error: eAnx } = movIds.length
+      ? await supabase.from("anexos_movimentacao").select("storage_path, nome_arquivo")
+          .in("movimentacao_id", movIds).is("origem_importacao", null)
+      : { data: [], error: null } as any;
+    if (eAnx) throw eAnx;
+    const fontes: any[] = (anexos ?? []).filter((a: any) => /\.xlsx?$/i.test(a.nome_arquivo))
+      .map((a: any) => ({ ...a, bucket: "anexos-movimentacoes" }));
+    // Repositório de Envios: somente arquivos enviados por usuários do Cadastro, versão original do período
+    const { data: repo, error: eRepo } = await supabase.from("envios_empresa_arquivos")
+      .select("bucket, storage_path, nome_arquivo, versao, enviado_por")
+      .eq("empresa_id", empresa.id).eq("competencia", mesAlvo).order("versao", { ascending: true });
+    if (eRepo) throw eRepo;
+    const repoExcel = (repo ?? []).filter((a: any) => /\.xlsx?$/i.test(a.nome_arquivo) && a.enviado_por);
+    if (repoExcel.length) {
+      const ids = [...new Set(repoExcel.map((a: any) => a.enviado_por))];
+      const { data: papeis } = await supabase.from("user_roles").select("user_id").eq("role", "comum").in("user_id", ids);
+      const cadastro = new Set((papeis ?? []).map((p: any) => p.user_id));
+      const doCadastro = repoExcel.find((a: any) => cadastro.has(a.enviado_por));
+      if (doCadastro) fontes.push(doCadastro);
+    }
+    const vidas = new Map<string, ReturnType<typeof lerVidasRelatorio>[number]>();
+    const nomes: string[] = [];
+    for (const f of fontes as any[]) {
+      const { data: blob } = await supabase.storage.from(f.bucket).download(f.storage_path);
+      if (!blob) continue;
+      const lidas = lerVidasRelatorio(await blob.arrayBuffer());
+      if (!lidas.length) continue;
+      lidas.forEach((v) => vidas.set(v.chave, v));
+      nomes.push(f.nome_arquivo);
+    }
+    return { encontrados: fontes.length, vidas: [...vidas.values()], nomes };
+  };
   const recalcularVidasContrato = async (empresa: Empresa) => {
     setVidasContrato({ empresa, carregando: true });
     try {
-      // Período: SOMENTE os anexos colocados manualmente pelo Cadastro no fechamento do mês
-      // (não usa Repositório, Faturamento, implantação nem arquivos importados por API)
-      const { data: movs, error } = await supabase.from("movimentacoes").select("id")
-        .eq("empresa_id", empresa.id).eq("mes_referencia", mesRef);
-      if (error) throw error;
-      const movIds = (movs ?? []).map((m: any) => m.id);
-      const { data: anexos, error: eAnx } = movIds.length
-        ? await supabase.from("anexos_movimentacao").select("storage_path, nome_arquivo")
-            .in("movimentacao_id", movIds).is("origem_importacao", null)
-        : { data: [], error: null } as any;
-      if (eAnx) throw eAnx;
-      const fontes: any[] = (anexos ?? []).filter((a: any) => /\.xlsx?$/i.test(a.nome_arquivo))
-        .map((a: any) => ({ ...a, bucket: "anexos-movimentacoes" }));
-      // Repositório de Envios: somente arquivos enviados por usuários do Cadastro, versão original do período
-      const { data: repo, error: eRepo } = await supabase.from("envios_empresa_arquivos")
-        .select("bucket, storage_path, nome_arquivo, versao, enviado_por")
-        .eq("empresa_id", empresa.id).eq("competencia", mesRef).order("versao", { ascending: true });
-      if (eRepo) throw eRepo;
-      const repoExcel = (repo ?? []).filter((a: any) => /\.xlsx?$/i.test(a.nome_arquivo) && a.enviado_por);
-      if (repoExcel.length) {
-        const ids = [...new Set(repoExcel.map((a: any) => a.enviado_por))];
-        const { data: papeis } = await supabase.from("user_roles").select("user_id").eq("role", "comum").in("user_id", ids);
-        const cadastro = new Set((papeis ?? []).map((p: any) => p.user_id));
-        const doCadastro = repoExcel.find((a: any) => cadastro.has(a.enviado_por));
-        if (doCadastro) fontes.push(doCadastro);
+      const periodo = await lerVidasCadastroDoMes(empresa, mesRef);
+      if (!periodo.encontrados) throw new Error(`Não há relatório de vidas (Excel) do Cadastro deste contrato em ${formatarMesVidas(mesRef)} — nem anexado no fechamento, nem no Repositório de Envios.`);
+      if (!periodo.nomes.length) throw new Error(`Os arquivos anexados em ${formatarMesVidas(mesRef)} não puderam ser lidos como relatório de vidas.`);
+      const hoje = new Date();
+      const mesAtual = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
+      const base = baseComparacaoVidas(mesRef, mesAtual);
+      const arquivoPeriodo = `${formatarMesVidas(mesRef)}: ${periodo.nomes.join(", ")}`;
+      if (base.tipo === "mes_seguinte") {
+        // Mês anterior: compara com o fechamento do mês seguinte, nunca com o relatório de hoje
+        const seguinte = await lerVidasCadastroDoMes(empresa, base.mes);
+        if (seguinte.nomes.length) {
+          const res = compararVidas(periodo.vidas, seguinte.vidas, base.mes);
+          setVidasContrato({ empresa, carregando: false, mesBase: base.mes, arquivoPeriodo, arquivoAtual: `${formatarMesVidas(base.mes)}: ${seguinte.nomes.join(", ")}`, res });
+          return;
+        }
+        if (!base.permiteAtualizado) throw new Error(`Para conferir ${formatarMesVidas(mesRef)} é preciso o relatório de vidas (Excel) do Cadastro de ${formatarMesVidas(base.mes)}, e ele não foi encontrado — nem anexado no fechamento, nem no Repositório de Envios.`);
       }
-      if (!fontes.length) throw new Error("Não há relatório de vidas (Excel) do Cadastro deste contrato no mês escolhido — nem anexado no fechamento, nem no Repositório de Envios.");
-      const vidasPeriodo = new Map<string, ReturnType<typeof lerVidasRelatorio>[number]>();
-      const nomesUsados: string[] = [];
-      for (const f of fontes as any[]) {
-        const { data: blob } = await supabase.storage.from(f.bucket).download(f.storage_path);
-        if (!blob) continue;
-        const lidas = lerVidasRelatorio(await blob.arrayBuffer());
-        if (!lidas.length) continue;
-        lidas.forEach((v) => vidasPeriodo.set(v.chave, v));
-        nomesUsados.push(f.nome_arquivo);
-      }
-      if (!nomesUsados.length) throw new Error("Os arquivos anexados no mês não puderam ser lidos como relatório de vidas.");
       const atual = await gerarRelatorioPortal(empresa.codigo_contrato, "xlsx", new AbortController().signal);
-      const res = compararVidas([...vidasPeriodo.values()], lerVidasRelatorio(await atual.blob.arrayBuffer()), mesRef);
-      setVidasContrato({ empresa, carregando: false, arquivoPeriodo: "Arquivos do Cadastro: " + nomesUsados.join(", "), arquivoAtual: atual.nome_arquivo, res });
+      const res = compararVidas(periodo.vidas, lerVidasRelatorio(await atual.blob.arrayBuffer()), mesRef);
+      setVidasContrato({ empresa, carregando: false, mesBase: null, arquivoPeriodo, arquivoAtual: `Relatório atualizado: ${atual.nome_arquivo}`, res });
     } catch (e: any) {
       setVidasContrato({ empresa, carregando: false, erro: e?.message ?? String(e) });
     }
@@ -606,17 +628,17 @@ export default function DashboardAdministradoras() {
       <Dialog open={!!vidasContrato} onOpenChange={(o) => !o && setVidasContrato(null)}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Recalcular vidas — {vidasContrato?.empresa.codigo_contrato} {vidasContrato?.empresa.nome}</DialogTitle></DialogHeader>
-          {vidasContrato?.carregando && <p className="text-sm text-muted-foreground flex items-center gap-2"><RefreshCw className="h-4 w-4 animate-spin" />Buscando o relatório atualizado no sistema interno...</p>}
+          {vidasContrato?.carregando && <p className="text-sm text-muted-foreground flex items-center gap-2"><RefreshCw className="h-4 w-4 animate-spin" />Buscando os relatórios para a comparação...</p>}
           {vidasContrato?.erro && <p className="text-sm text-destructive">{vidasContrato.erro}</p>}
           {vidasContrato?.res && (
             <div className="space-y-3 text-sm">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <div className="rounded-lg border p-2"><p className="text-[10px] uppercase text-muted-foreground">Vidas no período</p><p className="text-lg font-bold">{vidasContrato.res.periodo}</p></div>
-                <div className="rounded-lg border p-2"><p className="text-[10px] uppercase text-muted-foreground">Vidas atualizado</p><p className="text-lg font-bold">{vidasContrato.res.atualizado}</p></div>
+                <div className="rounded-lg border p-2"><p className="text-[10px] uppercase text-muted-foreground">{vidasContrato.mesBase ? `Vidas em ${formatarMesVidas(mesRef)}` : "Vidas no período"}</p><p className="text-lg font-bold">{vidasContrato.res.periodo}</p></div>
+                <div className="rounded-lg border p-2"><p className="text-[10px] uppercase text-muted-foreground">{vidasContrato.mesBase ? `Vidas em ${formatarMesVidas(vidasContrato.mesBase)}` : "Vidas atualizado"}</p><p className="text-lg font-bold">{vidasContrato.res.atualizado}</p></div>
                 <div className="rounded-lg border p-2"><p className="text-[10px] uppercase text-muted-foreground">Entradas</p><p className="text-lg font-bold text-success">+{vidasContrato.res.entradas.length}</p>{vidasContrato.res.reativacoes?.length > 0 && <p className="text-[10px] text-muted-foreground">+{vidasContrato.res.reativacoes.length} reativação(ões)</p>}</div>
                 <div className="rounded-lg border p-2"><p className="text-[10px] uppercase text-muted-foreground">Saídas</p><p className="text-lg font-bold text-destructive">-{vidasContrato.res.saidas.length}</p></div>
               </div>
-              <p className="text-xs text-muted-foreground">Período: {vidasContrato.arquivoPeriodo} • Atualizado: {vidasContrato.arquivoAtual}</p>
+              <p className="text-xs text-muted-foreground">Comparação: {vidasContrato.arquivoPeriodo} → {vidasContrato.arquivoAtual}</p>
               {[["Entraram", vidasContrato.res.entradas, "text-success"], ["Reativações (adesão antiga — não contam como inclusão)", vidasContrato.res.reativacoes ?? [], "text-warning"], ["Saíram", vidasContrato.res.saidas, "text-destructive"]].map(([t, lista, cor]: any) => lista.length > 0 && (
                 <div key={t}>
                   <p className={`font-semibold ${cor}`}>{t} ({lista.length})</p>
@@ -631,7 +653,9 @@ export default function DashboardAdministradoras() {
                 </div>
               ))}
               <div className="flex items-center justify-between gap-2 border-t pt-3">
-                <p className="text-xs text-muted-foreground">Ao salvar, as vidas ativas passam a {vidasContrato.res.atualizado} e o mês grava entradas, saídas e reativações.</p>
+                <p className="text-xs text-muted-foreground">{vidasContrato.mesBase
+                  ? `Ao salvar, ${formatarMesVidas(mesRef)} grava entradas, saídas e reativações. As vidas ativas do contrato não mudam.`
+                  : `Ao salvar, as vidas ativas passam a ${vidasContrato.res.atualizado} e o mês grava entradas, saídas e reativações.`}</p>
                 <Button size="sm" disabled={salvandoVidas} onClick={salvarVidasContrato}>{salvandoVidas ? "Salvando..." : "Salvar atualização"}</Button>
               </div>
             </div>
