@@ -124,6 +124,8 @@ export default function Financeiro() {
   const [analiseNotasOrfas, setAnaliseNotasOrfas] = useState<Record<string, import("@/lib/excel-analysis-utils").NotaOrfa[]>>({});
   // Cache de análise no nível do contrato (chave = financeiro_movimentacoes.id).
   // O resultado bruto é compartilhado entre a linha-mãe e todas as linhas de pagadores/substipulantes.
+  const anexosSigPorLinha = useRef<Map<string, string>>(new Map());
+  const analisesEmAndamento = useRef<Set<string>>(new Set());
   const motherAnalysisCache = useRef<Map<string, {
     key: string;
     resultados: import("@/lib/excel-analysis-utils").AnaliseResultado[];
@@ -1730,6 +1732,7 @@ export default function Financeiro() {
       setExpandedRowId(null);
       return;
     }
+    anexosSigPorLinha.current.delete(key);
     setExpandedRowId(key);
     await runAnalise(row);
   };
@@ -1742,6 +1745,7 @@ export default function Financeiro() {
   // movimentação mudarem (upload/exclusão logo após a linha ter sido aberta).
   // Antes, se o usuário abria a linha antes do upload concluir, a análise
   // ficava travada em "Nenhum Excel anexado" até clicar em Reanalisar.
+  const linhaAbertaDisponivel = !!expandedRowId && sortedRows.some((r) => (r.rowKey ?? r.id) === expandedRowId);
   useEffect(() => {
     if (!expandedRowId) return;
     const row = sortedRows.find((r) => (r.rowKey ?? r.id) === expandedRowId);
@@ -1752,13 +1756,21 @@ export default function Financeiro() {
       .map((a) => a.storage_path || `${a.nome_arquivo}`)
       .sort()
       .join("|");
-    const cached = motherAnalysisCache.current.get(row.id);
-    const cachedSig = (cached?.key || "").split("::")[0];
-    if (sig !== cachedSig) {
+    // Compara com os anexos vistos na última vez para esta linha. Ao abrir a
+    // linha, a análise já foi disparada pelo clique — aqui só refazemos quando
+    // a lista de anexos realmente muda depois disso.
+    const anterior = anexosSigPorLinha.current.get(expandedRowId);
+    anexosSigPorLinha.current.set(expandedRowId, sig);
+    if (anterior === undefined) {
+      // Linha restaurada já aberta (ex.: ao recarregar a página): analisa uma vez.
+      if (anexosDaLinha.length > 0 && !analisesEmAndamento.current.has(expandedRowId) && !motherAnalysisCache.current.has(row.id)) {
+        runAnalise(row);
+      }
+    } else if (anterior !== sig) {
       runAnalise(row, { force: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandedRowId, anexosMap]);
+  }, [expandedRowId, anexosMap, linhaAbertaDisponivel]);
 
   const handleGerarHistorico = (row: FinanceiroRow, indice?: number) => {
     setHistoricoIndice(indice);
@@ -1996,13 +2008,21 @@ export default function Financeiro() {
     // análise da TEC TOY / TA NA PORTA apenas por estarem no mesmo grupo.
     const blocoCompartilhado = new Map<import("@/lib/excel-analysis-utils").AnalisePorCnpj, boolean>();
 
-    for (const a of xlsAnexos) {
+    // Baixa todas as planilhas ao mesmo tempo; a leitura segue na ordem dos anexos.
+    const downloadsXls = xlsAnexos.map((a) =>
+      supabase.storage
+        .from("anexos-financeiro")
+        .download(a.storage_path!)
+        .then(async ({ data, error }) => {
+          if (error) throw error;
+          return data.arrayBuffer();
+        }),
+    );
+    downloadsXls.forEach((d) => d.catch(() => undefined));
+    for (let ix = 0; ix < xlsAnexos.length; ix++) {
+      const a = xlsAnexos[ix];
       try {
-        const { data, error } = await supabase.storage
-          .from("anexos-financeiro")
-          .download(a.storage_path!);
-        if (error) throw error;
-        const buf = await data.arrayBuffer();
+        const buf = await downloadsXls[ix];
         const hash = await sha256Hex(buf);
         const blocos = await analisarExcelFinanceiroPorCnpj(buf);
         blocos.forEach((b) => {
@@ -2376,6 +2396,7 @@ export default function Financeiro() {
     const cachedRow = analiseResultados[rowKey];
 
     setAnaliseLoading((prev) => ({ ...prev, [rowKey]: true }));
+    analisesEmAndamento.current.add(rowKey);
     try {
       const mother = await computeMotherAnalysis(row, opts);
       if (!mother) return;
@@ -2402,6 +2423,7 @@ export default function Financeiro() {
       setAnaliseNotasOrfas((prev) => ({ ...prev, [rowKey]: [] }));
 
     } finally {
+      analisesEmAndamento.current.delete(rowKey);
       setAnaliseLoading((prev) => (prev[rowKey] ? { ...prev, [rowKey]: false } : prev));
     }
   };

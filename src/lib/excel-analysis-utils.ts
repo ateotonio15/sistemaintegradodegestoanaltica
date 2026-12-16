@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { compactarXlsx } from "./xlsx-compactar";
 import { getForceGroupByNamePatterns } from "@/lib/regras-empresariais";
 import { somarTotalFaturamento } from "@/lib/faturamento-totais";
 
@@ -454,7 +455,7 @@ export async function analisarExcelFinanceiroPorPagador(
   filtro?: FiltroPagador,
 ): Promise<Omit<AnaliseResultado, "pagador">> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer);
+  await wb.xlsx.load(await compactarXlsx(buffer));
   const viaRelCliente = analisarRelatorioCliente(wb);
   if (viaRelCliente) {
     completarCoparticipacaoResumo(wb, viaRelCliente);
@@ -2239,7 +2240,7 @@ export async function analisarExcelFinanceiroPorCnpj(
   buffer: ArrayBuffer,
 ): Promise<AnalisePorCnpj[]> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer);
+  await wb.xlsx.load(await compactarXlsx(buffer));
   const viaRelCliente = analisarRelatorioCliente(wb);
   if (viaRelCliente) return completarCoparticipacaoResumo(wb, viaRelCliente);
 

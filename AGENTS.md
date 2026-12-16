@@ -36,3 +36,5 @@
 - Assinaturas: client-side image stamping (not legal e-signature); placement via `src/lib/assinatura-localizar.ts`; low confidence never auto-signs.
 
 - Security: role helpers answer only for the caller; `dashboard_movimentacoes` wraps `_dashboard_movimentacoes_core` (edit the core); changing contract owner needs a fresh lock unlock; conference e-mails only go to internal or company-registered addresses.
+
+- Billing Excel analysis loads workbooks through `compactarXlsx` (`src/lib/xlsx-compactar.ts`), which streams the zip and drops only worksheet rows without value/formula/inline text, because formatting dragged to row 1,048,576 made ExcelJS take ~50 s and several GB per file; hashes stay on the original bytes, and the Financeiro row effect re-analyses only when the attachment list changes after opening.

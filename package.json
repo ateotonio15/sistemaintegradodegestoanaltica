@@ -53,6 +53,7 @@
     "docx": "^9.16.2",
     "embla-carousel-react": "^8.6.0",
     "exceljs": "^4.4.0",
+    "fflate": "^0.8.4",
     "framer-motion": "^12.38.0",
     "html-to-image": "^1.11.13",
     "input-otp": "^1.4.2",
