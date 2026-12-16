@@ -36,3 +36,4 @@
 - Assinaturas: client-side image stamping (not legal e-signature); placement via `src/lib/assinatura-localizar.ts`; low confidence never auto-signs.
 
 - Security: role helpers answer only for the caller; `dashboard_movimentacoes` wraps `_dashboard_movimentacoes_core` (edit the core); changing contract owner needs a fresh lock unlock; conference e-mails only go to internal or company-registered addresses.
+- Administradoras life recalculation (single contract, bulk button and attachment-change refresh) goes only through `calcularVidasContrato`/`salvarHistoricoVidas` in `src/lib/vidas-contrato-recalculo.ts`, so the three paths can never disagree; a missing Cadastro report throws `RelatorioVidasAusente` and leaves the stored month untouched instead of writing zeros.

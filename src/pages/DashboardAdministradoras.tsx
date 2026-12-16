@@ -19,12 +19,12 @@ import { AnexosViewerDialog } from "@/components/dashboard/AnexosViewerDialog";
 import { ImportarAdministradorasDialog } from "@/components/dashboard/ImportarAdministradorasDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { computeEntradasSaidas, layoutsForEmpresaMes, type EmpresaEntradaSaida } from "@/lib/entradas-saidas-analyzer";
+import { layoutsForEmpresaMes, type EmpresaEntradaSaida } from "@/lib/entradas-saidas-analyzer";
+import { calcularVidasContrato, salvarHistoricoVidas, RelatorioVidasAusente } from "@/lib/vidas-contrato-recalculo";
 import { entradasConsolidadasContrato } from "@/lib/movimentacao-quantidade";
 import { conferirInclusoesEmpresa } from "@/lib/inclusoes-vigencia-conferencia";
-import { lerVidasRelatorio, compararVidas, type ComparacaoVidas, baseComparacaoVidas, formatarMesVidas } from "@/lib/vidas-contrato-comparacao";
+import { type ComparacaoVidas, formatarMesVidas } from "@/lib/vidas-contrato-comparacao";
 import { EnviarFechamentoFinanceiroDialog } from "@/components/administradoras/EnviarFechamentoFinanceiroDialog";
-import { gerarRelatorioPortal } from "@/services/portalEmpresaRelatorios";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend, LineChart, Line } from "recharts";
 import { labelStatusFinanceiro, statusFinanceiroColor, type StatusFinanceiro } from "@/lib/financeiro-utils";
 
@@ -338,15 +338,33 @@ export default function DashboardAdministradoras() {
 
   const [calculando, setCalculando] = useState(false);
   const [progressoCalc, setProgressoCalc] = useState<{ done: number; total: number } | null>(null);
-  const [resumoCalc, setResumoCalc] = useState<{ entradas: number; novas: number; divergencias: number; saidas: number; falhas: number } | null>(null);
+  const [resumoCalc, setResumoCalc] = useState<{ mes: string; bases: string[]; contratos: number; entradas: number; reativacoes: number; novas: number; divergencias: number; saidas: number; falhas: number; semRelatorio: string[]; erros: string[] } | null>(null);
   const handleCalcular = async () => {
     if (empresaIds.length === 0) return;
     setCalculando(true);
     setProgressoCalc({ done: 0, total: empresaIds.length });
     try {
-      const res = await computeEntradasSaidas(empresaIds, mesRef, (done, total) => {
-        setProgressoCalc({ done, total });
-      });
+      // Mesma regra do "Recalcular vidas" de cada contrato: mês anterior x mês seguinte, com reativações
+      const res: ComparacaoVidas[] = [];
+      const bases = new Set<string>();
+      const semRelatorio: string[] = [];
+      const erros: string[] = [];
+      for (let i = 0; i < empresas.length; i++) {
+        const emp = empresas[i];
+        const rotulo = emp.codigo_contrato || emp.nome;
+        try {
+          const r = await calcularVidasContrato(emp, mesRef);
+          if (r) {
+            await salvarHistoricoVidas(emp.id, mesRef, r.res);
+            res.push(r.res);
+            bases.add(r.mesBase ? formatarMesVidas(r.mesBase) : "relatório atualizado");
+          }
+        } catch (err) {
+          if (err instanceof RelatorioVidasAusente) semRelatorio.push(rotulo);
+          else { erros.push(rotulo); console.warn("Recálculo de vidas falhou", rotulo, err); }
+        }
+        setProgressoCalc({ done: i + 1, total: empresas.length });
+      }
       // Conferência de Inclusões por Vigência (não altera o resultado original do fechamento)
       let novas = 0, divergencias = 0, falhas = 0;
       setProgressoCalc({ done: 0, total: empresaIds.length });
@@ -358,9 +376,11 @@ export default function DashboardAdministradoras() {
         setProgressoCalc({ done: i + 1, total: empresaIds.length });
       }
       setResumoCalc({
-        entradas: res.reduce((s, r) => s + r.entradas, 0),
-        saidas: res.reduce((s, r) => s + r.saidas, 0),
-        novas, divergencias, falhas,
+        mes: mesRef, bases: [...bases], contratos: res.length,
+        entradas: res.reduce((s, r) => s + r.entradas.length, 0),
+        reativacoes: res.reduce((s, r) => s + r.reativacoes.length, 0),
+        saidas: res.reduce((s, r) => s + r.saidas.length, 0),
+        novas, divergencias, falhas, semRelatorio, erros,
       });
       queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm"] });
       queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm-6"] });
@@ -379,12 +399,7 @@ export default function DashboardAdministradoras() {
     if (!vc?.res) return;
     setSalvandoVidas(true);
     try {
-      const { error: e1 } = await supabase.from("vidas_historico_administradoras").upsert({
-        empresa_id: vc.empresa.id, mes_referencia: mesRef,
-        entradas: vc.res.entradas.length, saidas: vc.res.saidas.length, reativacoes: vc.res.reativacoes.length,
-        total_anterior: vc.res.periodo, total_atual: vc.res.atualizado, calculado_em: new Date().toISOString(),
-      }, { onConflict: "empresa_id,mes_referencia" });
-      if (e1) throw e1;
+      await salvarHistoricoVidas(vc.empresa.id, mesRef, vc.res);
       // As vidas ativas do contrato só mudam quando a comparação usou o relatório de hoje
       if (!vc.mesBase) {
         const { error: e2 } = await supabase.from("empresas").update({ vidas: vc.res.atualizado }).eq("id", vc.empresa.id);
@@ -398,78 +413,29 @@ export default function DashboardAdministradoras() {
     } finally { setSalvandoVidas(false); }
   };
   const [vidasContrato, setVidasContrato] = useState<{ empresa: Empresa; carregando: boolean; erro?: string; arquivoPeriodo?: string; arquivoAtual?: string; mesBase?: string | null; res?: ComparacaoVidas } | null>(null);
-  /** Relatórios de vidas (Excel) do Cadastro de um mês: anexos manuais do fechamento e Repositório de Envios. */
-  const lerVidasCadastroDoMes = async (empresa: Empresa, mesAlvo: string) => {
-    // SOMENTE os anexos colocados manualmente no fechamento do mês
-    // (não usa Faturamento, implantação nem arquivos importados por API)
-    const { data: movs, error } = await supabase.from("movimentacoes").select("id")
-      .eq("empresa_id", empresa.id).eq("mes_referencia", mesAlvo);
-    if (error) throw error;
-    const movIds = (movs ?? []).map((m: any) => m.id);
-    const { data: anexos, error: eAnx } = movIds.length
-      ? await supabase.from("anexos_movimentacao").select("storage_path, nome_arquivo")
-          .in("movimentacao_id", movIds).is("origem_importacao", null)
-      : { data: [], error: null } as any;
-    if (eAnx) throw eAnx;
-    const fontes: any[] = (anexos ?? []).filter((a: any) => /\.xlsx?$/i.test(a.nome_arquivo))
-      .map((a: any) => ({ ...a, bucket: "anexos-movimentacoes" }));
-    // Repositório de Envios: somente arquivos enviados por usuários do Cadastro, versão original do período
-    const { data: repo, error: eRepo } = await supabase.from("envios_empresa_arquivos")
-      .select("bucket, storage_path, nome_arquivo, versao, enviado_por")
-      .eq("empresa_id", empresa.id).eq("competencia", mesAlvo).order("versao", { ascending: true });
-    if (eRepo) throw eRepo;
-    const repoExcel = (repo ?? []).filter((a: any) => /\.xlsx?$/i.test(a.nome_arquivo) && a.enviado_por);
-    if (repoExcel.length) {
-      const ids = [...new Set(repoExcel.map((a: any) => a.enviado_por))];
-      const { data: papeis } = await supabase.from("user_roles").select("user_id").eq("role", "comum").in("user_id", ids);
-      const cadastro = new Set((papeis ?? []).map((p: any) => p.user_id));
-      const doCadastro = repoExcel.find((a: any) => cadastro.has(a.enviado_por));
-      if (doCadastro) fontes.push(doCadastro);
-    }
-    const vidas = new Map<string, ReturnType<typeof lerVidasRelatorio>[number]>();
-    const nomes: string[] = [];
-    for (const f of fontes as any[]) {
-      const { data: blob } = await supabase.storage.from(f.bucket).download(f.storage_path);
-      if (!blob) continue;
-      const lidas = lerVidasRelatorio(await blob.arrayBuffer());
-      if (!lidas.length) continue;
-      lidas.forEach((v) => vidas.set(v.chave, v));
-      nomes.push(f.nome_arquivo);
-    }
-    return { encontrados: fontes.length, vidas: [...vidas.values()], nomes };
-  };
   const recalcularVidasContrato = async (empresa: Empresa) => {
     setVidasContrato({ empresa, carregando: true });
     try {
-      const periodo = await lerVidasCadastroDoMes(empresa, mesRef);
-      if (!periodo.encontrados) throw new Error(`Não há relatório de vidas (Excel) do Cadastro deste contrato em ${formatarMesVidas(mesRef)} — nem anexado no fechamento, nem no Repositório de Envios.`);
-      if (!periodo.nomes.length) throw new Error(`Os arquivos anexados em ${formatarMesVidas(mesRef)} não puderam ser lidos como relatório de vidas.`);
-      const hoje = new Date();
-      const mesAtual = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
-      const base = baseComparacaoVidas(mesRef, mesAtual);
-      const arquivoPeriodo = `${formatarMesVidas(mesRef)}: ${periodo.nomes.join(", ")}`;
-      if (base.tipo === "mes_seguinte") {
-        // Mês anterior: compara com o fechamento do mês seguinte, nunca com o relatório de hoje
-        const seguinte = await lerVidasCadastroDoMes(empresa, base.mes);
-        if (seguinte.nomes.length) {
-          const res = compararVidas(periodo.vidas, seguinte.vidas, base.mes);
-          setVidasContrato({ empresa, carregando: false, mesBase: base.mes, arquivoPeriodo, arquivoAtual: `${formatarMesVidas(base.mes)}: ${seguinte.nomes.join(", ")}`, res });
-          return;
-        }
-        if (!base.permiteAtualizado) throw new Error(`Para conferir ${formatarMesVidas(mesRef)} é preciso o relatório de vidas (Excel) do Cadastro de ${formatarMesVidas(base.mes)}, e ele não foi encontrado — nem anexado no fechamento, nem no Repositório de Envios.`);
-      }
-      const atual = await gerarRelatorioPortal(empresa.codigo_contrato, "xlsx", new AbortController().signal);
-      const res = compararVidas(periodo.vidas, lerVidasRelatorio(await atual.blob.arrayBuffer()), mesRef);
-      setVidasContrato({ empresa, carregando: false, mesBase: null, arquivoPeriodo, arquivoAtual: `Relatório atualizado: ${atual.nome_arquivo}`, res });
+      const r = await calcularVidasContrato(empresa, mesRef);
+      setVidasContrato({ empresa, carregando: false, ...r! });
     } catch (e: any) {
       setVidasContrato({ empresa, carregando: false, erro: e?.message ?? String(e) });
     }
   };
 
+  // Ao mudar anexos, refaz só o que os fechamentos já permitem conferir (sem gerar o relatório de hoje)
   const recomputeEmpresa = async (empresaId: string) => {
-    await computeEntradasSaidas([empresaId], mesRef);
-    queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm"] });
-    queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm-6"] });
+    const emp = empresas.find((e) => e.id === empresaId);
+    if (!emp) return;
+    try {
+      const r = await calcularVidasContrato(emp, mesRef, { usarAtualizado: false });
+      if (!r) return;
+      await salvarHistoricoVidas(emp.id, mesRef, r.res);
+      queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm"] });
+      queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm-6"] });
+    } catch (err) {
+      if (!(err instanceof RelatorioVidasAusente)) console.warn("Recálculo de vidas falhou", err);
+    }
   };
 
 
@@ -576,12 +542,20 @@ export default function DashboardAdministradoras() {
           <DialogHeader><DialogTitle>Recálculo concluído</DialogTitle></DialogHeader>
           {resumoCalc && (
             <div className="space-y-2 text-sm">
+              <p className="text-xs text-muted-foreground">{formatarMesVidas(resumoCalc.mes)}{resumoCalc.bases.length > 0 && ` comparado com ${resumoCalc.bases.join(" e ")}`} · {resumoCalc.contratos} contrato(s) recalculado(s)</p>
               <div className="flex justify-between"><span>Entradas dos fechamentos</span><strong>{resumoCalc.entradas}</strong></div>
+              <div className="flex justify-between"><span>Reativações</span><strong>{resumoCalc.reativacoes}</strong></div>
               <div className="flex justify-between"><span>Novas inclusões por vigência</span><strong className="text-primary">+{resumoCalc.novas}</strong></div>
               <div className="flex justify-between"><span>Saídas</span><strong>{resumoCalc.saidas}</strong></div>
               <div className="flex justify-between border-t pt-2"><span>Entradas consolidadas</span><strong>{resumoCalc.entradas + resumoCalc.novas}</strong></div>
               {resumoCalc.divergencias > 0 && (
                 <p className="rounded-md bg-muted p-2 text-muted-foreground">{resumoCalc.divergencias} com Divergência na Data de Adesão — conferir manualmente.</p>
+              )}
+              {resumoCalc.semRelatorio.length > 0 && (
+                <p className="rounded-md bg-muted p-2 text-muted-foreground">Sem relatório de vidas (Excel) do Cadastro para a comparação — números mantidos: {resumoCalc.semRelatorio.join(", ")}.</p>
+              )}
+              {resumoCalc.erros.length > 0 && (
+                <p className="text-destructive">Não foi possível recalcular: {resumoCalc.erros.join(", ")}.</p>
               )}
               {resumoCalc.falhas > 0 && (
                 <p className="text-destructive">Não foi possível conferir {resumoCalc.falhas} empresa(s).</p>
