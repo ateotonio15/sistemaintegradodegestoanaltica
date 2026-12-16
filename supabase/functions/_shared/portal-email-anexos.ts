@@ -36,7 +36,7 @@ export function decodificarAnexosPortal(anexos: AnexoPortal[]) {
 }
 
 /** Formatos que o envio aceita; a tela usa a mesma lista para avisar antes de enviar. */
-export const EXTENSOES_ENVIO_PORTAL = ["pdf", "png", "jpg", "jpeg"];
+export const EXTENSOES_ENVIO_PORTAL = ["pdf", "png", "jpg", "jpeg", "xlsx", "xls"];
 export const anexoEnviavelPortal = (nome: string): boolean =>
   EXTENSOES_ENVIO_PORTAL.includes(nome.split(".").pop()?.toLowerCase() ?? "");
 
@@ -48,8 +48,11 @@ export function decodificarAnexosEnvioPortal(anexos: AnexoPortal[]) {
     const assinatura = (esperada: number[]) => esperada.every((b, i) => bytes[i] === b);
     const valido = arquivo.mime === "application/pdf" ? assinatura([0x25, 0x50, 0x44, 0x46, 0x2d])
       : arquivo.mime === "image/png" ? assinatura([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-      : arquivo.mime === "image/jpeg" ? assinatura([0xff, 0xd8, 0xff]) : false;
-    if (!valido) throw new Error("O envio aceita somente anexos PDF, PNG e JPG válidos, somando até 10 MB.");
+      : arquivo.mime === "image/jpeg" ? assinatura([0xff, 0xd8, 0xff])
+      // .xlsx é um pacote zip; .xls é o formato binário antigo do Office. Planilhas com macro (.xlsm) seguem recusadas pela extensão.
+      : arquivo.mime === TIPOS_ANEXOS_PORTAL.xlsx ? assinatura([0x50, 0x4b, 0x03, 0x04])
+      : arquivo.mime === TIPOS_ANEXOS_PORTAL.xls ? assinatura([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) : false;
+    if (!valido) throw new Error("O envio aceita somente anexos PDF, Excel, PNG e JPG válidos, somando até 10 MB.");
   }
   return arquivos;
 }
