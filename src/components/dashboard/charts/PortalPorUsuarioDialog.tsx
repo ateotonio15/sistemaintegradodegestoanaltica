@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchVidasOperadoraAgrupado, normalizeNomeStrict } from "@/lib/vidasOperadoraApi";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface Props {
   open: boolean;
@@ -13,13 +14,13 @@ interface Props {
 
 export function PortalPorUsuarioDialog({ open, onOpenChange, empresas, profilesMap }: Props) {
   const linhas = useMemo(() => {
-    const map = new Map<string, { nome: string; portal: number; sem: number; listaPortal: string[]; listaSem: string[] }>();
+    const map = new Map<string, { id: string; nome: string; portal: number; sem: number; listaPortal: string[]; listaSem: string[] }>();
     empresas
       .filter((e) => e.status_empresa === "Ativa")
       .forEach((e) => {
         const id = e.responsavel_user_id ?? "__sem__";
         const nome = e.responsavel_user_id ? profilesMap.get(e.responsavel_user_id) ?? "Usuário" : "Sem responsável";
-        const l = map.get(id) ?? { nome, portal: 0, sem: 0, listaPortal: [] as string[], listaSem: [] as string[] };
+        const l = map.get(id) ?? { id, nome, portal: 0, sem: 0, listaPortal: [] as string[], listaSem: [] as string[] };
         if (e.contrato_via_portal === true) { l.portal++; l.listaPortal.push(e.nome); }
         else { l.sem++; l.listaSem.push(e.nome); }
         map.set(id, l);
@@ -50,6 +51,7 @@ export function PortalPorUsuarioDialog({ open, onOpenChange, empresas, profilesM
   }, [oper]);
   const vidasDe = (nome: string) => vidasPorNome.get(normalizeNomeStrict(nome));
   const [sel, setSel] = useState<{ titulo: string; nomes: string[] } | null>(null);
+  const [abaUsuario, setAbaUsuario] = useState("");
   const abrir = (titulo: string, nomes: string[]) =>
     setSel({ titulo, nomes: [...nomes].sort((a, b) => (a ?? "").localeCompare(b ?? "", "pt-BR")) });
   const Num = ({ v, titulo, nomes, cls = "" }: { v: number; titulo: string; nomes: string[]; cls?: string }) => (
@@ -59,13 +61,17 @@ export function PortalPorUsuarioDialog({ open, onOpenChange, empresas, profilesM
   const todosPortal = linhas.flatMap((l) => l.listaPortal);
   const todosSem = linhas.flatMap((l) => l.listaSem);
   const tot = linhas.reduce((s, l) => ({ portal: s.portal + l.portal, sem: s.sem + l.sem }), { portal: 0, sem: 0 });
+  const usuariosPortal = linhas.filter((l) => l.portal > 0);
+  const abaAtiva = usuariosPortal.some((l) => l.id === abaUsuario) ? abaUsuario : usuariosPortal[0]?.id;
+  const totalVidas = (nomes: string[]) => nomes.reduce((s, n) => s + (vidasDe(n) ?? 0), 0);
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) setSel(null); onOpenChange(v); }}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Contratos por portal — por usuário</DialogTitle>
+          <DialogTitle className="pr-6 text-left">Contratos por portal — por usuário</DialogTitle>
         </DialogHeader>
+        <div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -77,7 +83,7 @@ export function PortalPorUsuarioDialog({ open, onOpenChange, empresas, profilesM
           </TableHeader>
           <TableBody>
             {linhas.map((l) => (
-              <TableRow key={l.nome}>
+              <TableRow key={l.id}>
                 <TableCell className="font-medium">{l.nome}</TableCell>
                 <TableCell className="text-right"><Num v={l.portal} titulo={`${l.nome} — Via portal`} nomes={l.listaPortal} cls="text-primary font-semibold" /></TableCell>
                 <TableCell className="text-right"><Num v={l.sem} titulo={`${l.nome} — Sem portal`} nomes={l.listaSem} /></TableCell>
@@ -92,6 +98,7 @@ export function PortalPorUsuarioDialog({ open, onOpenChange, empresas, profilesM
             </TableRow>
           </TableBody>
         </Table>
+        </div>
         <p className="text-xs text-muted-foreground">Clique em um número para ver as empresas.</p>
         {sel && (
           <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
@@ -116,11 +123,75 @@ export function PortalPorUsuarioDialog({ open, onOpenChange, empresas, profilesM
             </ol>
             {!carregandoVidas && (
               <p className="mt-2 text-right text-xs font-semibold">
-                Total: {sel.nomes.reduce((s, n) => s + (vidasDe(n) ?? 0), 0).toLocaleString("pt-BR")} vidas (Vidas na Operadora)
+                Total: {totalVidas(sel.nomes).toLocaleString("pt-BR")} vidas (Vidas na Operadora)
               </p>
             )}
           </div>
         )}
+
+        <section className="space-y-3 border-t border-border/60 pt-4" aria-label="Relatório de empresas via portal">
+          <div>
+            <h3 className="text-sm font-semibold">Empresas via portal</h3>
+            <p className="text-xs text-muted-foreground">Relatório completo dividido por responsável.</p>
+          </div>
+          {usuariosPortal.length > 0 ? (
+            <Tabs value={abaAtiva} onValueChange={setAbaUsuario} className="space-y-3">
+              <div className="overflow-x-auto pb-1">
+                <TabsList className="h-auto w-max min-w-full justify-start">
+                  {usuariosPortal.map((l) => (
+                    <TabsTrigger key={l.id} value={l.id} className="shrink-0 gap-1.5 whitespace-nowrap">
+                      {l.nome}
+                      <span className="text-xs text-muted-foreground">({l.portal})</span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </div>
+              {usuariosPortal.map((l) => {
+                const nomes = [...l.listaPortal].sort((a, b) => a.localeCompare(b, "pt-BR"));
+                return (
+                  <TabsContent key={l.id} value={l.id} className="mt-0 overflow-hidden rounded-xl border border-border/60">
+                    <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-4 py-3">
+                      <span className="text-sm font-semibold">{l.nome}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {l.portal} {l.portal === 1 ? "empresa" : "empresas"}
+                      </span>
+                    </div>
+                    <div className="max-h-80 overflow-y-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Empresa</TableHead>
+                            <TableHead className="text-right">Vidas na operadora</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {nomes.map((nome, i) => {
+                            const vidas = vidasDe(nome);
+                            return (
+                              <TableRow key={`${nome}-${i}`}>
+                                <TableCell className="py-2.5">{nome}</TableCell>
+                                <TableCell className="whitespace-nowrap py-2.5 text-right tabular-nums">
+                                  {carregandoVidas ? "…" : vidas != null ? vidas.toLocaleString("pt-BR") : <span className="text-xs text-muted-foreground">Não identificado</span>}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    {!carregandoVidas && (
+                      <div className="border-t border-border/60 bg-muted/20 px-4 py-2.5 text-right text-xs font-semibold">
+                        Total: {totalVidas(nomes).toLocaleString("pt-BR")} vidas
+                      </div>
+                    )}
+                  </TabsContent>
+                );
+              })}
+            </Tabs>
+          ) : (
+            <p className="rounded-xl border border-border/60 bg-muted/20 p-4 text-sm text-muted-foreground">Nenhuma empresa via portal.</p>
+          )}
+        </section>
       </DialogContent>
     </Dialog>
   );
