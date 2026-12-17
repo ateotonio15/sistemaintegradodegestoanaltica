@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from "react";
+import { CORRETORAS_ROTULOS } from "@/lib/corretoras-catalogo";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -1464,7 +1465,10 @@ export default function Empresas() {
                       </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Corretora</Label>
-                        <Input value={form.operadora_plano ?? ""} onChange={(e) => setForm({ ...form, operadora_plano: e.target.value })} className="rounded-lg" />
+                        <Input list="corretoras-catalogo" value={form.operadora_plano ?? ""} onChange={(e) => setForm({ ...form, operadora_plano: e.target.value })} placeholder="Digite o nome ou o código" className="rounded-lg" />
+                        <datalist id="corretoras-catalogo">
+                          {CORRETORAS_ROTULOS.map((c) => <option key={c} value={c} />)}
+                        </datalist>
                       </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Vidas Ativas</Label>
