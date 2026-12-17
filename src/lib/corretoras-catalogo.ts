@@ -43,7 +43,7 @@ export const CORRETORAS_CATALOGO: CorretoraCatalogo[] = [
   { codigo: 213, nome: "MAIKON DA SILVA SOUZA EPP" },
   { codigo: 214, nome: "AKI CORRETORA DE SEGUROS LTDA" },
   { codigo: 215, nome: "N SURE FOUNDATION CORRETORA DE SEGUROS LTDA" },
-  { codigo: 223, nome: "HRS AGENCIA E CORRETAGEM DE SEGUROS LTDA" },
+  { codigo: 223, nome: "IWR (HRS)" },
   { codigo: 225, nome: "ZENTAI HOKEN CORRETORA DE SEGUROS LTDA" },
   { codigo: 231, nome: "MARSO CORRETORA DE SEGUROS LTDA" },
   { codigo: 233, nome: "N B LEITE CORRETORA DE SEGUROS" },
