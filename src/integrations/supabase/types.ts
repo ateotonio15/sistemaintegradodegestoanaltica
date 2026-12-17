@@ -8634,6 +8634,14 @@ export type Database = {
         Args: { p_id: string }
         Returns: undefined
       }
+      listar_responsaveis_cadastro: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          display_name: string
+          user_id: string
+          username: string
+        }[]
+      }
       map_implantacao_processo: {
         Args: { p_status: string }
         Returns: {

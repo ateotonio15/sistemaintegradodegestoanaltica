@@ -4,6 +4,17 @@ export type UsuarioResponsavel = {
   username?: string | null;
 };
 
+export function preencherResponsavelNovaEmpresa<T extends { responsavel_user_id?: string | null; responsavel_contrato?: string | null; tipo_contrato?: string }>(
+  form: T,
+  contexto: { userId: string | null; role: string | null; editingId: string | null },
+  cadastro: UsuarioResponsavel[],
+): T {
+  if (contexto.editingId || contexto.role !== "comum" || form.responsavel_user_id || form.tipo_contrato === "ADMINISTRADORA") return form;
+  const criador = cadastro.find((usuario) => usuario.user_id === contexto.userId);
+  if (!criador) return form;
+  return { ...form, responsavel_user_id: criador.user_id, responsavel_contrato: criador.display_name || criador.username || null };
+}
+
 export function nomeResponsavelContrato(
   empresa: { responsavel_user_id?: string | null; responsavel_contrato?: string | null },
   usuarios: UsuarioResponsavel[],

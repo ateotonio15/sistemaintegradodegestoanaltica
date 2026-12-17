@@ -61,7 +61,7 @@ import { CLASSIFICACAO_OPTIONS as CLASSIFICACAO_OPCOES, SEM_CLASSIFICACAO, norma
 import { ConsultarCnpj, SeloSituacaoCnpj, SituacaoCnpjLista } from "@/components/empresas/ConsultarCnpj";
 import { divergenciaCnpj, SituacaoCnpjRegistro } from "@/lib/consulta-cnpj";
 import { DadosCnpj, camposFormularioCnpj, enderecosComDadosCnpj } from "@/lib/consulta-cnpj";
-import { nomeExecutivaResponsavel, nomeResponsavelContrato } from "@/lib/empresa-responsaveis";
+import { nomeExecutivaResponsavel, nomeResponsavelContrato, preencherResponsavelNovaEmpresa } from "@/lib/empresa-responsaveis";
 import { DIAS_VENCIMENTO_TABELA, movimentacaoPorVencimento } from "@/lib/empresa-vencimento-corte";
 
 type Empresa = Tables<"empresas">;
@@ -458,7 +458,20 @@ export default function Empresas() {
   const executivoUsers = usuarios
     .filter((u) => userRolesList.some((r) => r.user_id === u.user_id && (r.role === "executivo" || r.role === "executivo_externo")))
     .sort((a, b) => (a.display_name || a.username || "").localeCompare(b.display_name || b.username || "", "pt-BR"));
-  const comunUsers = usuarios.filter((u) => userRolesList.some((r) => r.user_id === u.user_id && r.role === "comum"));
+  const { data: comunUsers = [], isLoading: cadastroLoading, isError: cadastroError } = useQuery({
+    queryKey: ["responsaveis-cadastro-internos", user?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("listar_responsaveis_cadastro");
+      if (error) throw error;
+      return data ?? [];
+    },
+    enabled: !!user && canFullEdit,
+  });
+
+  useEffect(() => {
+    if (!dialogOpen || editingId) return;
+    setForm((prev) => preencherResponsavelNovaEmpresa(prev, { userId: user?.id ?? null, role, editingId }, comunUsers));
+  }, [dialogOpen, editingId, user?.id, role, comunUsers]);
 
   const { data: empresas = [], isLoading } = useQuery({
     queryKey: ["empresas"],
@@ -1384,8 +1397,13 @@ export default function Empresas() {
                             onValueChange={(v) => setForm({ ...form, responsavel_user_id: v || null })}
                             disabled={!!editingId && !respUnlocked}
                           >
-                            <SelectTrigger className="rounded-lg"><SelectValue placeholder="Selecione o responsável" /></SelectTrigger>
+                            <SelectTrigger aria-label="Responsável pelo Contrato" className="rounded-lg"><SelectValue placeholder={cadastroLoading ? "Carregando responsáveis..." : "Selecione o responsável"} /></SelectTrigger>
                             <SelectContent>
+                              {editingId && form.responsavel_user_id && !comunUsers.some((u) => u.user_id === form.responsavel_user_id) && (
+                                <SelectItem value={form.responsavel_user_id} disabled>
+                                  {form.responsavel_contrato || "Responsável atual"} (responsável atual)
+                                </SelectItem>
+                              )}
                               {comunUsers.map((u) => (
                                 <SelectItem key={u.user_id} value={u.user_id}>
                                   {u.display_name || u.user_id}
@@ -1394,6 +1412,7 @@ export default function Empresas() {
                             </SelectContent>
                           </Select>
                         )}
+                        {cadastroError && <p className="text-xs text-destructive">Não foi possível carregar os responsáveis do Cadastro. Tente novamente.</p>}
                       </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Executiva Responsável</Label>

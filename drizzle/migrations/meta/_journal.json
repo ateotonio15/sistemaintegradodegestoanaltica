@@ -1121,6 +1121,13 @@
       "when": 1797449313391,
       "tag": "0159_relatorio_cliente_herda_lote",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1797526747264,
+      "tag": "0160_responsaveis_cadastro_internos",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,8 @@
 # Roadmap — Primeiro pacote financeiro
+## Responsável em Nova Empresa — 17/12
+- [x] Listar somente Cadastro interno, excluindo acessos de empresas e corretoras sem alterar permissões ou responsáveis antigos.
+- [x] Preencher o criador do Cadastro ao abrir nova empresa; preservar edição com PIN e regra das Administradoras.
+- [x] 23 testes aprovados; lista real dos quatro usuários e preenchimento automático com Cadastro simulado conferidos no navegador, sem salvar empresas.
 ## Beneficiários por acomodação — 15/12
 - [x] Conferir o resumo de um PDF real e incluir quantidades compactas no Faturamento, somente leitura e com contrato validado.
 - [x] Testes de extração e integração aprovados; consulta real e PDF baixado conferem 2.110 Enfermaria e 60 Apartamento na BIC. Busca existente reaproveita o PDF; apresentação verificada no computador e celular sem alterar dados.
