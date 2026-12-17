@@ -1,4 +1,8 @@
 # Roadmap — Primeiro pacote financeiro
+## Nova corretora — 17/12
+- [x] Cadastro compartilhado por código e nome, com 91 sugestões preservadas, separado dos acessos ao Portal.
+- [x] Botão “Nova corretora” no campo “Corretora”, código/nome obrigatórios, código repetido bloqueado no cliente e banco, seleção após salvar.
+- [x] Onze testes aprovados; computador/celular, cancelar e seleção após salvar conferidos com gravação interceptada, sem criar corretora fictícia ou alterar contrato real.
 ## Responsável em Nova Empresa — 17/12
 - [x] Listar somente Cadastro interno, excluindo acessos de empresas e corretoras sem alterar permissões ou responsáveis antigos.
 - [x] Preencher o criador do Cadastro ao abrir nova empresa; preservar edição com PIN e regra das Administradoras.

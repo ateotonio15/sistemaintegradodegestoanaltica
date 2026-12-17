@@ -938,6 +938,22 @@ export type Database = {
         }
         Relationships: []
       }
+      catalogo_corretoras: {
+        Row: {
+          codigo: number
+          nome: string
+        }
+        ComputedFields: never
+        Insert: {
+          codigo: number
+          nome: string
+        }
+        Update: {
+          codigo?: number
+          nome?: string
+        }
+        Relationships: []
+      }
       cobrancas: {
         Row: {
           created_at: string

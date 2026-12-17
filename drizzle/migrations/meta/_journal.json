@@ -1128,6 +1128,13 @@
       "when": 1797526747264,
       "tag": "0160_responsaveis_cadastro_internos",
       "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1797527138151,
+      "tag": "0161_catalogo_corretoras",
+      "breakpoints": true
     }
   ]
 }

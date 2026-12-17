@@ -1,5 +1,6 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from "react";
-import { CORRETORAS_ROTULOS } from "@/lib/corretoras-catalogo";
+import { CORRETORAS_CATALOGO, rotuloCorretora, type CorretoraCatalogo } from "@/lib/corretoras-catalogo";
+import { NovaCorretoraDialog } from "@/components/empresas/NovaCorretoraDialog";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -426,6 +427,27 @@ export default function Empresas() {
   const canEdit = !isViewOnly && (isAdmin || isComumLike || isExecutivo || isFinanceiro || isEnfermeira);
   const canFullEdit = isAdmin || isComumLike;
   const isComum = isComumLike;
+  const { data: corretorasCadastradas = [], isError: corretorasErro } = useQuery({
+    queryKey: ["catalogo-corretoras"],
+    enabled: !!user,
+    queryFn: async () => {
+      const todas: CorretoraCatalogo[] = [];
+      let ultimo = 0;
+      while (true) {
+        const { data, error } = await supabase.from("catalogo_corretoras").select("codigo,nome").gt("codigo", ultimo).order("codigo").limit(500);
+        if (error) throw error;
+        if (!data?.length) break;
+        todas.push(...data);
+        ultimo = data[data.length - 1].codigo;
+      }
+      return todas;
+    },
+  });
+  const catalogoCorretoras = useMemo(() => {
+    const porCodigo = new Map(CORRETORAS_CATALOGO.map((c) => [c.codigo, c]));
+    corretorasCadastradas.forEach((c) => porCodigo.set(c.codigo, c));
+    return [...porCodigo.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  }, [corretorasCadastradas]);
   const { canManage: canManagePrioridade } = usePrioridadeMaxima();
   const [prioridadeDialog, setPrioridadeDialog] = useState<{ open: boolean; empresa: Empresa | null; mode: "marcar" | "remover" }>({ open: false, empresa: null, mode: "marcar" });
   const [historicoPrioridade, setHistoricoPrioridade] = useState<Empresa | null>(null);
@@ -1486,11 +1508,15 @@ export default function Empresas() {
                         <Input type="number" min={1} max={31} value={dataEmissaoFatura} onChange={(e) => setDataEmissaoFatura(e.target.value ? Number(e.target.value) : "")} required placeholder="Ex: 5" className="rounded-lg" />
                       </div>
                       <div className="space-y-2">
-                        <Label className="text-sm font-medium">Corretora</Label>
-                        <Input list="corretoras-catalogo" value={form.operadora_plano ?? ""} onChange={(e) => setForm({ ...form, operadora_plano: e.target.value })} placeholder="Digite o nome ou o código" className="rounded-lg" />
+                        <div className="flex items-center justify-between gap-2">
+                          <Label htmlFor="empresa-corretora" className="text-sm font-medium">Corretora</Label>
+                          {(isAdmin || (role === "comum" && comunUsers.some((u) => u.user_id === user?.id))) && <NovaCorretoraDialog catalogo={catalogoCorretoras} onSalva={(rotulo) => setForm((prev) => ({ ...prev, operadora_plano: rotulo }))} />}
+                        </div>
+                        <Input id="empresa-corretora" list="corretoras-catalogo" value={form.operadora_plano ?? ""} onChange={(e) => setForm({ ...form, operadora_plano: e.target.value })} placeholder="Digite o nome ou o código" className="rounded-lg" />
                         <datalist id="corretoras-catalogo">
-                          {CORRETORAS_ROTULOS.map((c) => <option key={c} value={c} />)}
+                          {catalogoCorretoras.map((c) => <option key={c.codigo} value={rotuloCorretora(c)} />)}
                         </datalist>
+                        {corretorasErro && <p role="alert" className="text-xs text-destructive">Não foi possível carregar as novas corretoras. Feche e abra o cadastro para tentar novamente.</p>}
                       </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Vidas Ativas</Label>
