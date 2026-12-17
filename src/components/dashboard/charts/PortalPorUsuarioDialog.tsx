@@ -4,6 +4,10 @@ import { fetchVidasOperadoraAgrupado, normalizeNomeStrict } from "@/lib/vidasOpe
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Download } from "lucide-react";
+import { toast } from "sonner";
+import { baixarExcelPortal, criarExcelPortal } from "@/lib/portal-relatorio-excel";
 
 interface Props {
   open: boolean;
@@ -28,7 +32,7 @@ export function PortalPorUsuarioDialog({ open, onOpenChange, empresas, profilesM
     return Array.from(map.values()).sort((a, b) => b.portal + b.sem - (a.portal + a.sem));
   }, [empresas, profilesMap]);
 
-  const { data: oper, isLoading: carregandoVidas } = useQuery({
+  const { data: oper, isLoading: carregandoVidas, isError: erroVidas } = useQuery({
     queryKey: ["vidas-operadora-agrupado", "TODOS"],
     queryFn: () => fetchVidasOperadoraAgrupado(),
     staleTime: 5 * 60_000,
@@ -64,6 +68,13 @@ export function PortalPorUsuarioDialog({ open, onOpenChange, empresas, profilesM
   const usuariosPortal = linhas.filter((l) => l.portal > 0);
   const abaAtiva = usuariosPortal.some((l) => l.id === abaUsuario) ? abaUsuario : usuariosPortal[0]?.id;
   const totalVidas = (nomes: string[]) => nomes.reduce((s, n) => s + (vidasDe(n) ?? 0), 0);
+  const baixar = () => {
+    try {
+      baixarExcelPortal(criarExcelPortal(linhas, vidasDe));
+    } catch {
+      toast.error("Não foi possível gerar o Excel. Tente novamente.");
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) setSel(null); onOpenChange(v); }}>
@@ -130,10 +141,16 @@ export function PortalPorUsuarioDialog({ open, onOpenChange, empresas, profilesM
         )}
 
         <section className="space-y-3 border-t border-border/60 pt-4" aria-label="Relatório de empresas via portal">
-          <div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
             <h3 className="text-sm font-semibold">Empresas via portal</h3>
             <p className="text-xs text-muted-foreground">Relatório completo dividido por responsável.</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={baixar} disabled={carregandoVidas || erroVidas || !usuariosPortal.length}>
+              <Download className="mr-2 h-4 w-4" />Baixar Excel
+            </Button>
           </div>
+          {erroVidas && <p role="alert" className="text-xs text-destructive">Não foi possível consultar as vidas. Reabra esta janela para tentar novamente antes de baixar o Excel.</p>}
           {usuariosPortal.length > 0 ? (
             <Tabs value={abaAtiva} onValueChange={setAbaUsuario} className="space-y-3">
               <div className="overflow-x-auto pb-1">
