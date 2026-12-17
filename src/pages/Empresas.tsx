@@ -15,11 +15,13 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { BarraRolagemHorizontal } from "@/components/BarraRolagemHorizontal";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { Plus, Pencil, Trash2, Search, Upload, Building2, Ban, Wallet, FileSpreadsheet, FileText, Users, Calendar as CalendarIcon, Mail, Phone, User, Clock, MoreHorizontal, RefreshCw, ChevronDown } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Upload, Building2, Ban, Wallet, FileSpreadsheet, FileText, Users, Calendar as CalendarIcon, Mail, Phone, User, Clock, MoreHorizontal, RefreshCw, ChevronDown, Check } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PERIODOS, isPrioridadeAlertaIntenso, periodoDaDataCorte } from "@/lib/movimentacao-utils";
 import { TIPOS_FINANCEIRO } from "@/lib/financeiro-utils";
@@ -189,6 +191,7 @@ export default function Empresas() {
   const [showInativas, setShowInativas] = useState(false);
   const [respFilter, setRespFilter] = useState<string>("all");
   const [corretoraFilter, setCorretoraFilter] = useState<string>("all");
+  const [corretoraBuscaAberta, setCorretoraBuscaAberta] = useState(false);
   const [executivaFilter, setExecutivaFilter] = useState<string>("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [detailEmpresa, setDetailEmpresa] = useState<Empresa | null>(null);
@@ -2094,13 +2097,37 @@ export default function Empresas() {
               {respOptions.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Select value={corretoraFilter} onValueChange={setCorretoraFilter}>
-            <SelectTrigger className="rounded-lg w-[220px] bg-muted/40 border-border/60"><SelectValue placeholder="Corretora" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todas as corretoras</SelectItem>
-              {corretoraOptions.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <Popover open={corretoraBuscaAberta} onOpenChange={setCorretoraBuscaAberta}>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="outline" role="combobox" aria-label="Filtrar por corretora" aria-expanded={corretoraBuscaAberta} className="rounded-lg w-[220px] justify-between bg-muted/40 border-border/60 font-normal">
+                <span className="truncate">{corretoraFilter === "all" ? "Todas as corretoras" : corretoraFilter}</span>
+                <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-[min(480px,calc(100vw-2rem))] p-0">
+              <Command filter={(value, search, keywords) => {
+                const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+                return normalizar([value, ...(keywords ?? [])].join(" ")).includes(normalizar(search).trim()) ? 1 : 0;
+              }}>
+                <CommandInput placeholder="Buscar corretora por código ou nome..." aria-label="Buscar corretora por código ou nome" />
+                <CommandList>
+                  <CommandEmpty>Nenhuma corretora encontrada.</CommandEmpty>
+                  <CommandGroup>
+                    <CommandItem value="all" keywords={["Todas as corretoras"]} onSelect={() => { setCorretoraFilter("all"); setCorretoraBuscaAberta(false); }}>
+                      <Check className={cn("mr-2 h-4 w-4 shrink-0", corretoraFilter === "all" ? "opacity-100" : "opacity-0")} />
+                      Todas as corretoras
+                    </CommandItem>
+                    {corretoraOptions.map((c) => (
+                      <CommandItem key={c} value={c} onSelect={() => { setCorretoraFilter(c); setCorretoraBuscaAberta(false); }}>
+                        <Check className={cn("mr-2 h-4 w-4 shrink-0", corretoraFilter === c ? "opacity-100" : "opacity-0")} />
+                        <span className="min-w-0 break-words">{c}</span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
           <Select value={executivaFilter} onValueChange={setExecutivaFilter}>
             <SelectTrigger className="rounded-lg w-[220px] bg-muted/40 border-border/60"><SelectValue placeholder="Executiva" /></SelectTrigger>
             <SelectContent>
