@@ -17,10 +17,11 @@ import { RefreshCw } from "lucide-react";
 import { ReajusteHistoricoDialog } from "@/components/reajustes/ReajusteHistoricoDialog";
 import { SolicitarReajusteDialog } from "@/components/reajustes/SolicitarReajusteDialog";
 import { AprovarReajusteDialog } from "@/components/reajustes/AprovarReajusteDialog";
+import { comporRetroativo } from "@/lib/reajuste-retroativo-composicao";
 import { AplicarRetroativoDialog } from "@/components/reajustes/AplicarRetroativoDialog";
 import {
-  formatCentavosBRL, getStatusReajusteEmpresa, statusReajusteColor, type StatusReajuste,
-  labelStatusReajusteFluxo, corStatusReajusteFluxo, getMesReajuste, nomeMes,
+  formatCentavosBRL, getStatusReajusteEmpresa, statusReajusteColor, statusReajusteLabel, type StatusReajuste,
+  labelStatusReajusteFluxo, corStatusReajusteFluxo, getMesReajuste, nomeMes, exibirContratoNoAnoReajuste,
 } from "@/lib/reajuste-utils";
 import { formatDateBR } from "@/lib/date-utils";
 import { valoresModalidadeReajuste } from "@/lib/reajuste-apresentacao";
@@ -67,6 +68,8 @@ export default function Reajustes() {
     setSolicitarOpen(true);
   };
 
+  const [retroAbertos, setRetroAbertos] = useState<Set<string>>(new Set());
+  const toggleRetro = (id: string) => setRetroAbertos((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
@@ -90,6 +93,8 @@ export default function Reajustes() {
         .from("empresas")
         .select("id,nome,codigo_contrato,status_empresa,data_implantacao,responsavel_user_id,responsavel_contrato,valor_enfermaria_centavos,valor_apartamento_centavos,faixas_etarias,contrato_faixa_etaria")
         .eq("status_empresa", "Ativa")
+        .eq("isento_reajuste", false)
+        .or("tipo_contrato.is.null,tipo_contrato.neq.ADMINISTRADORA")
         .order("nome");
       if (error) throw error;
       return data as any[];
@@ -209,7 +214,10 @@ export default function Reajustes() {
 
   // Cadastro (comum) passa a visualizar todos os contratos; a permissão de
   // edição continua restrita aos contratos sob sua responsabilidade (linha 343).
-  const empresasVisiveis = useMemo(() => empresas, [empresas]);
+  const empresasVisiveis = useMemo(
+    () => empresas.filter((e) => exibirContratoNoAnoReajuste(e.data_implantacao, Number(filterAno))),
+    [empresas, filterAno],
+  );
 
   const rows = useMemo(() => {
     const ano = parseInt(filterAno, 10);
@@ -372,15 +380,19 @@ export default function Reajustes() {
   return (
     <>
       <div className="p-4 md:p-6 space-y-6">
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
-              <TrendingUp className="h-7 w-7 text-primary" />
+        <div className="flex items-end justify-between gap-4 flex-wrap">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Contratos</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight flex items-center gap-2">
+              <TrendingUp className="h-6 w-6 text-primary" />
               Reajuste Contratual
             </h1>
-            <p className="text-sm text-muted-foreground mt-1">Controle anual de reajustes dos contratos</p>
+            <div className="mt-2 flex items-center gap-2">
+              <span className="h-0.5 w-8 rounded-full bg-primary" aria-hidden="true" />
+              <p className="text-sm text-muted-foreground">Controle anual de reajustes dos contratos</p>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={handleExportExcel}>
               <Download className="h-4 w-4 mr-2" /> Excel
             </Button>
@@ -456,7 +468,7 @@ export default function Reajustes() {
                 <SelectContent>
                   <SelectItem value="all">Todos os status</SelectItem>
                   <SelectItem value="Reajustado">Reajustado</SelectItem>
-                  <SelectItem value="Pendente">Pendente</SelectItem>
+                  <SelectItem value="Pendente">A reajustar</SelectItem>
                   <SelectItem value="Atrasado">Atrasado</SelectItem>
                 </SelectContent>
               </Select>
@@ -618,6 +630,12 @@ export default function Reajustes() {
                           <>
                             <div>{formatCentavosBRL(resumoRetro)}</div>
                             {temRetro && <div className="text-xs text-muted-foreground">{reajuste.meses_retroativos} {reajuste.meses_retroativos === 1 ? "mês" : "meses"}</div>}
+                            {temRetro && resumoRetro > 0 && (
+                              <button type="button" onClick={() => toggleRetro(empresa.id)} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                                {retroAbertos.has(empresa.id) ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                                {retroAbertos.has(empresa.id) ? "Ocultar composição" : "Ver composição"}
+                              </button>
+                            )}
                           </>
                         ) : "—"}
                       </TableCell>
@@ -629,7 +647,7 @@ export default function Reajustes() {
                               {labelStatusReajusteFluxo(statusFluxo)}
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className={statusReajusteColor(status)}>{status}</Badge>
+                            <Badge variant="outline" className={statusReajusteColor(status)}>{statusReajusteLabel(status)}</Badge>
                           )}
                           {reajuste && ((reajuste as any).usa_faixa_etaria_enfermaria || (reajuste as any).usa_faixa_etaria_apartamento) && (
                             <Badge variant="outline" className="text-[10px] bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30">
@@ -727,6 +745,34 @@ export default function Reajustes() {
                         </div>
                       </TableCell>
                     </TableRow>
+                    {temValores && temRetro && retroAbertos.has(empresa.id) && (() => {
+                      const comp = comporRetroativo({ dataAplicacao: reajuste?.data_aplicacao, meses: reajuste?.meses_retroativos, valorAtual: resumoAtual, valorReajustado: resumoReaj, totalSalvo: resumoRetro });
+                      return (
+                        <TableRow key={`${empresa.id}-retro`} className="bg-muted/20 hover:bg-muted/20">
+                          <TableCell colSpan={12} className="py-3">
+                            <div className="max-w-2xl pl-1">
+                              <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Composição do retroativo{resumoLabel ? ` · ${resumoLabel}` : ""}{primeiraFaixaDb ? " · 1ª Faixa" : ""}</div>
+                              {!comp ? (
+                                <div className="text-xs text-muted-foreground">Sem data de aplicação registrada; não é possível identificar as competências.</div>
+                              ) : (
+                                <>
+                                  <table className="w-full text-sm tabular-nums">
+                                    <thead><tr className="text-[11px] uppercase tracking-wide text-muted-foreground"><th className="py-1.5 text-left font-medium">Competência</th><th className="py-1.5 text-right font-medium">Anterior</th><th className="py-1.5 text-right font-medium">Reajustado</th><th className="py-1.5 text-right font-medium">Diferença</th></tr></thead>
+                                    <tbody>
+                                      {comp.linhas.map((l) => (
+                                        <tr key={l.competencia}><td className="py-1 text-left">{l.competencia}</td><td className="py-1 text-right text-muted-foreground">{formatCentavosBRL(l.valorAtual)}</td><td className="py-1 text-right">{formatCentavosBRL(l.valorReajustado)}</td><td className="py-1 text-right font-medium text-amber-600 dark:text-amber-400">+ {formatCentavosBRL(l.diferenca)}</td></tr>
+                                      ))}
+                                    </tbody>
+                                    <tfoot><tr className="border-t border-border/60"><td className="pt-2 text-xs font-semibold uppercase tracking-wide" colSpan={3}>Total retroativo</td><td className="pt-2 text-right text-base font-bold text-primary">{formatCentavosBRL(comp.totalSalvo)}</td></tr></tfoot>
+                                  </table>
+                                  {!comp.confere && <div className="mt-2 text-xs text-destructive"><span className="font-semibold">⚠ Divergência na composição do retroativo</span> — soma das competências {formatCentavosBRL(comp.somaLinhas)} · registrado {formatCentavosBRL(comp.totalSalvo)} · diferença {formatCentavosBRL(comp.somaLinhas - comp.totalSalvo)}. O valor registrado não foi alterado.</div>}
+                                </>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })()}
                     {isExpanded && (() => {
                       // Fallback Valor Atual: Reajuste -> Empresa -> Implantação (inclusive faixas etárias somadas)
                       const impl = implantacaoPorEmpresa[empresa.id] || {};

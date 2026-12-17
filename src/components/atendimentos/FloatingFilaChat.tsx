@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -8,11 +8,39 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
-import { MessageSquare, ArrowLeft, Send, Loader2, CheckCircle2, Paperclip, X as XIcon, Search, Inbox, Clock, CheckCheck, Building2 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  MessageSquare,
+  ArrowLeft,
+  Send,
+  Loader2,
+  CheckCircle2,
+  Paperclip,
+  X as XIcon,
+  Search,
+  Inbox,
+  Clock,
+  CheckCheck,
+  Building2,
+  Download,
+  RotateCcw,
+} from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { MensagemBody } from "@/components/atendimentos/MensagemBody";
 import { Ticks, statusFromMsg } from "@/components/atendimentos/Ticks";
+import { contarConversasComNovidade } from "@/lib/atendimento-notificacoes";
+import { formatChatDayLabel, formatChatTime, toISODate } from "@/lib/date-utils";
 
 function timeAgo(iso: string) {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -45,6 +73,46 @@ function avatarColor(seed: string) {
 type Setor = "cadastro" | "relacionamento" | "financeiro";
 type Status = "aberto" | "em_andamento" | "resolvido";
 
+const statusConversa: Record<Status, { label: string; className: string }> = {
+  aberto: {
+    label: "Aberto",
+    className: "border-[hsl(var(--warning)/0.3)] bg-[hsl(var(--warning)/0.12)] text-[hsl(var(--warning))]",
+  },
+  em_andamento: {
+    label: "Em andamento",
+    className: "border-[hsl(var(--info)/0.25)] bg-[hsl(var(--info)/0.12)] text-[hsl(var(--info))]",
+  },
+  resolvido: {
+    label: "Resolvido",
+    className: "border-[hsl(var(--success)/0.25)] bg-[hsl(var(--success)/0.12)] text-[hsl(var(--success))]",
+  },
+};
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+async function entregarImagem(blob: Blob, filename: string) {
+  const file = new File([blob], filename, { type: blob.type });
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  if (touch && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    } catch (error) {
+      if ((error as DOMException).name === "AbortError") return;
+    }
+  }
+  downloadBlob(blob, filename);
+}
+
 interface Atendimento {
   id: string;
   empresa_id: string;
@@ -60,7 +128,10 @@ interface Atendimento {
 
 interface Mensagem {
   id: string;
+  autor_id: string;
   autor_tipo: "staff" | "empresa";
+  autor_nome?: string | null;
+  original?: boolean;
   mensagem: string;
   criado_em: string;
   lida_em: string | null;
@@ -77,8 +148,14 @@ export function FloatingFilaChat() {
   const [uploading, setUploading] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"todos" | Status>("todos");
+  const [confirmarResolucao, setConfirmarResolucao] = useState(false);
+  const [resolvendo, setResolvendo] = useState(false);
+  const [imagemAmpliada, setImagemAmpliada] = useState<{ url: string; nome: string } | null>(null);
+  const [imagemBlob, setImagemBlob] = useState<Blob | null>(null);
+  const [carregandoImagem, setCarregandoImagem] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const replyRef = useRef<HTMLTextAreaElement>(null);
 
   async function anexarImagem(file: File) {
     if (!user) return;
@@ -105,25 +182,17 @@ export function FloatingFilaChat() {
     }
   }
 
-  const setoresVisiveis = useMemo<Setor[]>(() => {
-    if (role === "financeiro") return ["financeiro"];
-    if (role === "comum" || role === "administradoras") return ["cadastro"];
-    // Admin, executivo, executivo_externo, diretora, visualizacao, enfermeira, vendas, etc.
-    return ["cadastro", "relacionamento", "financeiro"];
-  }, [role]);
-
-  const canShow = !!user && setoresVisiveis.length > 0 && role !== "financeiro";
-
+  const canShow = !!user && role !== "financeiro";
 
   const { data: atendimentos = [] } = useQuery({
-    queryKey: ["floating-fila", setoresVisiveis.join(",")],
+    queryKey: ["floating-fila", "cadastro"],
     enabled: canShow && !!user,
     refetchInterval: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("atendimentos")
         .select("*, empresas:empresa_id (nome)")
-        .in("setor_destino", setoresVisiveis)
+        .eq("setor_destino", "cadastro")
         .order("status", { ascending: true })
         .order("criado_em", { ascending: false })
         .limit(80);
@@ -142,6 +211,7 @@ export function FloatingFilaChat() {
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "atendimentos_mensagens" }, () => {
         qc.invalidateQueries({ queryKey: ["floating-mensagens"] });
+        qc.invalidateQueries({ queryKey: ["floating-nao-lidas"] });
       })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
@@ -153,15 +223,48 @@ export function FloatingFilaChat() {
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("atendimentos_mensagens")
-        .select("id, autor_tipo, mensagem, criado_em, lida_em")
+        .select("id, autor_id, autor_tipo, mensagem, criado_em, lida_em")
         .eq("atendimento_id", selectedId!)
         .order("criado_em", { ascending: true });
       if (error) throw error;
-      return (data ?? []) as Mensagem[];
+
+      const rows = (data ?? []) as Mensagem[];
+      const autores = [...new Set(rows.filter((m) => m.autor_tipo === "staff").map((m) => m.autor_id))];
+      if (autores.length === 0) return rows;
+
+      // O nome é apenas apresentação: se não puder ser lido, a conversa continua disponível.
+      const { data: perfis, error: erroPerfis } = await supabase
+        .from("profiles")
+        .select("user_id, display_name")
+        .in("user_id", autores);
+      if (erroPerfis) return rows;
+
+      const nomes = new Map((perfis ?? []).map((p) => [p.user_id, p.display_name]));
+      return rows.map((m) => ({ ...m, autor_nome: nomes.get(m.autor_id) ?? null }));
     },
   });
 
-  const abertos = atendimentos.filter((a) => a.status !== "resolvido").length;
+  const { data: mensagensNaoLidas = [] } = useQuery({
+    queryKey: ["floating-nao-lidas", "cadastro"],
+    enabled: canShow && !!user,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("atendimentos_mensagens")
+        .select("atendimento_id, autor_tipo, lida_em, atendimentos!inner(setor_destino)")
+        .eq("autor_tipo", "empresa")
+        .is("lida_em", null)
+        .eq("atendimentos.setor_destino", "cadastro");
+      if (error) throw error;
+      return (data ?? []) as Array<{
+        atendimento_id: string;
+        autor_tipo: "staff" | "empresa";
+        lida_em: string | null;
+      }>;
+    },
+  });
+
+  const novidades = contarConversasComNovidade(atendimentos, mensagensNaoLidas);
   const contagens = {
     todos: atendimentos.length,
     aberto: atendimentos.filter((a) => a.status === "aberto").length,
@@ -180,9 +283,57 @@ export function FloatingFilaChat() {
   });
   const selected = atendimentos.find((a) => a.id === selectedId) ?? null;
 
+  // Ao abrir uma conversa nova, ela deixa de ser uma novidade pendente.
+  useEffect(() => {
+    if (!open || !selected || selected.status !== "aberto") return;
+    (async () => {
+      const { error } = await supabase
+        .from("atendimentos")
+        .update({ status: "em_andamento" })
+        .eq("id", selected.id);
+      if (!error) qc.invalidateQueries({ queryKey: ["floating-fila"] });
+    })();
+  }, [open, selected?.id, selected?.status, qc]);
+
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [mensagens, selectedId]);
+
+  useEffect(() => {
+    const campo = replyRef.current;
+    if (!campo) return;
+    campo.style.height = "auto";
+    campo.style.height = `${Math.min(campo.scrollHeight, 128)}px`;
+  }, [reply, selectedId, selected?.status]);
+
+  // Prepara a imagem ao ampliar para que o download não perca o clique no celular.
+  useEffect(() => {
+    if (!imagemAmpliada) {
+      setImagemBlob(null);
+      setCarregandoImagem(false);
+      return;
+    }
+
+    let ativo = true;
+    setImagemBlob(null);
+    setCarregandoImagem(true);
+    fetch(imagemAmpliada.url)
+      .then((response) => {
+        if (!response.ok) throw new Error("Não foi possível carregar a imagem");
+        return response.blob();
+      })
+      .then((blob) => {
+        if (ativo) setImagemBlob(blob);
+      })
+      .catch(() => {
+        if (ativo) toast.error("Não foi possível preparar o download da imagem");
+      })
+      .finally(() => {
+        if (ativo) setCarregandoImagem(false);
+      });
+
+    return () => { ativo = false; };
+  }, [imagemAmpliada]);
 
   // Marca mensagens da empresa como lidas ao abrir a conversa flutuante
   useEffect(() => {
@@ -226,12 +377,41 @@ export function FloatingFilaChat() {
 
   async function marcarResolvido() {
     if (!selected) return;
+    setResolvendo(true);
     const { error } = await supabase.from("atendimentos").update({ status: "resolvido" }).eq("id", selected.id);
+    setResolvendo(false);
     if (error) return toast.error(error.message);
     toast.success("Atendimento resolvido");
     qc.invalidateQueries({ queryKey: ["floating-fila"] });
-    setSelectedId(null);
   }
+
+  async function reabrirAtendimento() {
+    if (!selected) return;
+    setResolvendo(true);
+    const { error } = await supabase.from("atendimentos").update({ status: "em_andamento" }).eq("id", selected.id);
+    setResolvendo(false);
+    if (error) return toast.error(error.message);
+    toast.success("Atendimento reaberto");
+    qc.invalidateQueries({ queryKey: ["floating-fila"] });
+  }
+
+  function baixarImagemAmpliada() {
+    if (!imagemAmpliada || !imagemBlob) return;
+    void entregarImagem(imagemBlob, imagemAmpliada.nome || "imagem-atendimento");
+  }
+
+  const itensConversa: Mensagem[] = selected ? [
+    {
+      id: `original-${selected.id}`,
+      autor_id: "",
+      autor_tipo: "empresa",
+      mensagem: selected.mensagem_original,
+      criado_em: selected.criado_em,
+      lida_em: null,
+      original: true,
+    },
+    ...mensagens,
+  ] : [];
 
   if (!canShow) return null;
 
@@ -240,129 +420,203 @@ export function FloatingFilaChat() {
       <button
         onClick={() => setOpen(true)}
         className={cn(
-          "fixed bottom-5 right-5 z-40 group flex items-center justify-center rounded-2xl h-14 w-14 shadow-xl transition-all duration-300",
+          "fixed bottom-4 right-3 z-40 group flex items-center justify-center rounded-2xl h-11 w-11 shadow-xl transition-all duration-300 opacity-60 hover:opacity-100 focus-visible:opacity-100",
           "bg-gradient-to-br from-primary via-primary to-primary/80 text-primary-foreground",
           "hover:scale-105 hover:shadow-2xl active:scale-95",
           "ring-1 ring-primary/20",
-          abertos > 0 && "animate-[pulse_2.4s_ease-in-out_infinite]"
+          novidades > 0 && "animate-[pulse_2.4s_ease-in-out_infinite]"
         )}
         title="Central de atendimentos"
         aria-label="Central de atendimentos"
       >
         <MessageSquare className="h-6 w-6 drop-shadow-sm transition-transform group-hover:rotate-[-6deg]" />
-        {abertos > 0 && (
+        {novidades > 0 && (
           <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold px-1.5 ring-2 ring-background shadow-md">
-            {abertos > 99 ? "99+" : abertos}
+            {novidades > 99 ? "99+" : novidades}
           </span>
         )}
-        {abertos > 0 && (
+        {novidades > 0 && (
           <span className="absolute inset-0 rounded-2xl ring-2 ring-primary/40 animate-ping opacity-40 pointer-events-none" />
         )}
       </button>
 
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col">
+        <SheetContent side="right" className="flex h-[100dvh] w-full flex-col gap-0 p-0 sm:max-w-lg">
           {selected ? (
             <>
-              <SheetHeader className="p-4 border-b bg-muted/30">
+              <SheetHeader className="shrink-0 border-b bg-background px-3 py-3 pr-12">
                 <div className="flex items-center gap-2">
-                  <Button size="icon" variant="ghost" onClick={() => setSelectedId(null)}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-9 w-9 shrink-0"
+                    onClick={() => setSelectedId(null)}
+                    aria-label="Voltar para a lista de atendimentos"
+                  >
                     <ArrowLeft className="h-4 w-4" />
                   </Button>
                   <div className="min-w-0 flex-1">
-                    <SheetTitle className="text-sm truncate">{selected.empresas?.nome ?? "Empresa"}</SheetTitle>
-                    <SheetDescription className="text-xs capitalize">
-                      Setor: {selected.setor_destino} · {selected.status.replace("_", " ")}
-                    </SheetDescription>
+                    <div className="flex items-center gap-2">
+                      <SheetTitle className="min-w-0 truncate text-sm">
+                        {selected.empresas?.nome ?? "Empresa"}
+                      </SheetTitle>
+                      <Badge variant="outline" className={cn("shrink-0 text-[10px]", statusConversa[selected.status].className)}>
+                        {statusConversa[selected.status].label}
+                      </Badge>
+                    </div>
+                    <SheetDescription className="mt-0.5 text-xs">Atendimento ao Cadastro</SheetDescription>
                   </div>
                 </div>
               </SheetHeader>
-              <ScrollArea className="flex-1">
-                <div ref={scrollRef} className="p-4 space-y-3">
-                  <div className="rounded-lg border bg-muted/40 p-3 text-sm">
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Mensagem original</div>
-                    {selected.mensagem_original}
-                  </div>
-                  {mensagens.map((m) => (
-                    <div
-                      key={m.id}
-                      className={cn(
-                        "max-w-[85%] rounded-lg px-3 py-2 text-sm",
-                        m.autor_tipo === "staff"
-                          ? "ml-auto bg-primary text-primary-foreground"
-                          : "bg-muted",
-                      )}
-                    >
-                      <MensagemBody text={m.mensagem} />
-                      <div className={cn("text-[10px] mt-1 opacity-70 flex items-center gap-1", m.autor_tipo === "staff" && "justify-end")}>
-                        <span>{new Date(m.criado_em).toLocaleString("pt-BR")}</span>
-                        {m.autor_tipo === "staff" && (
-                          <Ticks status={statusFromMsg({ key: m.id, lida_em: m.lida_em })} />
+
+              <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-muted/20">
+                <div className="mx-auto flex w-full max-w-2xl flex-col px-3 py-3 sm:px-5">
+                  {itensConversa.map((m, index) => {
+                    const equipe = m.autor_tipo === "staff";
+                    const dia = toISODate(m.criado_em);
+                    const diaAnterior = index > 0 ? toISODate(itensConversa[index - 1].criado_em) : null;
+                    const autor = equipe
+                      ? `Cadastro${m.autor_nome ? ` · ${m.autor_nome}` : ""}`
+                      : "Empresa";
+
+                    return (
+                      <div key={m.id}>
+                        {(index === 0 || dia !== diaAnterior) && (
+                          <div className="flex justify-center py-3">
+                            <span className="rounded-full border border-border/60 bg-background px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-sm">
+                              {formatChatDayLabel(m.criado_em)}
+                            </span>
+                          </div>
                         )}
+                        <div className={cn("flex py-1", equipe ? "justify-end" : "justify-start")}>
+                          <div
+                            className={cn(
+                              "max-w-[88%] rounded-2xl border px-3 py-2.5 text-sm shadow-sm sm:max-w-[82%]",
+                              equipe
+                                ? "rounded-br-md border-primary bg-primary text-primary-foreground"
+                                : "rounded-bl-md border-border/70 bg-card text-card-foreground",
+                            )}
+                          >
+                            <div className={cn(
+                              "mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium",
+                              equipe ? "text-primary-foreground/85" : "text-muted-foreground",
+                            )}>
+                              <span>{autor}</span>
+                              {m.original && <span className="font-normal">· Início da conversa</span>}
+                            </div>
+                            <MensagemBody
+                              text={m.mensagem}
+                              onImageClick={setImagemAmpliada}
+                              imageClassName="max-h-80 w-full min-w-44 rounded-xl"
+                            />
+                            <div
+                              className={cn(
+                                "mt-1.5 flex items-center gap-1 text-[11px]",
+                                equipe ? "justify-end text-primary-foreground/80" : "text-muted-foreground",
+                              )}
+                              title={new Date(m.criado_em).toLocaleString("pt-BR")}
+                            >
+                              <span>{formatChatTime(m.criado_em)}</span>
+                              {equipe && <Ticks status={statusFromMsg({ key: m.id, lida_em: m.lida_em })} />}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="shrink-0 border-t bg-background p-3">
+                {selected.status === "resolvido" ? (
+                  <div className="flex flex-col items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/30 px-4 py-3 text-center sm:flex-row sm:text-left">
+                    <div className="flex items-center gap-2 text-sm">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[hsl(var(--success))]" />
+                      <div>
+                        <p className="font-medium text-foreground">Atendimento resolvido</p>
+                        <p className="text-xs text-muted-foreground">A conversa fica disponível para consulta.</p>
                       </div>
                     </div>
-                  ))}
-                </div>
-              </ScrollArea>
-              <div className="border-t p-3 space-y-2 bg-background">
-                {selected.status === "resolvido" ? (
-                  <div className="text-center text-xs text-muted-foreground py-3">
-                    Atendimento <strong>Resolvido</strong> — conversa encerrada.
+                    <Button size="sm" variant="outline" onClick={reabrirAtendimento} disabled={resolvendo}>
+                      {resolvendo ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-1.5 h-4 w-4" />}
+                      Reabrir conversa
+                    </Button>
                   </div>
                 ) : (
-                <>
-                {pendingImages.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {pendingImages.map((img, i) => (
-                      <div key={i} className="relative">
-                        <img src={img.url} alt={img.name} className="h-14 w-14 object-cover rounded border border-border" />
-                        <button
-                          type="button"
-                          onClick={() => setPendingImages((p) => p.filter((_, idx) => idx !== i))}
-                          className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground rounded-full p-0.5"
-                        >
-                          <XIcon className="h-3 w-3" />
-                        </button>
+                  <div className="space-y-2">
+                    {pendingImages.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {pendingImages.map((img, i) => (
+                          <div key={`${img.url}-${i}`} className="relative">
+                            <img src={img.url} alt={img.name} className="h-16 w-16 rounded-lg border border-border object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => setPendingImages((p) => p.filter((_, idx) => idx !== i))}
+                              className="absolute -right-1.5 -top-1.5 rounded-full bg-destructive p-1 text-destructive-foreground"
+                              aria-label={`Remover anexo ${img.name}`}
+                            >
+                              <XIcon className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    )}
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) anexarImagem(f); }}
+                    />
+                    <div className="rounded-xl border border-input bg-background p-1.5 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+                      <div className="flex items-end gap-1.5">
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-9 w-9 shrink-0"
+                          disabled={uploading}
+                          onClick={() => fileInputRef.current?.click()}
+                          title="Anexar imagem"
+                          aria-label="Anexar imagem"
+                        >
+                          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
+                        </Button>
+                        <Textarea
+                          ref={replyRef}
+                          value={reply}
+                          onChange={(e) => setReply(e.target.value)}
+                          placeholder="Escreva uma resposta…"
+                          rows={1}
+                          className="max-h-32 min-h-9 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              void enviar();
+                            }
+                          }}
+                        />
+                        <Button
+                          size="sm"
+                          className="h-9 shrink-0 gap-1.5"
+                          onClick={enviar}
+                          disabled={sending || uploading || (!reply.trim() && pendingImages.length === 0)}
+                        >
+                          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                          Enviar
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <Button size="sm" variant="outline" onClick={() => setConfirmarResolucao(true)} disabled={resolvendo}>
+                        <CheckCircle2 className="mr-1.5 h-4 w-4" /> Resolver
+                      </Button>
+                      <p className="hidden text-[11px] text-muted-foreground sm:block">
+                        Enter para enviar · Shift + Enter para nova linha
+                      </p>
+                    </div>
                   </div>
-                )}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) anexarImagem(f); }}
-                />
-                <Textarea
-                  value={reply}
-                  onChange={(e) => setReply(e.target.value)}
-                  placeholder="Escreva uma resposta…"
-                  rows={2}
-                  className="resize-none text-sm"
-                />
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" onClick={marcarResolvido}>
-                      <CheckCircle2 className="h-4 w-4 mr-1" /> Resolver
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={uploading}
-                      onClick={() => fileInputRef.current?.click()}
-                      title="Anexar imagem"
-                    >
-                      {uploading ? <Loader2 className="h-4 w-4" /> : <Paperclip className="h-4 w-4" />}
-                    </Button>
-                  </div>
-                  <Button size="sm" onClick={enviar} disabled={sending || (!reply.trim() && pendingImages.length === 0)}>
-                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4 mr-1" />} Enviar
-                  </Button>
-                </div>
-                </>
                 )}
               </div>
             </>
@@ -377,8 +631,7 @@ export function FloatingFilaChat() {
                     <div className="min-w-0">
                       <SheetTitle className="text-base leading-tight">Central de atendimentos</SheetTitle>
                       <SheetDescription className="text-xs mt-0.5 truncate">
-                        Setor{setoresVisiveis.length > 1 ? "es" : ""}:{" "}
-                        <span className="capitalize font-medium text-foreground/80">{setoresVisiveis.join(", ")}</span>
+                        Setor: <span className="font-medium text-foreground/80">Cadastro</span>
                       </SheetDescription>
                     </div>
                   </div>
@@ -518,6 +771,50 @@ export function FloatingFilaChat() {
           )}
         </SheetContent>
       </Sheet>
+
+      <Dialog open={!!imagemAmpliada} onOpenChange={(aberta) => { if (!aberta) setImagemAmpliada(null); }}>
+        <DialogContent className="max-w-4xl gap-3 p-4 sm:p-5">
+          {imagemAmpliada && (
+            <>
+              <DialogHeader className="pr-8">
+                <DialogTitle className="truncate text-sm">{imagemAmpliada.nome}</DialogTitle>
+                <DialogDescription className="text-xs">Imagem enviada na conversa</DialogDescription>
+              </DialogHeader>
+              <div className="flex max-h-[70vh] min-h-48 items-center justify-center overflow-hidden rounded-xl bg-muted/30 p-2">
+                <img
+                  src={imagemAmpliada.url}
+                  alt={imagemAmpliada.nome}
+                  className="max-h-[66vh] max-w-full object-contain"
+                />
+              </div>
+              <div className="flex justify-end">
+                <Button onClick={baixarImagemAmpliada} disabled={!imagemBlob || carregandoImagem}>
+                  {carregandoImagem ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                  {carregandoImagem ? "Preparando imagem…" : "Baixar imagem"}
+                </Button>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={confirmarResolucao} onOpenChange={setConfirmarResolucao}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Resolver atendimento?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A conversa ficará disponível para consulta e poderá ser reaberta depois, se necessário.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={resolvendo}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void marcarResolvido()} disabled={resolvendo}>
+              {resolvendo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Sim, resolver
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

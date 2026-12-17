@@ -23,6 +23,22 @@ export function formatCentavosBRL(centavos: number | null | undefined): string {
 }
 
 // === Mês de reajuste oficial: derivado SEMPRE da data de implantação ===
+/** Filtra apenas a apresentação anual, sem alterar reajustes salvos ou cálculos. */
+export function exibirContratoNoAnoReajuste(
+  dataImplantacao: string | null | undefined,
+  anoReferencia: number,
+): boolean {
+  if (!dataImplantacao) return true;
+  const partes = dataImplantacao.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
+  if (!partes) return true;
+  const ano = Number(partes[1]);
+  const mes = Number(partes[2]);
+  const dia = Number(partes[3]);
+  const data = new Date(ano, mes - 1, dia);
+  if (data.getFullYear() !== ano || data.getMonth() !== mes - 1 || data.getDate() !== dia) return true;
+  return ano < anoReferencia;
+}
+
 export function getMesReajuste(dataImplantacao: string | null | undefined): number | null {
   if (!dataImplantacao) return null;
   const m = String(dataImplantacao).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -156,8 +172,13 @@ export function statusReajusteColor(status: StatusReajuste): string {
     case "Atrasado":
       return "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30";
     default:
-      return "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border-yellow-500/30";
+      return "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30";
   }
+}
+
+/** Nome exibido do status (somente visual). */
+export function statusReajusteLabel(status: StatusReajuste): string {
+  return status === "Pendente" ? "A reajustar" : status;
 }
 
 // === Fluxo de aprovação / liberação ===

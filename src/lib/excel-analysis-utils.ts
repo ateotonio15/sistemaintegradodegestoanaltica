@@ -1,5 +1,7 @@
 import ExcelJS from "exceljs";
+import { compactarXlsx } from "./xlsx-compactar";
 import { getForceGroupByNamePatterns } from "@/lib/regras-empresariais";
+import { somarTotalFaturamento } from "@/lib/faturamento-totais";
 
 export interface CategoriaResultado {
   beneficiarios: number;
@@ -177,6 +179,11 @@ function norm(s: unknown): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .trim();
+}
+
+/** Aba dedicada a retroativo: "Retroativo Ago26", "RetroaçãoAgo26", "C.RETROATIVA". */
+function ehNomeAbaRetro(nomeNormalizado: string): boolean {
+  return nomeNormalizado.includes("retroativ") || nomeNormalizado.includes("retroacao");
 }
 
 /** Converte qualquer célula em número (aceita "R$ 1.234,56"). */
@@ -448,7 +455,16 @@ export async function analisarExcelFinanceiroPorPagador(
   filtro?: FiltroPagador,
 ): Promise<Omit<AnaliseResultado, "pagador">> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer);
+  await wb.xlsx.load(await compactarXlsx(buffer));
+  const viaRelCliente = analisarRelatorioCliente(wb);
+  if (viaRelCliente) {
+    completarCoparticipacaoResumo(wb, viaRelCliente);
+    const fc = normalizarCnpj(filtro?.cnpj ?? "");
+    const alvo = (fc && viaRelCliente.find((b) => b.cnpj === fc)) || (viaRelCliente.length === 1 ? viaRelCliente[0] : null);
+    if (alvo) return { ...alvo };
+    return { ...viaRelCliente[0], avisos: ["Pagador não identificado no relatório do cliente; usado o primeiro pagador."] };
+  }
+
 
   const ws = wb.worksheets[0];
   const avisos: string[] = [];
@@ -1080,7 +1096,19 @@ function parseCoparticipacaoRows(
     const r = rows[i] || [];
     for (let c = 0; c < r.length; c++) {
       const t = norm(r[c]);
-      if (t && t.includes("copartic") && t.includes("empresarial")) {
+      const tSemSep = t ? t.replace(/[^a-z0-9]/g, "") : "";
+      // Aceita também o título "Co Participação" quando a mesma linha traz o
+      // cabeçalho do pivot (Soma de Qtd / Soma de Valor).
+      const cabecalhoNaLinha = r.slice(c + 1).some((x) => {
+        const h = norm(x);
+        return !!h && (h.includes("soma de") || h === "qtd" || h === "valor");
+      });
+      if (
+        t &&
+        tSemSep.includes("coparticipacao") &&
+        !/^\s*pj\s*[-–—:]/i.test(cellToText(r[c])) &&
+        (t.includes("empresarial") || cabecalhoNaLinha)
+      ) {
         anchorRow = i;
         anchorCol = c;
         break;
@@ -1407,6 +1435,39 @@ function parseCoparticipacaoPivotTipoCobranca(
 /**
  * Lê a aba RESUMO do workbook (se existir) e retorna as linhas como matriz.
  */
+/**
+ * Confere se a aba RESUMO declara um "Total" geral (linha cujo rótulo é só
+ * "Total") igual ao valor esperado. Usado como prova antes de somar abas de
+ * retroativo dedicadas às linhas retroativas do relatório principal.
+ */
+function totalDeclaradoResumoConfere(wb: ExcelJS.Workbook, esperado: number): boolean {
+  const rows = lerRowsAbaResumo(wb);
+  if (!rows) return false;
+  for (const r of rows) {
+    const i = (r || []).findIndex((c) => norm(c) === "total");
+    if (i < 0) continue;
+    for (let c = i + 1; c < r.length; c++) {
+      const n = toNumber(r[c]);
+      if (!isNaN(n)) {
+        if (Math.abs(n - esperado) < 0.01) return true;
+        break;
+      }
+    }
+  }
+  return false;
+}
+
+/** RESUMO com linha "Inclusões"/"Exclusões" e valor diferente de zero. */
+function resumoDeclaraAjustes(wb: ExcelJS.Workbook): boolean {
+  const rows = lerRowsAbaResumo(wb);
+  if (!rows) return false;
+  return rows.some((r) => {
+    const cel = (r || []).map((c) => (c && typeof c === "object" && "result" in (c as object) ? (c as { result: unknown }).result : c));
+    const i = cel.findIndex((c) => /^(inclus|exclus)/.test(norm(c)));
+    return i >= 0 && cel.slice(i + 1).some((c) => { const n = toNumber(c); return !isNaN(n) && Math.abs(n) >= 0.01; });
+  });
+}
+
 function lerRowsAbaResumo(wb: ExcelJS.Workbook): unknown[][] | null {
   const ws = wb.worksheets.find((s) => norm(s.name).includes("resumo"));
   if (!ws) return null;
@@ -2123,11 +2184,66 @@ function analisarResumoRetroativoPorCompetencia(wb: ExcelJS.Workbook): AnalisePo
   } as AnalisePorCnpj];
 }
 
+/** Enriquece todos os caminhos de leitura sem somar novamente o pivot. */
+function completarCoparticipacaoResumo(wb: ExcelJS.Workbook, blocos: AnalisePorCnpj[]): AnalisePorCnpj[] {
+  // Coparticipação — Empresarial: lê pivot da aba RESUMO e distribui nos blocos.
+  const rowsResumo = lerRowsAbaResumo(wb);
+  if (rowsResumo && blocos.length > 0) {
+    let coparticipItems = parseCoparticipacaoRows(rowsResumo);
+    if (coparticipItems.length === 0) {
+      coparticipItems = parseCoparticipacaoPivotTipoCobranca(rowsResumo);
+    }
+    if (coparticipItems.length > 0) {
+      const acumPorChave = new Map<
+        string,
+        { substipulantes: CoparticipacaoSubstipulante[]; quantidade: number; total: number }
+      >();
+      for (const item of coparticipItems) {
+        const alvoKey = normMatch(item.nome);
+        let match: AnalisePorCnpj | null = null;
+        if (blocos.length === 1) {
+          match = blocos[0];
+        } else {
+          match =
+            blocos.find((b) => normMatch(b.nome) === alvoKey) ||
+            blocos.find((b) => {
+              const bk = normMatch(b.nome);
+              return bk && (alvoKey.includes(bk) || bk.includes(alvoKey));
+            }) ||
+            null;
+        }
+        if (!match) continue;
+        const key = match.cnpj || match.nome;
+        const acc = acumPorChave.get(key) || { substipulantes: [], quantidade: 0, total: 0 };
+        acc.substipulantes.push(item);
+        acc.quantidade += item.quantidade;
+        acc.total += item.total;
+        acumPorChave.set(key, acc);
+      }
+      for (const b of blocos) {
+        const acc = acumPorChave.get(b.cnpj || b.nome);
+        if (acc && (acc.quantidade !== 0 || acc.total !== 0)) {
+          b.coparticipacao = {
+            quantidade: acc.quantidade,
+            total: acc.total,
+            substipulantes: acc.substipulantes,
+          };
+        }
+      }
+    }
+  }
+
+  return blocos;
+}
+
 export async function analisarExcelFinanceiroPorCnpj(
   buffer: ArrayBuffer,
 ): Promise<AnalisePorCnpj[]> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer);
+  await wb.xlsx.load(await compactarXlsx(buffer));
+  const viaRelCliente = analisarRelatorioCliente(wb);
+  if (viaRelCliente) return completarCoparticipacaoResumo(wb, viaRelCliente);
+
 
   const viaCompetencias = analisarResumoRetroativoPorCompetencia(wb);
   if (viaCompetencias) return viaCompetencias;
@@ -2544,12 +2660,16 @@ export async function analisarExcelFinanceiroPorCnpj(
   };
   wb.worksheets.forEach((sheet) => {
     const nomeAba = norm(sheet.name || "");
-    const abaEhRetro = nomeAba.includes("retroativ");
+    const abaEhRetro = ehNomeAbaRetro(nomeAba);
     if (abaEhRetro) return;
     const rowsSheet: unknown[][] = [];
     sheet.eachRow({ includeEmpty: false }, (row) => rowsSheet.push((row.values as unknown[]).slice(1)));
     let pvQtdIdx = -1;
     let pvValIdx = -1;
+    // Cabeçalho de listagem de beneficiários (Carteirinha/Beneficiário/CPF):
+    // cada linha traz "Retroativo <Mês>" na coluna Tipo Cobrança, mas são
+    // lançamentos individuais, não pivots — nunca somar como pivot.
+    let emListagem = false;
     for (let i = 0; i < rowsSheet.length; i++) {
       const r = rowsSheet[i] || [];
       // Cabeçalho da tabela dinâmica ("Soma de QTD" / "Soma de Valor")
@@ -2565,8 +2685,13 @@ export async function analisarExcelFinanceiroPorCnpj(
       if (hVal >= 0 || hQtd >= 0) {
         pvQtdIdx = hQtd;
         pvValIdx = hVal;
+        emListagem = r.some((c) => {
+          const t = norm(c);
+          return t === "cpf" || t.startsWith("carteirinha") || t.startsWith("beneficiario");
+        });
         continue;
       }
+      if (emListagem) continue;
       if (r.some((c) => norm(c).startsWith("total"))) continue;
       let hitIdx = -1;
       let hitLabel = "";
@@ -2680,7 +2805,7 @@ export async function analisarExcelFinanceiroPorCnpj(
   if (!pivotEncontrado) {
     wb.worksheets.forEach((sheet) => {
       const nomeAba = norm(sheet.name || "");
-      if (!nomeAba.includes("retroativ")) return;
+      if (!ehNomeAbaRetro(nomeAba)) return;
       const mes = extrairMes(sheet.name || "");
       if (mes) mesesRetro.add(mes);
       const rowsSheet: unknown[][] = [];
@@ -2724,7 +2849,7 @@ export async function analisarExcelFinanceiroPorCnpj(
     // Mesmo com pivots, coleta meses das abas dedicadas para exibição
     wb.worksheets.forEach((sheet) => {
       const nomeAba = norm(sheet.name || "");
-      if (!nomeAba.includes("retroativ")) return;
+      if (!ehNomeAbaRetro(nomeAba)) return;
       const mes = extrairMes(sheet.name || "");
       if (mes) mesesRetro.add(mes);
     });
@@ -2748,7 +2873,7 @@ export async function analisarExcelFinanceiroPorCnpj(
     const porPag = new Map<string, Map<string, { quantidade: number; total: number }>>();
     wb.worksheets.forEach((sheet) => {
       const nomeAba = norm(sheet.name || "");
-      if (!nomeAba.includes("retroativ")) return;
+      if (!ehNomeAbaRetro(nomeAba)) return;
       const mes = extrairMes(sheet.name || "");
       if (!mes) return;
       const rowsSheet: unknown[][] = [];
@@ -2795,6 +2920,8 @@ export async function analisarExcelFinanceiroPorCnpj(
     return null;
   };
 
+  const detalheSomaT = detalheArr.reduce((s, d) => s + d.total, 0);
+  const detalheSomaQ = detalheArr.reduce((s, d) => s + d.quantidade, 0);
   const scaleDetalhe = (w: number): RetroativaMesDetalhe[] | undefined =>
     detalheArr.length
       ? detalheArr.map((d) => ({ mes: d.mes, quantidade: Math.round(d.quantidade * w), total: d.total * w }))
@@ -2862,6 +2989,45 @@ export async function analisarExcelFinanceiroPorCnpj(
           b.inclusoes = { quantidade: b.inclusoes.quantidade + q, total: b.inclusoes.total + v };
         });
       }
+    } else if (
+      blocos.length === 1 &&
+      linhasPrincipaisTemRetroativa &&
+      detalheArr.length > 1 &&
+      Math.abs(somarTotalFaturamento(blocos[0]) - jaRetroTotal) < 0.01 &&
+      detalheArr.some((d) => Math.abs(d.total - jaRetroTotal) < 0.01) &&
+      totalDeclaradoResumoConfere(wb, detalheSomaT)
+    ) {
+      // Planilha só de retroativos, uma aba por mês ("C.RETROATIVA JUL26"…):
+      // a primeira aba é lida como relatório principal, mas é apenas um dos
+      // meses. O "Total" do RESUMO comprova que a cobrança é a soma de todos.
+      const b = blocos[0];
+      b.retroativas = { quantidade: detalheSomaQ, total: detalheSomaT, meses: mesesArr, mesesDetalhe: scaleDetalhe(1) };
+      b.retroativasReajuste = { quantidade: detalheSomaQ, total: detalheSomaT, meses: mesesArr, mesesDetalhe: scaleDetalhe(1) };
+      b.inclusoes = {
+        quantidade: b.inclusoes.quantidade - (jaRetroQtd) + detalheSomaQ,
+        total: b.inclusoes.total - jaRetroTotal + detalheSomaT,
+      };
+    } else if (
+      blocos.length === 1 &&
+      linhasPrincipaisTemRetroativa &&
+      detalheArr.length > 0 &&
+      detalheSomaT > 0.001 &&
+      Math.abs(detalheSomaT - jaRetroTotal) > 0.01 &&
+      totalDeclaradoResumoConfere(wb, somarTotalFaturamento(blocos[0]) + detalheSomaT)
+    ) {
+      // As abas dedicadas ("RETROATIVO JUNHO") trazem cobranças adicionais às
+      // linhas retroativas do relatório principal: o "Total" declarado no
+      // RESUMO só fecha somando as duas. Sem essa prova, continuam detalhamento.
+      const b = blocos[0];
+      b.retroativasBeneficiarios = b.retroativas ? { ...b.retroativas } : undefined;
+      b.retroativas = {
+        quantidade: (b.retroativas?.quantidade ?? 0) + detalheSomaQ,
+        total: (b.retroativas?.total ?? 0) + detalheSomaT,
+        meses: mesesArr,
+        mesesDetalhe: scaleDetalhe(1),
+      };
+      b.retroativasReajuste = { quantidade: detalheSomaQ, total: detalheSomaT, meses: mesesArr, mesesDetalhe: scaleDetalhe(1) };
+      b.inclusoes = { quantidade: b.inclusoes.quantidade + detalheSomaQ, total: b.inclusoes.total + detalheSomaT };
     } else if (mesesArr.length) {
       blocos.forEach((b) => {
         if (b.retroativas) {
@@ -2924,54 +3090,61 @@ export async function analisarExcelFinanceiroPorCnpj(
     };
   });
 
-  // Coparticipação — Empresarial: lê pivot da aba RESUMO e distribui nos blocos.
-  const rowsResumo = lerRowsAbaResumo(wb);
-  if (rowsResumo && blocos.length > 0) {
-    let coparticipItems = parseCoparticipacaoRows(rowsResumo);
-    if (coparticipItems.length === 0) {
-      coparticipItems = parseCoparticipacaoPivotTipoCobranca(rowsResumo);
+  completarCoparticipacaoResumo(wb, blocos);
+
+  return completarRetroPivotsResumo(
+    wb,
+    dividirBlocosPorSubBlocosDeclarados(wb, mesclarBlocosPorNomeForcado(blocos)),
+  );
+}
+
+/**
+ * Layout PMI: aba RESUMO com tabelas dinâmicas "Retroativo Julho/26" /
+ * "Retroativo Agosto26" (colunas "Soma de QTD"/"Soma de Valor"), cada uma
+ * com seu "Total Geral", e um "Valor total" geral. Só aplica quando há um
+ * único pagador sem retroativo lido e o "Valor total" confere com
+ * mensalidade + soma dos meses retroativos.
+ */
+function completarRetroPivotsResumo(wb: ExcelJS.Workbook, blocos: AnalisePorCnpj[]): AnalisePorCnpj[] {
+  if (blocos.length !== 1) return blocos;
+  const b = blocos[0];
+  if (b.retroativas && (b.retroativas.total !== 0 || b.retroativas.quantidade !== 0)) return blocos;
+  const rows = lerRowsAbaResumo(wb);
+  if (!rows) return blocos;
+  const reHdr = /^(?:retroa[cç][aã]o|retroativ[oa]s?)\b.*?(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s*[\/_-]?\s*(\d{4}|\d{2})(?!\d)/i;
+  const meses: { mes: string; quantidade: number; total: number }[] = [];
+  let atual: string | null = null;
+  let valorTotal: number | null = null;
+  for (const r of rows) {
+    const cells = (r || []).map((c) => cellToText(c).trim());
+    const hdr = cells.map((c) => reHdr.exec(c)).find(Boolean);
+    if (hdr) {
+      atual = `${hdr[1].normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 3).toUpperCase()}/${hdr[2].slice(-2)}`;
+      continue;
     }
-    if (coparticipItems.length > 0) {
-      const acumPorChave = new Map<
-        string,
-        { substipulantes: CoparticipacaoSubstipulante[]; quantidade: number; total: number }
-      >();
-      for (const item of coparticipItems) {
-        const alvoKey = normMatch(item.nome);
-        let match: AnalisePorCnpj | null = null;
-        if (blocos.length === 1) {
-          match = blocos[0];
-        } else {
-          match =
-            blocos.find((b) => normMatch(b.nome) === alvoKey) ||
-            blocos.find((b) => {
-              const bk = normMatch(b.nome);
-              return bk && (alvoKey.includes(bk) || bk.includes(alvoKey));
-            }) ||
-            null;
-        }
-        if (!match) continue;
-        const key = match.cnpj || match.nome;
-        const acc = acumPorChave.get(key) || { substipulantes: [], quantidade: 0, total: 0 };
-        acc.substipulantes.push(item);
-        acc.quantidade += item.quantidade;
-        acc.total += item.total;
-        acumPorChave.set(key, acc);
-      }
-      for (const b of blocos) {
-        const acc = acumPorChave.get(b.cnpj || b.nome);
-        if (acc && (acc.quantidade !== 0 || acc.total !== 0)) {
-          b.coparticipacao = {
-            quantidade: acc.quantidade,
-            total: acc.total,
-            substipulantes: acc.substipulantes,
-          };
-        }
-      }
+    const iVT = cells.findIndex((c) => norm(c) === "valor total");
+    if (iVT >= 0) {
+      const n = cells.slice(iVT + 1).map((c) => toNumber(c)).find((x) => !isNaN(x));
+      if (n !== undefined) valorTotal = n;
+      continue;
+    }
+    if (atual && cells.some((c) => norm(c).startsWith("total geral"))) {
+      const nums = cells.map((c) => toNumber(c)).filter((n) => !isNaN(n));
+      if (nums.length >= 2) meses.push({ mes: atual, quantidade: Math.round(nums[0]), total: nums[nums.length - 1] });
+      atual = null;
     }
   }
-
-  return dividirBlocosPorSubBlocosDeclarados(wb, mesclarBlocosPorNomeForcado(blocos));
+  if (meses.length === 0 || valorTotal === null) return blocos;
+  const retroTotal = Math.round(meses.reduce((s, m) => s + m.total, 0) * 100) / 100;
+  const retroQtd = meses.reduce((s, m) => s + m.quantidade, 0);
+  const base = b.enfermaria.total + b.apartamento.total + b.inclusoes.total;
+  if (Math.abs(base + retroTotal - valorTotal) > 0.01) return blocos;
+  return [{
+    ...b,
+    inclusoes: { quantidade: b.inclusoes.quantidade + retroQtd, total: b.inclusoes.total + retroTotal },
+    retroativas: { quantidade: retroQtd, total: retroTotal, meses: meses.map((m) => m.mes), mesesDetalhe: meses },
+    retroativasReajuste: { quantidade: retroQtd, total: retroTotal, meses: meses.map((m) => m.mes), mesesDetalhe: meses },
+  }];
 }
 
 
@@ -3425,4 +3598,100 @@ export function cruzarExcelComPdfs(
     }));
 
   return { comparacoes, notasOrfas };
+}
+
+
+/**
+ * Novo modelo "Relatório do cliente" (abas RELATORIO BENEFICIARIOS + RESUMO).
+ * Mensalidade já inclui reajustes consolidados e Inclusão Pós-Prazo; Inclusão/
+ * Abatimento/Exclusão já foram removidos. Analisa por pagador (cd_pagador).
+ */
+export function analisarRelatorioCliente(wb: ExcelJS.Workbook): AnalisePorCnpj[] | null {
+  const ws = wb.worksheets.find((w) => norm(w.name) === norm("RELATORIO BENEFICIARIOS"));
+  if (!ws) return null;
+  const linhas: unknown[][] = [];
+  ws.eachRow({ includeEmpty: false }, (row) => {
+    const v = (row.values as unknown[]).slice(1).map((c) => (c && typeof c === "object" && "result" in (c as object) ? (c as { result: unknown }).result : c));
+    linhas.push(v);
+  });
+  const hi = linhas.findIndex((r) => r.some((c) => norm(c) === "tipo cobranca") && r.some((c) => norm(c) === "valor"));
+  if (hi < 0) return null;
+  const h = linhas[hi].map((c) => norm(c));
+  const col = (...n: string[]) => h.findIndex((c) => n.includes(c));
+  const iTipo = col("tipo cobranca"), iValor = col("valor"), iMod = col("modulo", "plano");
+  const iCnpj = col("cd_pagador", "cnpj"), iPag = col("pagador");
+  const num = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  // Códigos de pagador sem sufixo fiscal (ex.: 35191350000000) não
+  // representam outro CNPJ. Só associar por nome quando houver um único
+  // pagador identificado; CNPJs distintos e nomes ambíguos ficam separados.
+  const semCnpj = (c: string) => !c || c.length !== 14 || /0{6,}$/.test(c);
+  type Acc = { nome: string; cats: Record<"enfermaria" | "apartamento", { q: number; t: number; vals: number[] }>; extra: Record<string, { quantidade: number; total: number }>; total: number; avisos: string[] };
+  const grupos = new Map<string, Acc>();
+  for (const r of linhas.slice(hi + 1)) {
+    const tipo = norm(r[iTipo]);
+    if (!tipo || tipo === "tipo cobranca") continue;
+    const cnpj = iCnpj >= 0 ? normalizarCnpj(String(r[iCnpj] ?? "").padStart(14, "0")) : "";
+    const nome = String(r[iPag] ?? "").trim();
+    const chave = semCnpj(cnpj) ? `__nome::${norm(nome)}` : cnpj;
+    let g = grupos.get(chave);
+    if (!g) { g = { nome, cats: { enfermaria: { q: 0, t: 0, vals: [] }, apartamento: { q: 0, t: 0, vals: [] } }, extra: {}, total: 0, avisos: [] }; grupos.set(chave, g); }
+    const v = num(r[iValor]); g.total += v;
+    if (tipo === "mensalidade") {
+      const c = classificarPlano(String(r[iMod] ?? "")) ?? "enfermaria";
+      g.cats[c].q++; g.cats[c].t += v; g.cats[c].vals.push(r2(v));
+    } else {
+      const k = tipo.includes("retroativ") ? "retroativas" : tipo.includes("devolu") ? "devolucoes" : tipo.includes("exclus") ? "exclusoes" : tipo.includes("adesao") ? "taxaAdesao" : "outros";
+      const e = (g.extra[k] ??= { quantidade: 0, total: 0 }); e.quantidade++; e.total += v;
+    }
+  }
+  if (!grupos.size) return null;
+  for (const [chave, origem] of [...grupos.entries()]) {
+    if (!chave.startsWith("__nome::")) continue;
+    const candidatos = [...grupos.entries()].filter(([id, g]) =>
+      !id.startsWith("__nome::") && !!norm(origem.nome) && norm(g.nome) === norm(origem.nome),
+    );
+    if (candidatos.length !== 1) {
+      origem.avisos.push(candidatos.length > 1
+        ? "Ambiguidade: mais de um pagador com CNPJ tem este nome. Devoluções e demais linhas sem CNPJ ficaram separadas — confira manualmente."
+        : "CNPJ não identificado nesta linha — usando apenas o nome.");
+      continue;
+    }
+    const dest = candidatos[0][1];
+    for (const cat of ["enfermaria", "apartamento"] as const) {
+      dest.cats[cat].q += origem.cats[cat].q;
+      dest.cats[cat].t += origem.cats[cat].t;
+      dest.cats[cat].vals.push(...origem.cats[cat].vals);
+    }
+    for (const [cat, valor] of Object.entries(origem.extra)) {
+      const alvo = (dest.extra[cat] ??= { quantidade: 0, total: 0 });
+      alvo.quantidade += valor.quantidade;
+      alvo.total += valor.total;
+    }
+    dest.total += origem.total;
+    grupos.delete(chave);
+  }
+  // Planilhas montadas à mão reaproveitam o nome da aba, mas lançam inclusões
+  // e exclusões só na RESUMO. Sem esses lançamentos na relação, a leitura
+  // completa da RESUMO é que vale.
+  const relacaoTemAjustes = [...grupos.values()].some((g) => Object.keys(g.extra).length > 0);
+  if (!relacaoTemAjustes && resumoDeclaraAjustes(wb)) return null;
+  const moda = (vals: number[], t: number, q: number) => {
+    const m = new Map<number, number>(); vals.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1));
+    let best = 0, cnt = 1; m.forEach((c, x) => { if (c > cnt) { cnt = c; best = x; } });
+    return cnt > 1 ? best : q ? r2(t / q) : 0;
+  };
+  return [...grupos.entries()].map(([chave, g]) => {
+    const cnpj = chave.startsWith("__nome::") ? "" : chave;
+    const cat = (k: "enfermaria" | "apartamento") => ({ beneficiarios: g.cats[k].q, mensalidade: moda(g.cats[k].vals, g.cats[k].t, g.cats[k].q), total: r2(g.cats[k].t) });
+    const fx = (k: string) => (g.extra[k] ? { quantidade: g.extra[k].quantidade, total: r2(g.extra[k].total) } : undefined);
+    const retro = fx("retroativas"), outros = fx("outros");
+    const inclusoes = { quantidade: (retro?.quantidade ?? 0) + (outros?.quantidade ?? 0), total: r2((retro?.total ?? 0) + (outros?.total ?? 0)) };
+    return {
+      cnpj, nome: g.nome, nomeExibicao: cnpj ? formatNomeComCnpj(g.nome, cnpj) : g.nome,
+      enfermaria: cat("enfermaria"), apartamento: cat("apartamento"), inclusoes,
+      retroativas: retro, retroativasBeneficiarios: retro, exclusoes: fx("exclusoes"), devolucoes: fx("devolucoes"), taxaAdesao: fx("taxaAdesao"),
+      totalDeclaradoExcel: r2(g.total), avisos: g.avisos,
+    } as AnalisePorCnpj;
+  });
 }

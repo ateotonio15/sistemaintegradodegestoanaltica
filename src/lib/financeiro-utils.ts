@@ -9,6 +9,7 @@ export const PERIODOS_FIN = ["01-05", "05-10", "10-15", "15-20", "20-25", "25-30
 /** Tipos de cobrança usados exclusivamente no setor Financeiro */
 export const TIPOS_FINANCEIRO = [
   "NÃO-PRORATA",
+  "NÃO-PRORATA/COPAR",
   "INCLUSÃO",
   "INCLUSÃO/EXCLUSÃO",
   "INCLUSÃO/EXCLUSÃO/COPAR",
@@ -58,7 +59,18 @@ export function anexoAlteraStatus(a: {
   nome_arquivo?: string | null;
 }): boolean {
   const origem = (a.origem || "normal").toLowerCase();
-  return origem !== "retroativo" && origem !== "reajuste";
+  return origem !== "retroativo" && origem !== "reajuste" && anexoEntraAnalise(a);
+}
+
+/** Todos os anexos entram na análise; use `selecionarAnexosAnalise` para não contar em dobro o original e o relatório do cliente. */
+export function anexoEntraAnalise(_a: { origem?: string | null }): boolean {
+  return true;
+}
+
+/** Quando existe relatório do cliente gerado, ele substitui na análise o Excel de mensalidade que o originou. */
+export function selecionarAnexosAnalise<T extends { id?: string | null; relatorio_fonte_id?: string | null }>(anexos: T[]): T[] {
+  const fontes = new Set(anexos.map((a) => a.relatorio_fonte_id).filter(Boolean));
+  return anexos.filter((a) => !(a.id && fontes.has(a.id)));
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -170,6 +182,50 @@ export function calcularStatusFinanceiro(
   if (mov.dentro_prazo === false) return "Fora do prazo";
   if (envioOperacionalFeito) return "Aguardando nota";
   return "Pendente";
+}
+
+/**
+ * Conta CONTRATOS (não linhas) em um status. A mesma empresa pode ter mais de
+ * uma movimentação na competência; sem código de contrato, cada empresa conta
+ * individualmente. Usado nos indicadores "Em faturamento" e "Faturado".
+ */
+export function contarContratosPorStatus<
+  R extends { status: StatusFinanceiro; empresa_id: string; empresa_codigo?: string | null },
+>(rows: R[], status: StatusFinanceiro): number {
+  const contratos = new Set<string>();
+  rows.forEach((r) => {
+    if (r.status !== status) return;
+    contratos.add(r.empresa_codigo?.trim() || `__sem__${r.empresa_id}`);
+  });
+  return contratos.size;
+}
+
+/** Mesma base de pagadores do total, sem repetir movimentações da empresa no mesmo status. */
+export function contarPagadoresPorStatus(
+  rows: Array<{ empresa_id: string; empresa_cnpj?: string | null; status: StatusFinanceiro; mes_referencia?: string | null }>,
+  pagadores: Record<string, Array<{ ativo: boolean; cnpj?: string | null; inativo_a_partir_de?: string | null }>>,
+  mes: string,
+  statuses: StatusFinanceiro[],
+): number {
+  const vistos = new Set<string>();
+  const digits = (s?: string | null) => (s ?? "").replace(/\D/g, "");
+  let total = 0;
+  rows.forEach((r) => {
+    if (!statuses.includes(r.status) || vistos.has(r.empresa_id)) return;
+    vistos.add(r.empresa_id);
+    const competencia = r.mes_referencia ?? mes;
+    const lista = (pagadores[r.empresa_id] ?? []).filter(
+      (p) => p.ativo && (!p.inativo_a_partir_de || competencia < p.inativo_a_partir_de),
+    );
+    const cnpjMae = digits(r.empresa_cnpj);
+    const incluiMae = !!cnpjMae && !lista.some((p) => digits(p.cnpj) === cnpjMae);
+    total += lista.length === 0 ? 1 : lista.length + (incluiMae ? 1 : 0);
+  });
+  return total;
+}
+
+export function deveExibirAutorFaturamento(status: StatusFinanceiro): boolean {
+  return ["Em faturamento", "Faturado", "Aguardando validação", "Nota emitida", "Enviada"].includes(status);
 }
 
 export function statusFinanceiroColor(status: StatusFinanceiro): string {

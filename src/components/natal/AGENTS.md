@@ -1,0 +1,2 @@
+# Invitation details
+- Render invitation text, event date and venue through ConviteDetalhes in both settings preview and the user dialog, keeping event date independent of visibility dates and leaving uploaded artwork unchanged.

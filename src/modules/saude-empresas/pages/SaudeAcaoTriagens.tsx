@@ -19,7 +19,11 @@ import { BioimpedanciaDialog } from "../components/BioimpedanciaDialog";
 import { PaBadge } from "../components/PaBadge";
 import { useAcao, useTriagens, useSaudeMutations, useSaudeRealtime, type Triagem } from "../hooks/useSaudeEmpresas";
 import { classificarPa, classificarGlicemia, corGlicemia, PA_ALTERADAS } from "../lib/saude-rules";
-import { exportTriagensExcel, exportRelatorioPptx } from "../lib/saude-export";
+import { exportTriagensExcel } from "../lib/saude-export";
+import { ApresentacaoCampanha } from "../components/apresentacao/ApresentacaoCampanha";
+import { OpcoesApresentacaoDialog } from "../components/apresentacao/OpcoesApresentacaoDialog";
+import { OPCOES_PADRAO, type OpcoesRelacao } from "../lib/relacao-nominal";
+import { estadoTriagens } from "../lib/triagens-disponibilidade";
 
 const PA_ORDER = ["Ótima", "Normal", "PA Elevada", "Hipertensão Estágio 1", "Hipertensão Estágio 2", "Hipertensão Estágio 3", "Não realizado"] as const;
 const PA_COLORS: Record<string, string> = {
@@ -56,9 +60,12 @@ export default function SaudeAcaoTriagens() {
   const [bioOpen, setBioOpen] = useState(false);
   const [toDelete, setToDelete] = useState<Triagem | null>(null);
   const [search, setSearch] = useState("");
+  const [apresentando, setApresentando] = useState(false);
+  const [opcoesAbertas, setOpcoesAbertas] = useState(false);
+  const [opcoesRelacao, setOpcoesRelacao] = useState<OpcoesRelacao>(OPCOES_PADRAO);
 
   const { data: acao } = useAcao(acaoId);
-  const { data: triagens = [], isLoading } = useTriagens(acaoId);
+  const { data: triagens = [], isLoading, isError } = useTriagens(acaoId);
   const { deleteTriagem, enviarFichaEmail } = useSaudeMutations();
 
   const filteredTriagens = useMemo(() => {
@@ -87,7 +94,7 @@ export default function SaudeAcaoTriagens() {
       const pa = classificarPa(t.pas_mmhg, t.pad_mmhg);
       if (pa !== "Não realizado") {
         paMedidos++;
-        if (pa === "Normal") paNormal++;
+        if (pa === "Normal" || pa === "Ótima") paNormal++;
         if (PA_ALTERADAS.includes(pa)) paAlt++;
       }
       const gli = classificarGlicemia(t.glicemia_mg_dl, t.jejum);
@@ -134,11 +141,34 @@ export default function SaudeAcaoTriagens() {
     return <div className="p-6 text-center text-muted-foreground">Carregando ação...</div>;
   }
 
+  const disponibilidade = estadoTriagens(acao.total_atendidos, triagens.length, isLoading, isError);
+  if (disponibilidade !== "disponivel") {
+    return (
+      <div className="container mx-auto px-4 py-6 space-y-6">
+        <Button variant="ghost" asChild>
+          <Link to={`/saude-empresas/empresa/${acao.empresa_id}`}><ArrowLeft className="mr-2 h-4 w-4" />Voltar à empresa</Link>
+        </Button>
+        <h1 className="text-2xl font-bold">{acao.empresa?.nome} — {formatDateBR(acao.data_acao)}</h1>
+        <p className="text-lg font-semibold">{acao.total_atendidos} atendimentos registrados</p>
+        <div role="status" className="border-l-4 border-primary pl-4 space-y-3">
+          <p className="text-muted-foreground">
+            {disponibilidade === "carregando" ? "Carregando os dados do relatório…"
+              : disponibilidade === "erro" ? "Não foi possível carregar os dados do relatório. Tente atualizar."
+              : "Os atendimentos estão registrados, mas os detalhes não estão disponíveis para sua conta. O relatório não pode ser gerado sem esses dados."}
+          </p>
+          {disponibilidade !== "carregando" && <Button variant="outline" onClick={handleRefresh} disabled={refreshing}>
+            <RefreshCw className="mr-2 h-4 w-4" />Atualizar
+          </Button>}
+        </div>
+      </div>
+    );
+  }
+
   const editRow = (t: Triagem) => { setEdit(t); setBioOpen(true); };
 
   const kpiTiles = [
     { label: "Total triagens", value: kpis.total, icon: Users, tone: "neutral" as const, show: true },
-    { label: "PA Normal", value: `${kpis.paNormalPct}%`, icon: HeartPulse, tone: "success" as const, show: temPa },
+    { label: "PA ótima/normal", value: `${kpis.paNormalPct}%`, icon: HeartPulse, tone: "success" as const, show: temPa },
     { label: "PA Alterada", value: `${kpis.paAltPct}%`, icon: AlertTriangle, tone: kpis.paAltPct > 0 ? ("danger" as const) : ("neutral" as const), show: temPa },
     { label: "Glicemia Normal", value: `${kpis.giNormalPct}%`, icon: Droplets, tone: "success" as const, show: temGli },
     { label: "Glicemia Alterada", value: `${kpis.giAltPct}%`, icon: AlertTriangle, tone: kpis.giAltPct > 0 ? ("danger" as const) : ("neutral" as const), show: temGli },
@@ -187,8 +217,8 @@ export default function SaudeAcaoTriagens() {
             <Button variant="outline" size="sm" onClick={() => exportTriagensExcel(acao, triagens)}>
               <FileSpreadsheet className="h-4 w-4 mr-1" />Excel
             </Button>
-            <Button size="sm" onClick={() => exportRelatorioPptx(acao, triagens)}>
-              <FileType className="h-4 w-4 mr-1" />PowerPoint
+            <Button size="sm" onClick={() => setOpcoesAbertas(true)}>
+              <FileType className="h-4 w-4 mr-1" />Apresentação
             </Button>
           </div>
         </div>
@@ -399,6 +429,9 @@ export default function SaudeAcaoTriagens() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <OpcoesApresentacaoDialog open={opcoesAbertas} onOpenChange={setOpcoesAbertas} opcoes={opcoesRelacao} onChange={setOpcoesRelacao}
+        onGerar={() => { setOpcoesAbertas(false); setApresentando(true); }} />
+      {apresentando && acao && <ApresentacaoCampanha acao={acao} triagens={triagens} opcoes={opcoesRelacao} onClose={() => setApresentando(false)} />}
       </div>
     </div>
 

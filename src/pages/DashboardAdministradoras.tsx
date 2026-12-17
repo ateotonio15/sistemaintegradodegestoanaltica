@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Building2, Users, CalendarClock, FileSignature, ArrowLeftRight, Search, Paperclip, FileSpreadsheet, TrendingUp, TrendingDown, Scale, RefreshCw, AlertTriangle } from "lucide-react";
+import { Building2, Users, CalendarClock, FileSignature, ArrowLeftRight, Search, Paperclip, FileSpreadsheet, TrendingUp, TrendingDown, Scale, RefreshCw, AlertTriangle, Send } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
 import { formatDateBR, todayLocalISO } from "@/lib/date-utils";
 import { periodoDaDataCorte } from "@/lib/movimentacao-utils";
@@ -19,7 +19,12 @@ import { AnexosViewerDialog } from "@/components/dashboard/AnexosViewerDialog";
 import { ImportarAdministradorasDialog } from "@/components/dashboard/ImportarAdministradorasDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { computeEntradasSaidas, type EmpresaEntradaSaida } from "@/lib/entradas-saidas-analyzer";
+import { layoutsForEmpresaMes, type EmpresaEntradaSaida } from "@/lib/entradas-saidas-analyzer";
+import { calcularVidasContrato, salvarHistoricoVidas, RelatorioVidasAusente } from "@/lib/vidas-contrato-recalculo";
+import { entradasConsolidadasContrato } from "@/lib/movimentacao-quantidade";
+import { conferirInclusoesEmpresa } from "@/lib/inclusoes-vigencia-conferencia";
+import { type ComparacaoVidas, formatarMesVidas } from "@/lib/vidas-contrato-comparacao";
+import { EnviarFechamentoFinanceiroDialog } from "@/components/administradoras/EnviarFechamentoFinanceiroDialog";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend, LineChart, Line } from "recharts";
 import { labelStatusFinanceiro, statusFinanceiroColor, type StatusFinanceiro } from "@/lib/financeiro-utils";
 
@@ -53,6 +58,7 @@ export default function DashboardAdministradoras() {
   const [editEnvio, setEditEnvio] = useState<string>("");
   const [anexosViewer, setAnexosViewer] = useState<{ empresa: Empresa; periodo: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [fechOpen, setFechOpen] = useState(false);
   const { isAdmin, isComum } = useAuth();
   const queryClient = useQueryClient();
 
@@ -259,6 +265,35 @@ export default function DashboardAdministradoras() {
     },
   });
 
+  // Inclusões por Vigência (somente leitura) — atribuídas pelo mês do fechamento
+  const { data: inclusoesVig = [] } = useQuery({
+    queryKey: ["inclusoes-vigencia-adm", ultimos6.join(","), empresaIds.join(",")],
+    enabled: empresaIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("inclusoes_vigencia")
+        .select("id, empresa_id, cpf, beneficiario_nome, data_adesao, data_identificacao, origem, status, fechamento_id, movimentacoes!inner(mes_referencia, periodo)")
+        .in("empresa_id", empresaIds)
+        .in("movimentacoes.mes_referencia", ultimos6)
+        .order("data_identificacao", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as any[];
+    },
+  });
+  const vigValidas = useMemo(() => inclusoesVig.filter((i) => i.status !== "divergencia_data_adesao"), [inclusoesVig]);
+  const vigPorEmpresaMes = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const i of vigValidas) if (i.movimentacoes?.mes_referencia === mesRef) m[i.empresa_id] = (m[i.empresa_id] ?? 0) + 1;
+    return m;
+  }, [vigValidas, mesRef]);
+  const vigPorMes = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const i of vigValidas) { const k = i.movimentacoes?.mes_referencia; if (k) m[k] = (m[k] ?? 0) + 1; }
+    return m;
+  }, [vigValidas]);
+  const totalVigMes = useMemo(() => Object.values(vigPorEmpresaMes).reduce((s, n) => s + n, 0), [vigPorEmpresaMes]);
+  const [vigOpen, setVigOpen] = useState(false);
+
   const entradasSaidasPorEmpresa = useMemo(() => {
     const map: Record<string, EmpresaEntradaSaida> = {};
     for (const h of historicoMes as any[]) {
@@ -266,6 +301,7 @@ export default function DashboardAdministradoras() {
         empresa_id: h.empresa_id,
         entradas: h.entradas,
         saidas: h.saidas,
+        ...({ reativacoes: h.reativacoes ?? 0 } as any),
         total_atual: h.total_atual,
         total_anterior: h.total_anterior,
       };
@@ -281,36 +317,74 @@ export default function DashboardAdministradoras() {
     () => Object.values(entradasSaidasPorEmpresa).reduce((s, e) => s + e.saidas, 0),
     [entradasSaidasPorEmpresa]
   );
-  const saldoVidas = totalEntradas - totalSaidas;
+  const entradasConsolidadas = totalEntradas + totalVigMes;
+  const saldoVidas = entradasConsolidadas - totalSaidas;
 
   const evolucaoChart = useMemo(() => {
     const grouped: Record<string, { mes: string; entradas: number; saidas: number; total: number }> = {};
     for (const m of ultimos6) {
       const [y, mm] = m.split("-");
-      grouped[m] = { mes: `${mm}/${y.slice(2)}`, entradas: 0, saidas: 0, total: 0 };
+      grouped[m] = { mes: `${mm}/${y.slice(2)}`, entradas: vigPorMes[m] ?? 0, fechamento: 0, vigencia: vigPorMes[m] ?? 0, saidas: 0, total: 0 } as any;
     }
     for (const h of historico6 as any[]) {
       if (!grouped[h.mes_referencia]) continue;
       grouped[h.mes_referencia].entradas += h.entradas;
+      (grouped[h.mes_referencia] as any).fechamento += h.entradas;
       grouped[h.mes_referencia].saidas += h.saidas;
       grouped[h.mes_referencia].total += h.total_atual;
     }
     return Object.values(grouped);
-  }, [ultimos6, historico6]);
+  }, [ultimos6, historico6, vigPorMes]);
 
   const [calculando, setCalculando] = useState(false);
   const [progressoCalc, setProgressoCalc] = useState<{ done: number; total: number } | null>(null);
+  const [resumoCalc, setResumoCalc] = useState<{ mes: string; bases: string[]; contratos: number; entradas: number; reativacoes: number; novas: number; divergencias: number; saidas: number; falhas: number; semRelatorio: string[]; erros: string[] } | null>(null);
   const handleCalcular = async () => {
     if (empresaIds.length === 0) return;
     setCalculando(true);
     setProgressoCalc({ done: 0, total: empresaIds.length });
     try {
-      await computeEntradasSaidas(empresaIds, mesRef, (done, total) => {
-        setProgressoCalc({ done, total });
+      // Mesma regra do "Recalcular vidas" de cada contrato: mês anterior x mês seguinte, com reativações
+      const res: ComparacaoVidas[] = [];
+      const bases = new Set<string>();
+      const semRelatorio: string[] = [];
+      const erros: string[] = [];
+      for (let i = 0; i < empresas.length; i++) {
+        const emp = empresas[i];
+        const rotulo = emp.codigo_contrato || emp.nome;
+        try {
+          const r = await calcularVidasContrato(emp, mesRef);
+          if (r) {
+            await salvarHistoricoVidas(emp.id, mesRef, r.res);
+            res.push(r.res);
+            bases.add(r.mesBase ? formatarMesVidas(r.mesBase) : "relatório atualizado");
+          }
+        } catch (err) {
+          if (err instanceof RelatorioVidasAusente) semRelatorio.push(rotulo);
+          else { erros.push(rotulo); console.warn("Recálculo de vidas falhou", rotulo, err); }
+        }
+        setProgressoCalc({ done: i + 1, total: empresas.length });
+      }
+      // Conferência de Inclusões por Vigência (não altera o resultado original do fechamento)
+      let novas = 0, divergencias = 0, falhas = 0;
+      setProgressoCalc({ done: 0, total: empresaIds.length });
+      for (let i = 0; i < empresaIds.length; i++) {
+        try {
+          const r = await conferirInclusoesEmpresa(empresaIds[i]);
+          novas += r.novas; divergencias += r.divergencias;
+        } catch (err) { falhas++; console.warn("Conferência de inclusões falhou", err); }
+        setProgressoCalc({ done: i + 1, total: empresaIds.length });
+      }
+      setResumoCalc({
+        mes: mesRef, bases: [...bases], contratos: res.length,
+        entradas: res.reduce((s, r) => s + r.entradas.length, 0),
+        reativacoes: res.reduce((s, r) => s + r.reativacoes.length, 0),
+        saidas: res.reduce((s, r) => s + r.saidas.length, 0),
+        novas, divergencias, falhas, semRelatorio, erros,
       });
-      toast.success("Entradas e saídas recalculadas");
       queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm"] });
       queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm-6"] });
+      queryClient.invalidateQueries({ queryKey: ["inclusoes-vigencia-adm"] });
     } catch (e: any) {
       toast.error("Erro ao calcular: " + (e?.message ?? String(e)));
     } finally {
@@ -319,10 +393,49 @@ export default function DashboardAdministradoras() {
     }
   };
 
+  const [salvandoVidas, setSalvandoVidas] = useState(false);
+  const salvarVidasContrato = async () => {
+    const vc = vidasContrato;
+    if (!vc?.res) return;
+    setSalvandoVidas(true);
+    try {
+      await salvarHistoricoVidas(vc.empresa.id, mesRef, vc.res);
+      // As vidas ativas do contrato só mudam quando a comparação usou o relatório de hoje
+      if (!vc.mesBase) {
+        const { error: e2 } = await supabase.from("empresas").update({ vidas: vc.res.atualizado }).eq("id", vc.empresa.id);
+        if (e2) throw e2;
+      }
+      toast.success("Atualização de vidas salva.");
+      queryClient.invalidateQueries();
+      setVidasContrato(null);
+    } catch (e: any) {
+      toast.error("Não foi possível salvar: " + (e?.message ?? String(e)));
+    } finally { setSalvandoVidas(false); }
+  };
+  const [vidasContrato, setVidasContrato] = useState<{ empresa: Empresa; carregando: boolean; erro?: string; arquivoPeriodo?: string; arquivoAtual?: string; mesBase?: string | null; res?: ComparacaoVidas } | null>(null);
+  const recalcularVidasContrato = async (empresa: Empresa) => {
+    setVidasContrato({ empresa, carregando: true });
+    try {
+      const r = await calcularVidasContrato(empresa, mesRef);
+      setVidasContrato({ empresa, carregando: false, ...r! });
+    } catch (e: any) {
+      setVidasContrato({ empresa, carregando: false, erro: e?.message ?? String(e) });
+    }
+  };
+
+  // Ao mudar anexos, refaz só o que os fechamentos já permitem conferir (sem gerar o relatório de hoje)
   const recomputeEmpresa = async (empresaId: string) => {
-    await computeEntradasSaidas([empresaId], mesRef);
-    queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm"] });
-    queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm-6"] });
+    const emp = empresas.find((e) => e.id === empresaId);
+    if (!emp) return;
+    try {
+      const r = await calcularVidasContrato(emp, mesRef, { usarAtualizado: false });
+      if (!r) return;
+      await salvarHistoricoVidas(emp.id, mesRef, r.res);
+      queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm"] });
+      queryClient.invalidateQueries({ queryKey: ["vidas-historico-adm-6"] });
+    } catch (err) {
+      if (!(err instanceof RelatorioVidasAusente)) console.warn("Recálculo de vidas falhou", err);
+    }
   };
 
 
@@ -424,6 +537,106 @@ export default function DashboardAdministradoras() {
         </div>
       </div>
 
+      <Dialog open={!!resumoCalc} onOpenChange={(o) => !o && setResumoCalc(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Recálculo concluído</DialogTitle></DialogHeader>
+          {resumoCalc && (
+            <div className="space-y-2 text-sm">
+              <p className="text-xs text-muted-foreground">{formatarMesVidas(resumoCalc.mes)}{resumoCalc.bases.length > 0 && ` comparado com ${resumoCalc.bases.join(" e ")}`} · {resumoCalc.contratos} contrato(s) recalculado(s)</p>
+              <div className="flex justify-between"><span>Entradas dos fechamentos</span><strong>{resumoCalc.entradas}</strong></div>
+              <div className="flex justify-between"><span>Reativações</span><strong>{resumoCalc.reativacoes}</strong></div>
+              <div className="flex justify-between"><span>Novas inclusões por vigência</span><strong className="text-primary">+{resumoCalc.novas}</strong></div>
+              <div className="flex justify-between"><span>Saídas</span><strong>{resumoCalc.saidas}</strong></div>
+              <div className="flex justify-between border-t pt-2"><span>Entradas consolidadas</span><strong>{resumoCalc.entradas + resumoCalc.novas}</strong></div>
+              {resumoCalc.divergencias > 0 && (
+                <p className="rounded-md bg-muted p-2 text-muted-foreground">{resumoCalc.divergencias} com Divergência na Data de Adesão — conferir manualmente.</p>
+              )}
+              {resumoCalc.semRelatorio.length > 0 && (
+                <p className="rounded-md bg-muted p-2 text-muted-foreground">Sem relatório de vidas (Excel) do Cadastro para a comparação — números mantidos: {resumoCalc.semRelatorio.join(", ")}.</p>
+              )}
+              {resumoCalc.erros.length > 0 && (
+                <p className="text-destructive">Não foi possível recalcular: {resumoCalc.erros.join(", ")}.</p>
+              )}
+              {resumoCalc.falhas > 0 && (
+                <p className="text-destructive">Não foi possível conferir {resumoCalc.falhas} empresa(s).</p>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={vigOpen} onOpenChange={setVigOpen}>
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Inclusões por vigência</DialogTitle></DialogHeader>
+          <p className="text-xs text-muted-foreground">Beneficiários encontrados depois, cuja data de adesão pertence a um fechamento já feito. É uma atualização normal de consolidação.</p>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Beneficiário</TableHead><TableHead>CPF</TableHead><TableHead>Adesão</TableHead>
+                <TableHead>Identificado</TableHead><TableHead>Empresa</TableHead><TableHead>Fechamento</TableHead><TableHead>Origem</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {inclusoesVig.map((i) => {
+                const emp = empresas.find((x) => x.id === i.empresa_id);
+                const mr = i.movimentacoes?.mes_referencia as string | undefined;
+                const div = i.status === "divergencia_data_adesao";
+                return (
+                  <TableRow key={i.id}>
+                    <TableCell className="font-medium">{i.beneficiario_nome || "—"}</TableCell>
+                    <TableCell className="tabular-nums">***.***.***-{String(i.cpf).slice(-2)}</TableCell>
+                    <TableCell>{formatDateBR(i.data_adesao)}</TableCell>
+                    <TableCell>{formatDateBR(i.data_identificacao)}</TableCell>
+                    <TableCell className="text-sm">{emp?.nome ?? "—"}</TableCell>
+                    <TableCell className="text-sm">
+                      {mr ? `${mr.slice(5)}/${mr.slice(0, 4)}` : "—"}{i.movimentacoes?.periodo ? ` · ${i.movimentacoes.periodo}` : ""}
+                      {div && <Badge variant="outline" className="ml-1 border-amber-500/40 text-amber-600">Divergência na Data de Adesão</Badge>}
+                    </TableCell>
+                    <TableCell><Badge variant="secondary" className="bg-success/10 text-success">{i.origem}</Badge></TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!vidasContrato} onOpenChange={(o) => !o && setVidasContrato(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Recalcular vidas — {vidasContrato?.empresa.codigo_contrato} {vidasContrato?.empresa.nome}</DialogTitle></DialogHeader>
+          {vidasContrato?.carregando && <p className="text-sm text-muted-foreground flex items-center gap-2"><RefreshCw className="h-4 w-4 animate-spin" />Buscando os relatórios para a comparação...</p>}
+          {vidasContrato?.erro && <p className="text-sm text-destructive">{vidasContrato.erro}</p>}
+          {vidasContrato?.res && (
+            <div className="space-y-3 text-sm">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-lg border p-2"><p className="text-[10px] uppercase text-muted-foreground">{vidasContrato.mesBase ? `Vidas em ${formatarMesVidas(mesRef)}` : "Vidas no período"}</p><p className="text-lg font-bold">{vidasContrato.res.periodo}</p></div>
+                <div className="rounded-lg border p-2"><p className="text-[10px] uppercase text-muted-foreground">{vidasContrato.mesBase ? `Vidas em ${formatarMesVidas(vidasContrato.mesBase)}` : "Vidas atualizado"}</p><p className="text-lg font-bold">{vidasContrato.res.atualizado}</p></div>
+                <div className="rounded-lg border p-2"><p className="text-[10px] uppercase text-muted-foreground">Entradas</p><p className="text-lg font-bold text-success">+{vidasContrato.res.entradas.length}</p>{vidasContrato.res.reativacoes?.length > 0 && <p className="text-[10px] text-muted-foreground">+{vidasContrato.res.reativacoes.length} reativação(ões)</p>}</div>
+                <div className="rounded-lg border p-2"><p className="text-[10px] uppercase text-muted-foreground">Saídas</p><p className="text-lg font-bold text-destructive">-{vidasContrato.res.saidas.length}</p></div>
+              </div>
+              <p className="text-xs text-muted-foreground">Comparação: {vidasContrato.arquivoPeriodo} → {vidasContrato.arquivoAtual}</p>
+              {[["Entraram", vidasContrato.res.entradas, "text-success"], ["Reativações (adesão antiga — não contam como inclusão)", vidasContrato.res.reativacoes ?? [], "text-warning"], ["Saíram", vidasContrato.res.saidas, "text-destructive"]].map(([t, lista, cor]: any) => lista.length > 0 && (
+                <div key={t}>
+                  <p className={`font-semibold ${cor}`}>{t} ({lista.length})</p>
+                  <ul className="mt-1 max-h-48 overflow-y-auto rounded border divide-y">
+                    {lista.map((v: any) => (
+                      <li key={v.chave} className="flex justify-between px-2 py-1">
+                        <span>{v.nome ?? "—"}{t !== "Saíram" && <span className="ml-2 text-xs text-success">Adesão: {v.adesao ? formatDateBR(v.adesao) : "não informada"}</span>}</span>
+                        <span className="tabular-nums text-muted-foreground">{v.cpf ? `***.***.***-${v.cpf.slice(-2)}` : ""}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-2 border-t pt-3">
+                <p className="text-xs text-muted-foreground">{vidasContrato.mesBase
+                  ? `Ao salvar, ${formatarMesVidas(mesRef)} grava entradas, saídas e reativações. As vidas ativas do contrato não mudam.`
+                  : `Ao salvar, as vidas ativas passam a ${vidasContrato.res.atualizado} e o mês grava entradas, saídas e reativações.`}</p>
+                <Button size="sm" disabled={salvandoVidas} onClick={salvarVidasContrato}>{salvandoVidas ? "Salvando..." : "Salvar atualização"}</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+      <EnviarFechamentoFinanceiroDialog open={fechOpen} onOpenChange={setFechOpen} empresas={empresas as any} mesRef={mesRef} fechamentoInicial={corteFilter !== "all" ? corteFilter : null} />
       <ImportarAdministradorasDialog open={importOpen} onOpenChange={setImportOpen} />
 
       {/* Alerta de variação grande */}
@@ -449,7 +662,20 @@ export default function DashboardAdministradoras() {
 
       {/* KPI Entradas / Saídas */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <KpiCard icon={TrendingUp} label="Entradas do Mês" value={`+${totalEntradas}`} accent="success" />
+        <KpiCard
+          icon={TrendingUp}
+          label="Entradas do Mês"
+          value={`+${entradasConsolidadas}`}
+          accent="success"
+          sub={
+            <span>
+              {totalEntradas} fechamento • <span className="text-success font-medium">+{totalVigMes} vigência</span>
+              {inclusoesVig.length > 0 && (
+                <button type="button" onClick={() => setVigOpen(true)} className="ml-1 underline-offset-2 hover:underline text-primary">Ver inclusões por vigência</button>
+              )}
+            </span>
+          }
+        />
         <KpiCard icon={TrendingDown} label="Saídas do Mês" value={`-${totalSaidas}`} accent="destructive" />
         <KpiCard icon={Scale} label="Saldo de Vidas" value={`${saldoVidas > 0 ? "+" : ""}${saldoVidas}`} accent={saldoVidas >= 0 ? "success" : "destructive"} />
         <KpiCard icon={FileSignature} label="Contratos Pendentes" value={aguardando.length} />
@@ -466,7 +692,19 @@ export default function DashboardAdministradoras() {
               <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
               <XAxis dataKey="mes" className="text-xs" />
               <YAxis className="text-xs" />
-              <Tooltip contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} />
+              <Tooltip content={({ active, payload, label }: any) => {
+                if (!active || !payload?.length) return null;
+                const d = payload[0].payload;
+                return (
+                  <div className="rounded-lg border bg-popover p-2 text-xs shadow-sm space-y-0.5">
+                    <p className="font-semibold">{label}</p>
+                    <p>Entradas consolidadas: <strong>{d.entradas}</strong></p>
+                    <p className="text-muted-foreground">Fechamento: {d.fechamento}</p>
+                    <p className="text-success">Inclusões por vigência: {d.vigencia}</p>
+                    <p className="text-destructive">Saídas: {d.saidas}</p>
+                  </div>
+                );
+              }} />
               <Legend />
               <Bar dataKey="entradas" name="Entradas" fill="hsl(var(--success))" radius={[4, 4, 0, 0]} />
               <Bar dataKey="saidas" name="Saídas" fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
@@ -596,10 +834,26 @@ export default function DashboardAdministradoras() {
           </Card>
 
           <Card className="rounded-xl shadow-sm overflow-hidden">
-            <CardHeader className="pb-3">
+            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-3 flex-wrap">
               <CardTitle className="text-base font-semibold">
                 Contratos <span className="text-muted-foreground font-normal ml-1">({filtered.length})</span>
               </CardTitle>
+              {(isAdmin || isComum) && (
+                <Button
+                  onClick={() => setFechOpen(true)}
+                  className="rounded-lg shrink-0"
+                  disabled={filtered.length === 0}
+                  title="Enviar o fechamento dos contratos listados ao Financeiro"
+                >
+                  <Send className="mr-2 h-4 w-4" />
+                  Enviar fechamento ao Financeiro
+                  {corteFilter !== "all" && (
+                    <span className="ml-2 rounded-full bg-primary-foreground/20 px-2 py-0.5 text-[11px] font-semibold tabular-nums">
+                      dia {corteFilter}
+                    </span>
+                  )}
+                </Button>
+              )}
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
@@ -611,6 +865,7 @@ export default function DashboardAdministradoras() {
                       <TableHead className="font-semibold text-center">Vidas Ativas</TableHead>
                       <TableHead className="font-semibold text-center">Entradas</TableHead>
                       <TableHead className="font-semibold text-center">Saídas</TableHead>
+                      <TableHead className="font-semibold text-center">Reativações</TableHead>
                       <TableHead className="font-semibold">Corte</TableHead>
                       <TableHead className="font-semibold">Implantação</TableHead>
                       <TableHead className="font-semibold">Enviado Financ.</TableHead>
@@ -621,9 +876,9 @@ export default function DashboardAdministradoras() {
                   </TableHeader>
                   <TableBody>
                     {isLoading ? (
-                      <TableRow><TableCell colSpan={11} className="text-center py-12 text-muted-foreground">Carregando...</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={12} className="text-center py-12 text-muted-foreground">Carregando...</TableCell></TableRow>
                     ) : filtered.length === 0 ? (
-                      <TableRow><TableCell colSpan={11} className="text-center py-12 text-muted-foreground">Nenhuma administradora encontrada</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={12} className="text-center py-12 text-muted-foreground">Nenhuma administradora encontrada</TableCell></TableRow>
                     ) : (
                       filtered.map((e) => {
                         const mov = movsPorEmpresa[e.id];
@@ -632,6 +887,7 @@ export default function DashboardAdministradoras() {
                         const periodoFin = mov?.periodo ?? getPeriodoAdministradora(e);
                         const finInfo = finStatusMap.get(`${e.id}|${periodoFin}`) ?? null;
                         const es = entradasSaidasPorEmpresa[e.id];
+                        const vig = vigPorEmpresaMes[e.id] ?? 0;
                         return (
                         <TableRow
                           key={e.id}
@@ -643,18 +899,41 @@ export default function DashboardAdministradoras() {
                         >
                           <TableCell className="font-medium">{e.nome}</TableCell>
                           <TableCell className="text-sm">{e.codigo_contrato || "—"}</TableCell>
-                          <TableCell className="text-center tabular-nums">{(e.vidas ?? 0).toLocaleString("pt-BR")}</TableCell>
                           <TableCell className="text-center tabular-nums">
-                            {es ? (
-                              <span className={es.entradas > 0 ? "text-success font-semibold" : "text-muted-foreground"}>
-                                {es.entradas > 0 ? `+${es.entradas}` : "0"}
-                              </span>
-                            ) : <span className="text-muted-foreground">—</span>}
+                            <div className="flex items-center justify-center gap-1">
+                              {(e.vidas ?? 0).toLocaleString("pt-BR")}
+                              <button
+                                type="button"
+                                title="Recalcular vidas do contrato (período x atualizado)"
+                                className="rounded p-1 text-muted-foreground hover:text-primary hover:bg-primary/10"
+                                onClick={(ev) => { ev.stopPropagation(); recalcularVidasContrato(e); }}
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-center tabular-nums">
+                            {es || vig ? (() => {
+                              const ent = entradasConsolidadasContrato(es?.entradas, vig);
+                              return (
+                                <div className="flex flex-col items-center leading-tight" title={vig ? `${es?.entradas ?? 0} fechamento + ${vig} vigência` : undefined}>
+                                  <span className={ent > 0 ? "text-success font-semibold" : "text-muted-foreground"}>{ent > 0 ? `+${ent}` : "0"}</span>
+                                  {vig > 0 && <span className="text-[10px] text-muted-foreground">{es?.entradas ?? 0} fech. <span className="text-success">+{vig} vig.</span></span>}
+                                </div>
+                              );
+                            })() : <span className="text-muted-foreground">—</span>}
                           </TableCell>
                           <TableCell className="text-center tabular-nums">
                             {es ? (
                               <span className={es.saidas > 0 ? "text-destructive font-semibold" : "text-muted-foreground"}>
                                 {es.saidas > 0 ? `-${es.saidas}` : "0"}
+                              </span>
+                            ) : <span className="text-muted-foreground">—</span>}
+                          </TableCell>
+                          <TableCell className="text-center tabular-nums">
+                            {es ? (
+                              <span className={(es as any).reativacoes > 0 ? "text-warning font-semibold" : "text-muted-foreground"}>
+                                {(es as any).reativacoes > 0 ? `+${(es as any).reativacoes}` : "0"}
                               </span>
                             ) : <span className="text-muted-foreground">—</span>}
                           </TableCell>
@@ -922,10 +1201,12 @@ function KpiCard({
   value,
   highlight,
   accent,
+  sub,
 }: {
   icon: any;
   label: string;
   value: number | string;
+  sub?: ReactNode;
   highlight?: boolean;
   accent?: "amber" | "success" | "destructive";
 }) {
@@ -943,6 +1224,7 @@ function KpiCard({
         <div className="min-w-0">
           <p className={`text-[10px] font-bold uppercase tracking-wider truncate ${highlight ? "text-primary" : "text-muted-foreground"}`}>{label}</p>
           <p className="text-xl font-bold tabular-nums mt-0.5 truncate">{value}</p>
+          {sub && <div className="text-[11px] text-muted-foreground mt-0.5">{sub}</div>}
         </div>
       </CardContent>
     </Card>

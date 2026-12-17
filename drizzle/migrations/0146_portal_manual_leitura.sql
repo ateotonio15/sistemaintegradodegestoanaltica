@@ -1,0 +1,1 @@
+CREATE POLICY portal_manual_select ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'manual-portal' AND ((SELECT public.has_role(auth.uid(), 'admin')) OR (SELECT public.has_role(auth.uid(), 'comum')) OR (SELECT public.has_role(auth.uid(), 'administradoras'))));

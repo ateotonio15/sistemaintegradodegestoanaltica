@@ -21,7 +21,7 @@ import { PrevisaoFinanceira } from "./PrevisaoFinanceira";
 import { AnalisesEnviosPanel } from "@/components/financeiro/AnalisesEnviosPanel";
 import { MultiSelectFiltro } from "./MultiSelectFiltro";
 import { RelatorioStatusFinanceiro } from "./RelatorioStatusFinanceiro";
-import { competenciasJanelaPadrao, expandirAnexosPorGrupo, fetchEmpresaGrupoMap, situacaoPrazoEmissao } from "@/lib/financeiro-utils";
+import { anexoAlteraStatus, competenciasJanelaPadrao, expandirAnexosPorGrupo, fetchEmpresaGrupoMap, situacaoPrazoEmissao } from "@/lib/financeiro-utils";
 
 
 
@@ -165,8 +165,7 @@ export function DashboardFinanceiro() {
           .select("financeiro_movimentacao_id, origem")
           .in("financeiro_movimentacao_id", ids.slice(i, i + 500));
         (anx ?? []).forEach((a: any) => {
-          const origem = (a.origem || "normal").toLowerCase();
-          if (origem !== "retroativo" && origem !== "reajuste") anexosAll.push(a);
+          if (anexoAlteraStatus(a)) anexosAll.push(a);
         });
       }
       // Anexos compartilhados no Grupo Financeiro contam para todos os contratos

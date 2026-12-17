@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { compactarXlsx } from "./xlsx-compactar";
 import type { AnaliseResultado } from "./excel-analysis-utils";
 
 /** Normaliza string: minúsculo, sem acentos, sem espaços nas pontas. */
@@ -35,7 +36,7 @@ export async function analisarExcelMotoHonda(
   buffer: ArrayBuffer,
 ): Promise<Omit<AnaliseResultado, "pagador"> & { cnpj?: string; nomeTomador?: string }> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer);
+  await wb.xlsx.load(await compactarXlsx(buffer));
 
   const empty = { beneficiarios: 0, mensalidade: 0, total: 0 };
   const result: Omit<AnaliseResultado, "pagador"> & { cnpj?: string; nomeTomador?: string } = {

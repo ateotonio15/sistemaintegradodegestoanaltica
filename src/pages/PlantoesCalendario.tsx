@@ -1,6 +1,7 @@
+import { AgendaCalendar } from "@/components/ui/agenda-calendar";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, ArrowLeft, Download, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ArrowLeft, Download, Plus, X, Pencil } from "lucide-react";
 import * as XLSX from "xlsx";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -35,17 +36,10 @@ const STATUS_LABELS: Record<AgendamentoStatus, string> = {
   cancelado: "Cancelado",
 };
 
-const STATUS_CHIP: Record<AgendamentoStatus, string> = {
-  a_confirmar: "bg-yellow-100 text-yellow-900 border-yellow-200",
-  confirmado: "bg-green-100 text-green-900 border-green-200",
-  concluido: "bg-emerald-700 text-white border-emerald-800",
-  cancelado: "bg-muted text-muted-foreground",
-};
-
 export default function PlantoesCalendario() {
   useAgendamentosRealtime();
   const { role } = useAuth();
-  const canEdit = !!role && ["admin", "comum", "executivo", "coordenadora"].includes(role as string);
+  const canEdit = !!role && ["admin", "comum", "administradoras", "executivo", "coordenadora"].includes(role as string);
 
   const [cursor, setCursor] = useState(() => startOfMonth(new Date()));
   const monthStart = startOfMonth(cursor);
@@ -72,34 +66,7 @@ export default function PlantoesCalendario() {
     return true;
   }), [agendamentos, empresaId, execFiltro, statusFiltro]);
 
-  // Grade Seg–Sex do mês
-  const dias: (Date | null)[] = useMemo(() => {
-    const arr: (Date | null)[] = [];
-    const firstWeekday = monthStart.getDay(); // 0=Dom
-    // Ajuste para segunda como início
-    const offset = firstWeekday === 0 ? 6 : firstWeekday - 1;
-    // Só mostramos seg–sex, então descartamos offsets fora do intervalo
-    for (let i = 0; i < offset; i++) {
-      if (i < 5) arr.push(null);
-    }
-    for (let d = 1; d <= monthEnd.getDate(); d++) {
-      const date = new Date(cursor.getFullYear(), cursor.getMonth(), d);
-      const wd = date.getDay();
-      if (wd >= 1 && wd <= 5) arr.push(date);
-    }
-    return arr;
-  }, [cursor, monthStart, monthEnd]);
-
-  const byDay = useMemo(() => {
-    const m = new Map<string, AgendamentoPlantao[]>();
-    for (const a of filtrados) {
-      if (a.status === "cancelado") continue; // não exibir na grade
-      const arr = m.get(a.data) ?? [];
-      arr.push(a);
-      m.set(a.data, arr);
-    }
-    return m;
-  }, [filtrados]);
+  const [selecionado, setSelecionado] = useState<string | null>(today);
 
   const limparFiltros = () => {
     setEmpresaId(null);
@@ -189,73 +156,19 @@ export default function PlantoesCalendario() {
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-orange-400" /> Feriado Municipal - Manaus</span>
       </div>
 
-      <div className="flex items-center justify-center gap-3">
-        <Button size="icon" variant="outline" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}>
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => setCursor(startOfMonth(new Date()))}>Hoje</Button>
-        <div className="font-semibold capitalize min-w-[180px] text-center">
-          {format(cursor, "MMMM 'de' yyyy", { locale: ptBR })}
-        </div>
-        <Button size="icon" variant="outline" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}>
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
-
-      <Card><CardContent className="p-4">
-        <div className="grid grid-cols-5 gap-1 text-xs font-medium text-muted-foreground mb-1">
-          {["Seg", "Ter", "Qua", "Qui", "Sex"].map((d) => <div key={d} className="text-center">{d}</div>)}
-        </div>
-        <div className="grid grid-cols-5 gap-1">
-          {dias.map((d, i) => {
-            if (!d) return <div key={i} />;
-            const key = toISO(d);
-            const items = byDay.get(key) ?? [];
-            const isHoje = key === today;
-            const fer = feriadoMap.get(key);
-            const bg = fer?.tipo === "Municipal" ? "bg-orange-50" : fer ? "bg-rose-50" : "";
-            const dot = fer?.tipo === "Municipal" ? "bg-orange-400" : fer ? "bg-rose-400" : "";
-            return (
-              <button
-                key={i}
-                onClick={() => {
-                  if (fer || !canEdit) return;
-                  setEditing(null);
-                  setNovoData(key);
-                  setNovoOpen(true);
-                }}
-                disabled={!!fer}
-                className={cn(
-                  "min-h-[110px] p-1.5 border rounded text-left text-xs transition",
-                  bg,
-                  fer ? "cursor-not-allowed opacity-70" : "hover:bg-muted/50",
-                  isHoje ? "border-primary ring-1 ring-primary" : "",
-                )}
-                title={fer?.nome ?? ""}
-              >
-                <div className="flex items-center justify-between">
-                  <span className={`font-semibold ${isHoje ? "text-primary" : ""}`}>{d.getDate()}</span>
-                  {fer && <span className={`h-2 w-2 rounded-full ${dot}`} title={fer.nome} />}
-                </div>
-                {fer && <div className="text-[10px] text-muted-foreground truncate">{fer.nome}</div>}
-                <div className="mt-1 space-y-0.5">
-                  {items.map((a) => (
-                    <div
-                      key={a.id}
-                      role="button"
-                      onClick={(e) => { e.stopPropagation(); if (canEdit) { setEditing(a); setNovoOpen(true); } }}
-                      className={cn("rounded border px-1 py-0.5 text-[10px] leading-tight cursor-pointer", STATUS_CHIP[a.status])}
-                    >
-                      <div className="font-semibold truncate">{a.hora_inicio.slice(0, 5)} · {a.empresa_nome}</div>
-                      <div className="truncate opacity-90">{a.executiva ?? "sem executiva"}</div>
-                    </div>
-                  ))}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </CardContent></Card>
+      <AgendaCalendar
+        ocultarCanceladosNaGrade
+        month={cursor} onMonthChange={setCursor}
+        selected={new Date((selecionado ?? today) + "T00:00:00")}
+        onSelect={(date) => setSelecionado(toISO(date))}
+        holiday={(date) => feriadoMap.get(toISO(date))?.nome}
+        items={filtrados.map((a) => ({ id: a.id, date: a.data, title: a.empresa_nome,
+          time: `${a.hora_inicio.slice(0, 5)} – ${a.hora_fim.slice(0, 5)}`,
+          status: STATUS_LABELS[a.status], onOpen: () => { if (canEdit) { setEditing(a); setNovoOpen(true); } },
+          details: <><p>Executiva: {a.executiva ?? "—"}</p>{a.motivo_cancelamento && <p>Motivo: {a.motivo_cancelamento}</p>}{a.observacao && <p>{a.observacao}</p>}</>,
+        }))}
+        dayActions={(date) => canEdit && !feriadoMap.get(toISO(date)) ? <Button size="sm" variant="outline" onClick={() => { setEditing(null); setNovoData(toISO(date)); setNovoOpen(true); }}><Plus className="mr-1 h-4 w-4" />Novo</Button> : null}
+      />
 
       {novoOpen && (
         <AgendamentoPlantaoDialog
@@ -269,6 +182,3 @@ export default function PlantoesCalendario() {
   );
 }
 
-function cn(...classes: (string | undefined | false | null)[]) {
-  return classes.filter(Boolean).join(" ");
-}

@@ -4,6 +4,1496 @@
 // src/lib/excel-analysis-utils.ts
 import ExcelJS from "npm:exceljs@4.4.0";
 
+// ../persist/node_modules/fflate/esm/browser.js
+var u8 = Uint8Array;
+var u16 = Uint16Array;
+var i32 = Int32Array;
+var fleb = new u8([
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  2,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  3,
+  4,
+  4,
+  4,
+  4,
+  5,
+  5,
+  5,
+  5,
+  0,
+  /* unused */
+  0,
+  0,
+  /* impossible */
+  0
+]);
+var fdeb = new u8([
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  2,
+  2,
+  3,
+  3,
+  4,
+  4,
+  5,
+  5,
+  6,
+  6,
+  7,
+  7,
+  8,
+  8,
+  9,
+  9,
+  10,
+  10,
+  11,
+  11,
+  12,
+  12,
+  13,
+  13,
+  /* unused */
+  0,
+  0
+]);
+var clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
+var freb = function(eb, start) {
+  var b = new u16(31);
+  for (var i = 0; i < 31; ++i) {
+    b[i] = start += 1 << eb[i - 1];
+  }
+  var r = new i32(b[30]);
+  for (var i = 1; i < 30; ++i) {
+    for (var j = b[i]; j < b[i + 1]; ++j) {
+      r[j] = j - b[i] << 5 | i;
+    }
+  }
+  return { b, r };
+};
+var _a = freb(fleb, 2);
+var fl = _a.b;
+var revfl = _a.r;
+fl[28] = 258, revfl[258] = 28;
+var _b = freb(fdeb, 0);
+var fd = _b.b;
+var revfd = _b.r;
+var rev = new u16(32768);
+for (i = 0; i < 32768; ++i) {
+  x = (i & 43690) >> 1 | (i & 21845) << 1;
+  x = (x & 52428) >> 2 | (x & 13107) << 2;
+  x = (x & 61680) >> 4 | (x & 3855) << 4;
+  rev[i] = ((x & 65280) >> 8 | (x & 255) << 8) >> 1;
+}
+var x;
+var i;
+var hMap = (function(cd, mb, r) {
+  var s = cd.length;
+  var i = 0;
+  var l = new u16(mb);
+  for (; i < s; ++i) {
+    if (cd[i])
+      ++l[cd[i] - 1];
+  }
+  var le = new u16(mb);
+  for (i = 1; i < mb; ++i) {
+    le[i] = le[i - 1] + l[i - 1] << 1;
+  }
+  var co;
+  if (r) {
+    co = new u16(1 << mb);
+    var rvb = 15 - mb;
+    for (i = 0; i < s; ++i) {
+      if (cd[i]) {
+        var sv = i << 4 | cd[i];
+        var r_1 = mb - cd[i];
+        var v = le[cd[i] - 1]++ << r_1;
+        for (var m = v | (1 << r_1) - 1; v <= m; ++v) {
+          co[rev[v] >> rvb] = sv;
+        }
+      }
+    }
+  } else {
+    co = new u16(s);
+    for (i = 0; i < s; ++i) {
+      if (cd[i]) {
+        co[i] = rev[le[cd[i] - 1]++] >> 15 - cd[i];
+      }
+    }
+  }
+  return co;
+});
+var flt = new u8(288);
+for (i = 0; i < 144; ++i)
+  flt[i] = 8;
+var i;
+for (i = 144; i < 256; ++i)
+  flt[i] = 9;
+var i;
+for (i = 256; i < 280; ++i)
+  flt[i] = 7;
+var i;
+for (i = 280; i < 288; ++i)
+  flt[i] = 8;
+var i;
+var fdt = new u8(32);
+for (i = 0; i < 32; ++i)
+  fdt[i] = 5;
+var i;
+var flm = /* @__PURE__ */ hMap(flt, 9, 0);
+var flrm = /* @__PURE__ */ hMap(flt, 9, 1);
+var fdm = /* @__PURE__ */ hMap(fdt, 5, 0);
+var fdrm = /* @__PURE__ */ hMap(fdt, 5, 1);
+var max = function(a) {
+  var m = a[0];
+  for (var i = 1; i < a.length; ++i) {
+    if (a[i] > m)
+      m = a[i];
+  }
+  return m;
+};
+var bits = function(d, p, m) {
+  var o = p / 8 | 0;
+  return (d[o] | d[o + 1] << 8) >> (p & 7) & m;
+};
+var bits16 = function(d, p) {
+  var o = p / 8 | 0;
+  return (d[o] | d[o + 1] << 8 | d[o + 2] << 16) >> (p & 7);
+};
+var shft = function(p) {
+  return (p + 7) / 8 | 0;
+};
+var slc = function(v, s, e) {
+  if (s == null || s < 0)
+    s = 0;
+  if (e == null || e > v.length)
+    e = v.length;
+  return new u8(v.subarray(s, e));
+};
+var ec = [
+  "unexpected EOF",
+  "invalid block type",
+  "invalid length/literal",
+  "invalid distance",
+  "stream finished",
+  "no stream handler",
+  ,
+  // determined by compression function
+  "no callback",
+  "invalid UTF-8 data",
+  "invalid extra field",
+  "date not in range 1980-2099",
+  "filename too long",
+  "stream finishing",
+  "invalid zip data",
+  // determined by unknown compression method
+  "comment too long"
+];
+var err = function(ind, msg, nt) {
+  var e = new Error(msg || ec[ind]);
+  e.code = ind;
+  if (Error.captureStackTrace)
+    Error.captureStackTrace(e, err);
+  if (!nt)
+    throw e;
+  return e;
+};
+var inflt = function(dat, st, buf, dict) {
+  var sl = dat.length, dl = dict ? dict.length : 0, tbts = sl * 8;
+  var noBuf = !buf, fst = st.i;
+  var resize = noBuf || fst != 2;
+  var final = st.f || 0, pos = st.p || 0, bt = st.b || 0, lm = st.l, dm = st.d, lbt = st.m, dbt = st.n;
+  if (!sl || final && !lm)
+    return noBuf ? new u8(0) : buf.subarray(0, st.b || 0);
+  if (noBuf)
+    buf = new u8(sl * 3);
+  var cbuf = function(l2) {
+    var bl = buf.length;
+    if (l2 > bl) {
+      var nbuf = new u8(Math.max(bl * 2, l2));
+      nbuf.set(buf);
+      buf = nbuf;
+    }
+  };
+  do {
+    if (!lm) {
+      final = bits(dat, pos, 1);
+      var type = bits(dat, pos + 1, 3);
+      pos += 3;
+      if (!type) {
+        var s = shft(pos) + 4, l = dat[s - 4] | dat[s - 3] << 8, t = s + l;
+        if (t > sl) {
+          if (fst)
+            err(0);
+          break;
+        }
+        if (resize)
+          cbuf(bt + l);
+        buf.set(dat.subarray(s, Math.min(t, s + buf.length - bt)), bt);
+        st.b = bt += l, st.p = pos = t * 8, st.f = final;
+        continue;
+      } else if (type == 1)
+        lm = flrm, dm = fdrm, lbt = 9, dbt = 5;
+      else if (type == 2) {
+        var hLit = bits(dat, pos, 31) + 257, hcLen = bits(dat, pos + 10, 15) + 4;
+        var tl = hLit + bits(dat, pos + 5, 31) + 1;
+        pos += 14;
+        var ldt = new u8(tl);
+        var clt = new u8(19);
+        for (var i = 0; i < hcLen; ++i) {
+          clt[clim[i]] = bits(dat, pos + i * 3, 7);
+        }
+        pos += hcLen * 3;
+        var clb = max(clt), clbmsk = (1 << clb) - 1;
+        var clm = hMap(clt, clb, 1);
+        for (var i = 0; i < tl; ) {
+          var r = clm[bits(dat, pos, clbmsk)];
+          pos += r & 15;
+          var s = r >> 4;
+          if (s < 16) {
+            ldt[i++] = s;
+          } else {
+            var c2 = 0, n = 0;
+            if (s == 16)
+              n = 3 + bits(dat, pos, 3), pos += 2, c2 = ldt[i - 1];
+            else if (s == 17)
+              n = 3 + bits(dat, pos, 7), pos += 3;
+            else if (s == 18)
+              n = 11 + bits(dat, pos, 127), pos += 7;
+            while (n--)
+              ldt[i++] = c2;
+          }
+        }
+        var lt = ldt.subarray(0, hLit), dt = ldt.subarray(hLit);
+        lbt = max(lt);
+        dbt = max(dt);
+        lm = hMap(lt, lbt, 1);
+        dm = hMap(dt, dbt, 1);
+      } else
+        err(1);
+      if (pos > tbts) {
+        if (fst)
+          err(0);
+        break;
+      }
+    }
+    if (resize)
+      cbuf(bt + 131072);
+    var lms = (1 << lbt) - 1, dms = (1 << dbt) - 1;
+    var lpos = pos;
+    for (; ; lpos = pos) {
+      var c2 = lm[bits16(dat, pos) & lms], sym = c2 >> 4;
+      pos += c2 & 15;
+      if (pos > tbts) {
+        if (fst)
+          err(0);
+        break;
+      }
+      if (!c2)
+        err(2);
+      if (sym < 256)
+        buf[bt++] = sym;
+      else if (sym == 256) {
+        lpos = pos, lm = null;
+        break;
+      } else {
+        var add = sym - 254;
+        if (sym > 264) {
+          var i = sym - 257, b = fleb[i];
+          add = bits(dat, pos, (1 << b) - 1) + fl[i];
+          pos += b;
+        }
+        var d = dm[bits16(dat, pos) & dms], dsym = d >> 4;
+        if (!d)
+          err(3);
+        pos += d & 15;
+        var dt = fd[dsym];
+        if (dsym > 3) {
+          var b = fdeb[dsym];
+          dt += bits16(dat, pos) & (1 << b) - 1, pos += b;
+        }
+        if (pos > tbts) {
+          if (fst)
+            err(0);
+          break;
+        }
+        if (resize)
+          cbuf(bt + 131072);
+        var end = bt + add;
+        if (bt < dt) {
+          var shift = dl - dt, dend = Math.min(dt, end);
+          if (shift + bt < 0)
+            err(3);
+          for (; bt < dend; ++bt)
+            buf[bt] = dict[shift + bt];
+        }
+        for (; bt < end; ++bt)
+          buf[bt] = buf[bt - dt];
+      }
+    }
+    st.l = lm, st.p = lpos, st.b = bt, st.f = final;
+    if (lm)
+      final = 1, st.m = lbt, st.d = dm, st.n = dbt;
+  } while (!final && (resize || bt < buf.length));
+  return bt != buf.length && noBuf ? slc(buf, 0, bt) : buf.subarray(0, bt);
+};
+var wbits = function(d, p, v) {
+  v <<= p & 7;
+  var o = p / 8 | 0;
+  d[o] |= v;
+  d[o + 1] |= v >> 8;
+};
+var wbits16 = function(d, p, v) {
+  v <<= p & 7;
+  var o = p / 8 | 0;
+  d[o] |= v;
+  d[o + 1] |= v >> 8;
+  d[o + 2] |= v >> 16;
+};
+var hTree = function(d, mb) {
+  var t = [];
+  for (var i = 0; i < d.length; ++i) {
+    if (d[i])
+      t.push({ s: i, f: d[i] });
+  }
+  var s = t.length;
+  var t2 = t.slice();
+  if (s <= 1) {
+    var c2 = s && t[0].s;
+    var v = new u8(c2 + 1);
+    v[c2] = 1;
+    return { t: v, l: 1 };
+  }
+  t.sort(function(a, b) {
+    return a.f - b.f;
+  });
+  t.push({ s: -1, f: 25001 });
+  var l = t[0], r = t[1], i0 = 0, i1 = 1, i2 = 2;
+  t[0] = { s: -1, f: l.f + r.f, l, r };
+  while (i1 != s - 1) {
+    l = t[t[i0].f < t[i2].f ? i0++ : i2++];
+    r = t[i0 != i1 && t[i0].f < t[i2].f ? i0++ : i2++];
+    t[i1++] = { s: -1, f: l.f + r.f, l, r };
+  }
+  var maxSym = t2[0].s;
+  for (var i = 1; i < s; ++i) {
+    if (t2[i].s > maxSym)
+      maxSym = t2[i].s;
+  }
+  var tr = new u16(maxSym + 1);
+  var mbt = ln(t[i1 - 1], tr, 0);
+  if (mbt > mb) {
+    var i = 0, dt = 0;
+    var lft = mbt - mb, cst = 1 << lft;
+    t2.sort(function(a, b) {
+      return tr[b.s] - tr[a.s] || a.f - b.f;
+    });
+    for (; i < s; ++i) {
+      var i2_1 = t2[i].s;
+      if (tr[i2_1] > mb) {
+        dt += cst - (1 << mbt - tr[i2_1]);
+        tr[i2_1] = mb;
+      } else
+        break;
+    }
+    dt >>= lft;
+    while (dt > 0) {
+      var i2_2 = t2[i].s;
+      if (tr[i2_2] < mb)
+        dt -= 1 << mb - tr[i2_2]++ - 1;
+      else
+        ++i;
+    }
+    for (; i >= 0 && dt; --i) {
+      var i2_3 = t2[i].s;
+      if (tr[i2_3] == mb) {
+        --tr[i2_3];
+        ++dt;
+      }
+    }
+    mbt = mb;
+  }
+  return { t: new u8(tr), l: mbt };
+};
+var ln = function(n, l, d) {
+  return n.s == -1 ? Math.max(ln(n.l, l, d + 1), ln(n.r, l, d + 1)) : l[n.s] = d;
+};
+var lc = function(c2) {
+  var s = c2.length;
+  while (s && !c2[--s])
+    ;
+  var cl = new u16(++s);
+  var cli = 0, cln = c2[0], cls = 1;
+  var w = function(v) {
+    cl[cli++] = v;
+  };
+  for (var i = 1; i <= s; ++i) {
+    if (c2[i] == cln && i != s)
+      ++cls;
+    else {
+      if (!cln && cls > 2) {
+        for (; cls > 138; cls -= 138)
+          w(32754);
+        if (cls > 2) {
+          w(cls > 10 ? cls - 11 << 5 | 28690 : cls - 3 << 5 | 12305);
+          cls = 0;
+        }
+      } else if (cls > 3) {
+        w(cln), --cls;
+        for (; cls > 6; cls -= 6)
+          w(8304);
+        if (cls > 2)
+          w(cls - 3 << 5 | 8208), cls = 0;
+      }
+      while (cls--)
+        w(cln);
+      cls = 1;
+      cln = c2[i];
+    }
+  }
+  return { c: cl.subarray(0, cli), n: s };
+};
+var clen = function(cf, cl) {
+  var l = 0;
+  for (var i = 0; i < cl.length; ++i)
+    l += cf[i] * cl[i];
+  return l;
+};
+var wfblk = function(out, pos, dat) {
+  var s = dat.length;
+  var o = shft(pos + 2);
+  out[o] = s;
+  out[o + 1] = s >> 8;
+  out[o + 2] = out[o] ^ 255;
+  out[o + 3] = out[o + 1] ^ 255;
+  for (var i = 0; i < s; ++i)
+    out[o + i + 4] = dat[i];
+  return (o + 4 + s) * 8;
+};
+var wblk = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
+  wbits(out, p++, final);
+  ++lf[256];
+  var _a2 = hTree(lf, 15), dlt = _a2.t, mlb = _a2.l;
+  var _b2 = hTree(df, 15), ddt = _b2.t, mdb = _b2.l;
+  var _c = lc(dlt), lclt = _c.c, nlc = _c.n;
+  var _d = lc(ddt), lcdt = _d.c, ndc = _d.n;
+  var lcfreq = new u16(19);
+  for (var i = 0; i < lclt.length; ++i)
+    ++lcfreq[lclt[i] & 31];
+  for (var i = 0; i < lcdt.length; ++i)
+    ++lcfreq[lcdt[i] & 31];
+  var _e = hTree(lcfreq, 7), lct = _e.t, mlcb = _e.l;
+  var nlcc = 19;
+  for (; nlcc > 4 && !lct[clim[nlcc - 1]]; --nlcc)
+    ;
+  var flen = bl + 5 << 3;
+  var ftlen = clen(lf, flt) + clen(df, fdt) + eb;
+  var dtlen = clen(lf, dlt) + clen(df, ddt) + eb + 14 + 3 * nlcc + clen(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
+  if (bs >= 0 && flen <= ftlen && flen <= dtlen)
+    return wfblk(out, p, dat.subarray(bs, bs + bl));
+  var lm, ll, dm, dl;
+  wbits(out, p, 1 + (dtlen < ftlen)), p += 2;
+  if (dtlen < ftlen) {
+    lm = hMap(dlt, mlb, 0), ll = dlt, dm = hMap(ddt, mdb, 0), dl = ddt;
+    var llm = hMap(lct, mlcb, 0);
+    wbits(out, p, nlc - 257);
+    wbits(out, p + 5, ndc - 1);
+    wbits(out, p + 10, nlcc - 4);
+    p += 14;
+    for (var i = 0; i < nlcc; ++i)
+      wbits(out, p + 3 * i, lct[clim[i]]);
+    p += 3 * nlcc;
+    var lcts = [lclt, lcdt];
+    for (var it = 0; it < 2; ++it) {
+      var clct = lcts[it];
+      for (var i = 0; i < clct.length; ++i) {
+        var len = clct[i] & 31;
+        wbits(out, p, llm[len]), p += lct[len];
+        if (len > 15)
+          wbits(out, p, clct[i] >> 5 & 127), p += clct[i] >> 12;
+      }
+    }
+  } else {
+    lm = flm, ll = flt, dm = fdm, dl = fdt;
+  }
+  for (var i = 0; i < li; ++i) {
+    var sym = syms[i];
+    if (sym > 255) {
+      var len = sym >> 18 & 31;
+      wbits16(out, p, lm[len + 257]), p += ll[len + 257];
+      if (len > 7)
+        wbits(out, p, sym >> 23 & 31), p += fleb[len];
+      var dst = sym & 31;
+      wbits16(out, p, dm[dst]), p += dl[dst];
+      if (dst > 3)
+        wbits16(out, p, sym >> 5 & 8191), p += fdeb[dst];
+    } else {
+      wbits16(out, p, lm[sym]), p += ll[sym];
+    }
+  }
+  wbits16(out, p, lm[256]);
+  return p + ll[256];
+};
+var deo = /* @__PURE__ */ new i32([65540, 131080, 131088, 131104, 262176, 1048704, 1048832, 2114560, 2117632]);
+var et = /* @__PURE__ */ new u8(0);
+var dflt = function(dat, lvl, plvl, pre, post, st) {
+  var s = st.z == null ? dat.length : st.z;
+  var o = new u8(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
+  var w = o.subarray(pre, o.length - post);
+  var lst = st.l;
+  var pos = (st.r || 0) & 7, wi = st.w || 0;
+  if (lvl) {
+    if (pos)
+      w[0] = st.r >> 3;
+    var opt = deo[lvl - 1];
+    var n = opt >> 13, c2 = opt & 8191;
+    var msk_1 = (1 << plvl) - 1;
+    var prev = st.p || new u16(32768), head = st.h || new u16(msk_1 + 1);
+    var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
+    var hsh = function(i2) {
+      return (dat[i2] ^ dat[i2 + 1] << bs1_1 ^ dat[i2 + 2] << bs2_1) & msk_1;
+    };
+    var syms = new i32(25e3);
+    var lf = new u16(288), df = new u16(32);
+    var lc_1 = 0, eb = 0, i = st.i || 0, li = 0, bs = wi;
+    for (; i + 2 < s; ++i) {
+      var hv = hsh(i);
+      var imod = i & 32767, pimod = head[hv];
+      prev[imod] = pimod;
+      head[hv] = imod;
+      if (wi <= i) {
+        var rem = s - i;
+        if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
+          pos = wblk(dat, w, 0, syms, lf, df, eb, li, bs, i - bs, pos);
+          li = lc_1 = eb = 0, bs = i;
+          for (var j = 0; j < 286; ++j)
+            lf[j] = 0;
+          for (var j = 0; j < 30; ++j)
+            df[j] = 0;
+        }
+        var l = 2, d = 0, ch_1 = c2, dif = imod - pimod & 32767;
+        if (rem > 2 && hv == hsh(i - dif)) {
+          var maxn = Math.min(n, rem) - 1;
+          var maxd = Math.min(32767, i);
+          var ml = Math.min(258, rem);
+          while (dif <= maxd && --ch_1 && imod != pimod) {
+            if (dat[i + l] == dat[i + l - dif]) {
+              var nl = 0;
+              for (; nl < ml && dat[i + nl] == dat[i + nl - dif]; ++nl)
+                ;
+              if (nl > l) {
+                l = nl, d = dif;
+                if (nl > maxn)
+                  break;
+                var mmd = Math.min(dif, nl - 2);
+                var md = 0;
+                for (var j = 0; j < mmd; ++j) {
+                  var ti = i - dif + j & 32767;
+                  var pti = prev[ti];
+                  var cd = ti - pti & 32767;
+                  if (cd > md)
+                    md = cd, pimod = ti;
+                }
+              }
+            }
+            imod = pimod, pimod = prev[imod];
+            dif += imod - pimod & 32767;
+          }
+        }
+        if (d) {
+          syms[li++] = 268435456 | revfl[l] << 18 | revfd[d];
+          var lin = revfl[l] & 31, din = revfd[d] & 31;
+          eb += fleb[lin] + fdeb[din];
+          ++lf[257 + lin];
+          ++df[din];
+          wi = i + l;
+          ++lc_1;
+        } else {
+          syms[li++] = dat[i];
+          ++lf[dat[i]];
+        }
+      }
+    }
+    for (i = Math.max(i, wi); i < s; ++i) {
+      syms[li++] = dat[i];
+      ++lf[dat[i]];
+    }
+    pos = wblk(dat, w, lst, syms, lf, df, eb, li, bs, i - bs, pos);
+    if (!lst) {
+      st.r = pos & 7 | w[pos / 8 | 0] << 3;
+      pos -= 7;
+      st.h = head, st.p = prev, st.i = i;
+    }
+  } else {
+    var z = Math.max(s, wi + lst);
+    for (var i = wi; i < z; i += 65535) {
+      var e = i + 65535;
+      if (e >= s) {
+        w[pos / 8 | 0] = lst;
+        e = s;
+      }
+      pos = wfblk(w, pos + 1, dat.subarray(i, e));
+    }
+    st.i = s;
+  }
+  return slc(o, 0, pre + shft(pos) + post);
+};
+var crct = /* @__PURE__ */ (function() {
+  var t = new Int32Array(256);
+  for (var i = 0; i < 256; ++i) {
+    var c2 = i, k = 9;
+    while (--k)
+      c2 = (c2 & 1 && -306674912) ^ c2 >>> 1;
+    t[i] = c2;
+  }
+  return t;
+})();
+var crc = function() {
+  var c2 = -1;
+  return {
+    p: function(d) {
+      var cr = c2;
+      for (var i = 0; i < d.length; ++i)
+        cr = crct[cr & 255 ^ d[i]] ^ cr >>> 8;
+      c2 = cr;
+    },
+    d: function() {
+      return ~c2;
+    }
+  };
+};
+var dopt = function(dat, opt, pre, post, st) {
+  if (!st) {
+    st = { l: 1 };
+    if (opt.dictionary) {
+      var dict = opt.dictionary.subarray(-32768);
+      var newDat = new u8(dict.length + dat.length);
+      newDat.set(dict);
+      newDat.set(dat, dict.length);
+      dat = newDat;
+      st.w = dict.length;
+    }
+  }
+  return dflt(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
+};
+var mrg = function(a, b) {
+  var o = {};
+  for (var k in a)
+    o[k] = a[k];
+  for (var k in b)
+    o[k] = b[k];
+  return o;
+};
+var b2 = function(d, b) {
+  return d[b] | d[b + 1] << 8;
+};
+var b4 = function(d, b) {
+  return (d[b] | d[b + 1] << 8 | d[b + 2] << 16 | d[b + 3] << 24) >>> 0;
+};
+var b8 = function(d, b) {
+  return b4(d, b) + b4(d, b + 4) * 4294967296;
+};
+var wbytes = function(d, b, v) {
+  for (; v; ++b)
+    d[b] = v, v >>>= 8;
+};
+var wbytes8 = function(d, b, v) {
+  for (; v; ++b)
+    v -= d[b] = v % 256, v /= 256;
+};
+var Deflate = /* @__PURE__ */ (function() {
+  function Deflate2(opts, cb) {
+    if (typeof opts == "function")
+      cb = opts, opts = {};
+    this.ondata = cb;
+    this.o = opts || {};
+    this.s = { l: 0, z: 0 };
+    this.b = new u8(98304);
+    if (this.o.dictionary) {
+      var dict = this.o.dictionary.subarray(-32768);
+      this.b.set(dict);
+      this.s.z = this.s.w = dict.length;
+    }
+  }
+  Deflate2.prototype.p = function(c2, f) {
+    this.ondata(dopt(c2, this.o, 0, 0, this.s), f);
+  };
+  Deflate2.prototype.push = function(chunk, final) {
+    if (!this.ondata)
+      err(5);
+    if (this.s.l)
+      err(4);
+    var endLen = chunk.length + this.s.z;
+    if (endLen > this.b.length) {
+      if (endLen > 2 * this.b.length - 32768) {
+        var newBuf = new u8(endLen & -32768);
+        newBuf.set(this.b.subarray(0, this.s.z));
+        this.b = newBuf;
+      }
+      var split = this.b.length - this.s.z;
+      this.b.set(chunk.subarray(0, split), this.s.z);
+      this.s.z = this.b.length;
+      this.p(this.b, false);
+      this.b.set(this.b.subarray(-32768));
+      this.b.set(chunk.subarray(split), 32768);
+      this.s.z = chunk.length - split + 32768;
+      this.s.i = 32766, this.s.w = 32768;
+    } else {
+      this.b.set(chunk, this.s.z);
+      this.s.z += chunk.length;
+    }
+    this.s.l = final & 1;
+    if (this.s.z > this.s.w + 8191 || final) {
+      this.p(this.b, final || false);
+      this.s.w = this.s.i, this.s.i -= 2;
+    }
+    if (final) {
+      this.s = this.o = { l: 1 };
+      this.b = et;
+    }
+  };
+  Deflate2.prototype.flush = function(sync) {
+    if (!this.ondata)
+      err(5);
+    if (this.s.l)
+      err(4);
+    this.p(this.b, false);
+    this.s.w = this.s.i, this.s.i -= 2;
+    if (sync) {
+      var c2 = new u8(6);
+      c2[0] = this.s.r >> 3;
+      var ep = wfblk(c2, (this.s.r & 7) + 1, et);
+      this.s.r = 0;
+      this.ondata(c2.subarray(0, ep >> 3), false);
+    }
+  };
+  return Deflate2;
+})();
+var Inflate = /* @__PURE__ */ (function() {
+  function Inflate2(opts, cb) {
+    if (typeof opts == "function")
+      cb = opts, opts = {};
+    this.ondata = cb;
+    var dict = opts && opts.dictionary && opts.dictionary.subarray(-32768);
+    this.s = { i: 0, b: dict ? dict.length : 0 };
+    this.o = new u8(32768);
+    this.p = new u8(0);
+    if (dict)
+      this.o.set(dict);
+  }
+  Inflate2.prototype.e = function(c2) {
+    if (!this.ondata)
+      err(5);
+    if (this.d)
+      err(4);
+    if (!this.p.length)
+      this.p = c2;
+    else if (c2.length) {
+      var n = new u8(this.p.length + c2.length);
+      n.set(this.p), n.set(c2, this.p.length), this.p = n;
+    }
+  };
+  Inflate2.prototype.c = function(final) {
+    this.s.i = +(this.d = final || false);
+    var bts = this.s.b;
+    var dt = inflt(this.p, this.s, this.o);
+    this.ondata(slc(dt, bts, this.s.b), this.d);
+    this.o = new u8(dt.buffer, dt.byteOffset);
+    if (this.s.b > 262144) {
+      var w = this.o.subarray(this.s.b - 32768, this.s.b);
+      if (this.o.length > 1048575)
+        this.o = new u8(524288);
+      this.o.set(w), this.s.b = 32768;
+    }
+    this.p = slc(this.p, this.s.p / 8 | 0), this.s.p &= 7;
+  };
+  Inflate2.prototype.push = function(chunk, final) {
+    this.e(chunk), this.c(final);
+  };
+  return Inflate2;
+})();
+var te = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
+var td = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
+var tds = 0;
+try {
+  td.decode(et, { stream: true });
+  tds = 1;
+} catch (e) {
+}
+var dutf8 = function(d) {
+  for (var r = "", i = 0; ; ) {
+    var c2 = d[i++];
+    var eb = (c2 > 127) + (c2 > 223) + (c2 > 239);
+    if (i + eb > d.length)
+      return { s: r, r: slc(d, i - 1) };
+    if (!eb)
+      r += String.fromCharCode(c2);
+    else if (eb == 3) {
+      c2 = ((c2 & 15) << 18 | (d[i++] & 63) << 12 | (d[i++] & 63) << 6 | d[i++] & 63) - 65536, r += String.fromCharCode(55296 | c2 >> 10, 56320 | c2 & 1023);
+    } else if (eb & 1)
+      r += String.fromCharCode((c2 & 31) << 6 | d[i++] & 63);
+    else
+      r += String.fromCharCode((c2 & 15) << 12 | (d[i++] & 63) << 6 | d[i++] & 63);
+  }
+};
+function strToU8(str, latin1) {
+  if (latin1) {
+    var ar_1 = new u8(str.length);
+    for (var i = 0; i < str.length; ++i)
+      ar_1[i] = str.charCodeAt(i);
+    return ar_1;
+  }
+  if (te)
+    return te.encode(str);
+  var l = str.length;
+  var ar = new u8(str.length + (str.length >> 1));
+  var ai = 0;
+  var w = function(v) {
+    ar[ai++] = v;
+  };
+  for (var i = 0; i < l; ++i) {
+    if (ai + 5 > ar.length) {
+      var n = new u8(ai + 8 + (l - i << 1));
+      n.set(ar);
+      ar = n;
+    }
+    var c2 = str.charCodeAt(i);
+    if (c2 < 128 || latin1)
+      w(c2);
+    else if (c2 < 2048)
+      w(192 | c2 >> 6), w(128 | c2 & 63);
+    else if (c2 > 55295 && c2 < 57344)
+      c2 = 65536 + ((c2 & 1023) << 10) | str.charCodeAt(++i) & 1023, w(240 | c2 >> 18), w(128 | c2 >> 12 & 63), w(128 | c2 >> 6 & 63), w(128 | c2 & 63);
+    else
+      w(224 | c2 >> 12), w(128 | c2 >> 6 & 63), w(128 | c2 & 63);
+  }
+  return slc(ar, 0, ai);
+}
+function strFromU8(dat, latin1) {
+  if (latin1) {
+    var r = "";
+    for (var i = 0; i < dat.length; i += 16384)
+      r += String.fromCharCode.apply(null, dat.subarray(i, i + 16384));
+    return r;
+  } else if (td) {
+    return td.decode(dat);
+  } else {
+    var _a2 = dutf8(dat), s = _a2.s, r = _a2.r;
+    if (r.length)
+      err(8);
+    return s;
+  }
+}
+var dbf = function(l) {
+  return l == 1 ? 3 : l < 6 ? 2 : l == 9 ? 1 : 0;
+};
+var dzs = function(d, u, c2) {
+  return u ? strFromU8(d) : c2 ? c2(d) : strFromU8(d, true);
+};
+var rzd = function(e) {
+  return new Date((e >> 25) + 1980, (e >> 21 & 15) - 1, e >> 16 & 31, e >> 11 & 31, e >> 5 & 63, (e & 31) << 1);
+};
+var z64hs = function(d, b, l, sc, su, off) {
+  var nsc = sc == 4294967295, nsu = su == 4294967295, noff = off == 4294967295, e = b + l;
+  var nf = nsc + nsu + noff;
+  if (nf) {
+    for (; b + 4 < e; b += 4 + b2(d, b + 2)) {
+      if (b2(d, b) == 1) {
+        return [
+          nsc ? b8(d, b + 4 + 8 * nsu) : sc,
+          nsu ? b8(d, b + 4) : su,
+          noff ? b8(d, b + 4 + 8 * (nsu + nsc)) : off,
+          1
+        ];
+      }
+    }
+  }
+  return [sc, su, off, 0];
+};
+var exfl = function(ex) {
+  var le = 0;
+  if (ex) {
+    for (var k in ex) {
+      var l = ex[k].length;
+      le += l + 4;
+    }
+  }
+  if (le > 65535)
+    err(9);
+  return le;
+};
+var z64es = function(su, sc, lh) {
+  return Math.max(su, sc, lh) > 4294967295 ? lh < 0 ? 20 : 28 : 0;
+};
+var wzh = function(d, b, f, fn, u, c2, ce, co) {
+  var fl2 = fn.length, col = co && co.length;
+  var ex = f.extra, su = f.size;
+  if (ex && ex[1])
+    err(9);
+  wbytes(d, b, ce >= 0 ? 33639248 : 67324752), b += 4;
+  if (ce >= 0)
+    d[b++] = 20, d[b++] = f.os;
+  d[b] = 20, b += 2;
+  d[b++] = f.flag << 1 | (c2 < 0 && 8), d[b++] = u && 8;
+  d[b++] = f.compression, d[b++] = f.compression >> 8;
+  var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
+  if (y < 0 || y > 119)
+    err(10);
+  wbytes(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
+  if (c2 >= 0) {
+    var z64s = z64es(su, c2, ce);
+    if (z64s) {
+      var z64e = new u8(z64s - 4);
+      ex = mrg(ex || {}, { 1: z64e });
+      wbytes8(z64e, 0, su);
+      wbytes8(z64e, 8, c2);
+      if (ce >= 0) {
+        wbytes8(z64e, 16, ce);
+        ce = 4294967295;
+      }
+      su = c2 = 4294967295;
+    }
+    wbytes(d, b, f.crc);
+    wbytes(d, b + 4, c2);
+    wbytes(d, b + 8, su);
+  }
+  wbytes(d, b + 12, fl2);
+  wbytes(d, b + 14, exfl(ex)), b += 16;
+  if (ce >= 0) {
+    wbytes(d, b, col);
+    wbytes(d, b + 6, f.attrs);
+    wbytes(d, b + 10, ce), b += 14;
+  }
+  d.set(fn, b);
+  b += fl2;
+  for (var k in ex) {
+    var exf = ex[k], l = exf.length;
+    wbytes(d, b, +k);
+    wbytes(d, b + 2, l);
+    d.set(exf, b + 4), b += 4 + l;
+  }
+  if (col)
+    d.set(co, b), b += col;
+  return b;
+};
+var zfl = function(c2, e) {
+  return c2 > 65535 || e > 4294967295 ? 98 : 22;
+};
+var wzf = function(o, b, p, c2, d, e) {
+  if (c2 > 65535 || e > 4294967295) {
+    wbytes(o, b, 101075792);
+    o[b + 4] = 44;
+    o[b + 12] = o[b + 14] = 45;
+    wbytes8(o, b + 24, c2);
+    wbytes8(o, b + 32, c2);
+    wbytes8(o, b + 40, d);
+    wbytes8(o, b + 48, e);
+    wbytes(o, b + 56, 117853008);
+    wbytes8(o, b + 64, b + p);
+    o[b + 72] = 1;
+    c2 = 65535, d = e = 4294967295, b += 76;
+  }
+  wbytes(o, b, 101010256);
+  wbytes(o, b + 8, c2);
+  wbytes(o, b + 10, c2);
+  wbytes(o, b + 12, d);
+  wbytes(o, b + 16, e);
+};
+var ZipPassThrough = /* @__PURE__ */ (function() {
+  function ZipPassThrough2(filename) {
+    this.filename = filename;
+    this.c = crc();
+    this.size = 0;
+    this.compression = 0;
+  }
+  ZipPassThrough2.prototype.process = function(chunk, final) {
+    this.ondata(null, chunk, final);
+  };
+  ZipPassThrough2.prototype.push = function(chunk, final) {
+    if (!this.ondata)
+      err(5);
+    this.c.p(chunk);
+    this.size += chunk.length;
+    if (final)
+      this.crc = this.c.d();
+    this.process(chunk, final || false);
+  };
+  return ZipPassThrough2;
+})();
+var ZipDeflate = /* @__PURE__ */ (function() {
+  function ZipDeflate2(filename, opts) {
+    var _this = this;
+    if (!opts)
+      opts = {};
+    ZipPassThrough.call(this, filename);
+    this.d = new Deflate(opts, function(dat, final) {
+      _this.ondata(null, dat, final);
+    });
+    this.compression = 8;
+    this.flag = dbf(opts.level);
+  }
+  ZipDeflate2.prototype.process = function(chunk, final) {
+    try {
+      this.d.push(chunk, final);
+    } catch (e) {
+      this.ondata(e, null, null);
+    }
+  };
+  ZipDeflate2.prototype.push = function(chunk, final) {
+    ZipPassThrough.prototype.push.call(this, chunk, final);
+  };
+  return ZipDeflate2;
+})();
+var Zip = /* @__PURE__ */ (function() {
+  function Zip2(cb) {
+    this.ondata = cb;
+    this.u = [];
+    this.d = 1;
+  }
+  Zip2.prototype.add = function(file) {
+    var _this = this;
+    if (!this.ondata)
+      err(5);
+    try {
+      if (this.d & 2)
+        err(4 + (this.d & 1) * 8);
+      var f = strToU8(file.filename), fl_1 = f.length;
+      var com = file.comment, o = com && strToU8(com), ol = o ? o.length : 0;
+      var u = fl_1 != file.filename.length || o && com.length != ol;
+      var hl_1 = fl_1 + exfl(file.extra) + 30;
+      if (fl_1 > 65535)
+        err(11);
+      if (ol > 65535)
+        err(15);
+      var header = new u8(hl_1);
+      wzh(header, 0, file, f, u, -1, -1);
+      var chks_1 = [header];
+      var pAll_1 = function() {
+        for (var _i = 0, chks_2 = chks_1; _i < chks_2.length; _i++) {
+          var chk = chks_2[_i];
+          _this.ondata(null, chk, false);
+        }
+        chks_1 = [];
+      };
+      var tr_1 = this.d;
+      this.d = 0;
+      var ind_1 = this.u.length;
+      var uf_1 = mrg(file, {
+        f,
+        u,
+        o,
+        t: function() {
+          if (file.terminate)
+            file.terminate();
+        },
+        r: function() {
+          pAll_1();
+          if (tr_1) {
+            var nxt = _this.u[ind_1 + 1];
+            if (nxt)
+              mt(nxt.r);
+            else
+              _this.d = 1;
+          }
+          tr_1 = 1;
+        }
+      });
+      var cl_1 = 0;
+      file.ondata = function(err2, dat, final) {
+        if (err2) {
+          _this.ondata(err2, dat, final);
+          _this.terminate();
+        } else {
+          cl_1 += dat.length;
+          chks_1.push(dat);
+          if (final) {
+            var z64 = Math.max(cl_1, file.size) > 4294967295;
+            var dd = new u8(z64 ? 24 : 16);
+            wbytes(dd, 0, 134695760);
+            wbytes(dd, 4, file.crc);
+            wbytes8(dd, 8, cl_1);
+            wbytes8(dd, z64 ? 16 : 12, file.size);
+            chks_1.push(dd);
+            uf_1.c = cl_1, uf_1.b = hl_1 + cl_1 + dd.length, uf_1.crc = file.crc, uf_1.size = file.size;
+            if (tr_1)
+              uf_1.r();
+            tr_1 = 1;
+          } else if (tr_1)
+            pAll_1();
+        }
+      };
+      this.u.push(uf_1);
+    } catch (e) {
+      this.ondata(e, null, null);
+    }
+  };
+  Zip2.prototype.end = function() {
+    var _this = this;
+    if (this.d & 2) {
+      this.ondata(err(4 + (this.d & 1) * 8, 0, 1), null, null);
+      return;
+    }
+    if (this.d)
+      this.e();
+    else
+      this.u.push({
+        r: function() {
+          if (!(_this.d & 1))
+            return;
+          _this.u.splice(-1, 1);
+          _this.e();
+        },
+        t: function() {
+        }
+      });
+    this.d = 3;
+  };
+  Zip2.prototype.e = function() {
+    var bt = 0, l = 0, tl = 0, p = 0;
+    for (var _i = 0, _a2 = this.u; _i < _a2.length; _i++) {
+      var f = _a2[_i];
+      tl += 46 + f.f.length + exfl(f.extra) + z64es(f.size, f.c, p) + (f.o ? f.o.length : 0), p += f.b;
+    }
+    var out = new u8(tl + zfl(this.u.length, p));
+    for (var _b2 = 0, _c = this.u; _b2 < _c.length; _b2++) {
+      var f = _c[_b2];
+      bt = wzh(out, bt, f, f.f, f.u, f.c, l, f.o), l += f.b;
+    }
+    wzf(out, bt, p, this.u.length, tl, l);
+    this.ondata(null, out, true);
+    this.d = 2;
+  };
+  Zip2.prototype.terminate = function() {
+    for (var _i = 0, _a2 = this.u; _i < _a2.length; _i++) {
+      var f = _a2[_i];
+      f.t();
+    }
+    this.d = 2;
+  };
+  return Zip2;
+})();
+var UnzipPassThrough = /* @__PURE__ */ (function() {
+  function UnzipPassThrough2() {
+  }
+  UnzipPassThrough2.prototype.push = function(chunk, final) {
+    this.ondata(null, chunk, final);
+  };
+  UnzipPassThrough2.compression = 0;
+  return UnzipPassThrough2;
+})();
+var UnzipInflate = /* @__PURE__ */ (function() {
+  function UnzipInflate2() {
+    var _this = this;
+    this.i = new Inflate(function(dat, final) {
+      _this.ondata(null, dat, final);
+    });
+  }
+  UnzipInflate2.prototype.push = function(chunk, final) {
+    try {
+      this.i.push(chunk, final);
+    } catch (e) {
+      this.ondata(e, null, null);
+    }
+  };
+  UnzipInflate2.compression = 8;
+  return UnzipInflate2;
+})();
+var Unzip = /* @__PURE__ */ (function() {
+  function Unzip2(cb) {
+    this.onfile = cb;
+    this.k = [[]];
+    this.o = {
+      0: UnzipPassThrough
+    };
+    this.c = 0;
+    this.p = et;
+  }
+  Unzip2.prototype.push = function(chunk, final) {
+    var _this = this;
+    if (!this.onfile)
+      err(5);
+    if (!this.p)
+      err(4);
+    for (; ; ) {
+      if (this.c > 0) {
+        var len = Math.min(this.c, chunk.length);
+        var toAdd = chunk.subarray(0, len);
+        this.c -= len;
+        if (this.d)
+          this.d.push(toAdd, !this.c);
+        else
+          this.k[0].push(toAdd);
+        chunk = chunk.subarray(len);
+        if (!chunk.length)
+          break;
+      } else {
+        var f = 0, i = 0, is = void 0, buf = void 0;
+        if (!this.p.length)
+          buf = chunk;
+        else if (!chunk.length)
+          buf = this.p;
+        else {
+          buf = new u8(this.p.length + chunk.length);
+          buf.set(this.p), buf.set(chunk, this.p.length);
+        }
+        var l = buf.length, oc = this.c, add = oc && this.d;
+        var _loop_2 = function() {
+          var sig = b4(buf, i);
+          if (sig == 67324752) {
+            f = 1, is = i;
+            this_1.d = null;
+            this_1.c = 0;
+            var bf = b2(buf, i + 6), cmp_1 = b2(buf, i + 8), u = bf & 2048, dd = bf & 8, fnl = b2(buf, i + 26), es = b2(buf, i + 28);
+            if (l > i + 30 + fnl + es) {
+              var chks_3 = [];
+              this_1.k[1] = this_1.k[0];
+              this_1.k[0] = chks_3;
+              f = 2;
+              var mtm = rzd(b4(buf, i + 10)), lsc = b4(buf, i + 18), lsu = b4(buf, i + 22);
+              var fn_1 = dzs(buf.subarray(i + 30, i += 30 + fnl), u, this_1.filenameDecoder);
+              var _a2 = z64hs(buf, i, es, lsc, lsu, 0), sc_1 = _a2[0], su_1 = _a2[1], z64 = _a2[3];
+              if (dd)
+                sc_1 = -1 - z64;
+              i += es;
+              this_1.c = sc_1;
+              var d_1;
+              var file_1 = {
+                name: fn_1,
+                compression: cmp_1,
+                mtime: mtm,
+                start: function() {
+                  if (!file_1.ondata)
+                    err(5);
+                  if (!sc_1)
+                    file_1.ondata(null, et, true);
+                  else {
+                    var ctr = _this.o[cmp_1];
+                    if (!ctr)
+                      file_1.ondata(err(14, "unknown compression type " + cmp_1, 1), null, null);
+                    d_1 = sc_1 < 0 ? new ctr(fn_1) : new ctr(fn_1, sc_1, su_1);
+                    d_1.ondata = function(err2, dat3, final2) {
+                      file_1.ondata(err2, dat3, final2);
+                    };
+                    for (var _i = 0, chks_4 = chks_3; _i < chks_4.length; _i++) {
+                      var dat2 = chks_4[_i];
+                      d_1.push(dat2, false);
+                    }
+                    if (_this.k[0] == chks_3 && _this.c)
+                      _this.d = d_1;
+                    else
+                      d_1.push(et, true);
+                  }
+                },
+                terminate: function() {
+                  if (d_1 && d_1.terminate)
+                    d_1.terminate();
+                }
+              };
+              if (sc_1 >= 0)
+                file_1.size = sc_1, file_1.originalSize = su_1;
+              this_1.onfile(file_1);
+            }
+            return "break";
+          } else if (oc) {
+            if (sig == 134695760) {
+              is = i += 12 + (oc == -2 && 8), f = 3, this_1.c = 0;
+              return "break";
+            } else if (sig == 33639248) {
+              is = i, f = 3, this_1.c = 0;
+              return "break";
+            }
+          }
+        };
+        var this_1 = this;
+        for (; i < l - 4; ++i) {
+          var state_1 = _loop_2();
+          if (state_1 === "break")
+            break;
+        }
+        this.p = et;
+        if (oc < 0) {
+          var dat = f ? buf.subarray(0, is - 12 - (oc == -2 && 8) - (b4(buf, is - 16) == 134695760 && 4)) : buf.subarray(0, i);
+          if (add)
+            add.push(dat, !!f);
+          else
+            this.k[+(f == 2)].push(dat);
+        }
+        chunk = buf.subarray(i);
+        if (f < 2) {
+          this.p = chunk;
+          break;
+        }
+      }
+    }
+    if (final) {
+      if (this.c)
+        err(13);
+      this.p = null;
+    }
+  };
+  Unzip2.prototype.register = function(decoder) {
+    this.o[decoder.compression] = decoder;
+  };
+  return Unzip2;
+})();
+var mt = typeof queueMicrotask == "function" ? queueMicrotask : typeof setTimeout == "function" ? setTimeout : function(fn) {
+  fn();
+};
+
+// src/lib/xlsx-compactar.ts
+var XLSX_COMPACTAR_MIN_ARQUIVO = 1e6;
+var XLSX_COMPACTAR_MIN_ABA = 5e6;
+var ABA = /^xl\/worksheets\/[^/]+\.xml$/i;
+var LT = 60;
+var GT = 62;
+var BARRA = 47;
+var ESP = 32;
+var fimDeNome = (c2) => c2 === ESP || c2 === GT || c2 === BARRA || c2 === 9 || c2 === 10 || c2 === 13;
+function criarFiltroLinhasVazias() {
+  let resto = null;
+  const processar = (pedaco, fim) => {
+    let buf = pedaco;
+    if (resto && resto.length) {
+      buf = new Uint8Array(resto.length + pedaco.length);
+      buf.set(resto, 0);
+      buf.set(pedaco, resto.length);
+    }
+    resto = null;
+    const n = buf.length;
+    const out = new Uint8Array(n);
+    let o = 0;
+    let copiado = 0;
+    let inicioLinha = -1;
+    let temConteudo = false;
+    let pendente = n;
+    let i = buf.indexOf(LT, 0);
+    while (i >= 0) {
+      if (i + 6 > n) {
+        if (inicioLinha < 0) pendente = i;
+        break;
+      }
+      const c1 = buf[i + 1];
+      if (inicioLinha < 0) {
+        if (c1 === 114 && buf[i + 2] === 111 && buf[i + 3] === 119 && fimDeNome(buf[i + 4])) {
+          const fecha = buf.indexOf(GT, i + 4);
+          if (fecha < 0) {
+            pendente = i;
+            break;
+          }
+          if (buf[fecha - 1] === BARRA) {
+            out.set(buf.subarray(copiado, i), o);
+            o += i - copiado;
+            copiado = fecha + 1;
+          } else {
+            inicioLinha = i;
+            temConteudo = false;
+          }
+          i = buf.indexOf(LT, fecha + 1);
+          continue;
+        }
+      } else if (c1 === BARRA) {
+        if (buf[i + 2] === 114 && buf[i + 3] === 111 && buf[i + 4] === 119 && buf[i + 5] === GT) {
+          const fimLinha = i + 6;
+          out.set(buf.subarray(copiado, inicioLinha), o);
+          o += inicioLinha - copiado;
+          if (temConteudo) {
+            out.set(buf.subarray(inicioLinha, fimLinha), o);
+            o += fimLinha - inicioLinha;
+          }
+          copiado = fimLinha;
+          inicioLinha = -1;
+        }
+      } else if (!temConteudo) {
+        if ((c1 === 118 || c1 === 102) && fimDeNome(buf[i + 2])) temConteudo = true;
+        else if (c1 === 105 && buf[i + 2] === 115 && fimDeNome(buf[i + 3])) temConteudo = true;
+      }
+      i = buf.indexOf(LT, i + 1);
+    }
+    if (inicioLinha >= 0) pendente = inicioLinha;
+    if (fim) pendente = n;
+    if (pendente > copiado) {
+      out.set(buf.subarray(copiado, pendente), o);
+      o += pendente - copiado;
+    }
+    if (pendente < n) resto = buf.slice(pendente);
+    return out.subarray(0, o);
+  };
+  return { processar };
+}
+async function compactarXlsx(buffer) {
+  if (buffer.byteLength < XLSX_COMPACTAR_MIN_ARQUIVO) return buffer;
+  try {
+    return await new Promise((resolve, reject) => {
+      const partes = [];
+      let filtrou = false;
+      const zip = new Zip((err2, dado, final) => {
+        if (err2) return reject(err2);
+        partes.push(dado);
+        if (!final) return;
+        if (!filtrou) return resolve(buffer);
+        let total = 0;
+        for (const p of partes) total += p.length;
+        const saida = new Uint8Array(total);
+        let o = 0;
+        for (const p of partes) {
+          saida.set(p, o);
+          o += p.length;
+        }
+        resolve(saida.buffer);
+      });
+      const unzip = new Unzip();
+      unzip.register(UnzipInflate);
+      unzip.register(UnzipPassThrough);
+      unzip.onfile = (arq) => {
+        const entrada = new ZipDeflate(arq.name, { level: 1 });
+        zip.add(entrada);
+        const filtrar = ABA.test(arq.name) && (arq.originalSize ?? 0) >= XLSX_COMPACTAR_MIN_ABA;
+        if (!filtrar) {
+          arq.ondata = (err2, dado, final) => {
+            if (err2) return reject(err2);
+            entrada.push(dado, final);
+          };
+        } else {
+          filtrou = true;
+          const filtro = criarFiltroLinhasVazias();
+          arq.ondata = (err2, dado, final) => {
+            if (err2) return reject(err2);
+            entrada.push(filtro.processar(dado, final), final);
+          };
+        }
+        arq.start();
+      };
+      unzip.push(new Uint8Array(buffer), true);
+      zip.end();
+    });
+  } catch (e) {
+    console.warn("[xlsx-compactar] leitura sem compacta\xE7\xE3o:", e);
+    return buffer;
+  }
+}
+
 // src/lib/regras-empresariais.ts
 var STORAGE_KEY = "financeiro:regras_empresariais:v1";
 var BUILTIN_REGRAS = [
@@ -48,6 +1538,66 @@ function normalize(s) {
   return (s || "").toString().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
 
+// src/lib/faturamento-totais.ts
+function classificarValorCampo(v) {
+  if (v === null || v === void 0 || v === "") return "ausente";
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n)) return "invalido";
+  return n === 0 ? "zero" : "valor";
+}
+var CATEGORIAS_TOTAL_FATURAMENTO = [
+  "enfermaria",
+  "apartamento",
+  "inclusoes",
+  "exclusoes",
+  "devolucoes",
+  "permuta",
+  "taxaAdesao",
+  "coparticipacao",
+  "complemento"
+];
+var ROTULO_CATEGORIA = {
+  enfermaria: "Mensalidade Enfermaria",
+  apartamento: "Mensalidade Apartamento",
+  inclusoes: "Inclus\xF5es",
+  exclusoes: "Exclus\xF5es",
+  devolucoes: "Devolu\xE7\xF5es",
+  permuta: "Permuta",
+  taxaAdesao: "Taxa de ades\xE3o",
+  coparticipacao: "Coparticipa\xE7\xE3o",
+  complemento: "Complemento"
+};
+function calcularTotalFaturamento(r) {
+  let total = 0;
+  const pendencias = [];
+  for (const cat of CATEGORIAS_TOTAL_FATURAMENTO) {
+    const c2 = r[cat];
+    if (!c2) continue;
+    const qtd = Number(c2.quantidade ?? c2.beneficiarios ?? 0) || 0;
+    const situacao = classificarValorCampo(c2.total);
+    if (situacao === "valor" || situacao === "zero") {
+      total += Number(c2.total);
+      continue;
+    }
+    if (qtd > 0) {
+      pendencias.push({
+        categoria: cat,
+        rotulo: ROTULO_CATEGORIA[cat],
+        quantidade: qtd,
+        motivo: situacao === "ausente" ? "valor ausente" : "valor inv\xE1lido"
+      });
+    }
+  }
+  return {
+    total: Number(total.toFixed(2)),
+    completo: pendencias.length === 0,
+    pendencias
+  };
+}
+function somarTotalFaturamento(r) {
+  return calcularTotalFaturamento(r).total;
+}
+
 // src/lib/excel-analysis-utils.ts
 function reclassificarRetroComoReajuste(b) {
   if (!b.retroativas) return;
@@ -70,6 +1620,9 @@ function cellToText(v) {
 }
 function norm(s) {
   return cellToText(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+function ehNomeAbaRetro(nomeNormalizado) {
+  return nomeNormalizado.includes("retroativ") || nomeNormalizado.includes("retroacao");
 }
 function toNumber(v) {
   if (v === null || v === void 0 || v === "") return NaN;
@@ -418,7 +1971,12 @@ function parseCoparticipacaoRows(rows) {
     const r = rows[i] || [];
     for (let c2 = 0; c2 < r.length; c2++) {
       const t = norm(r[c2]);
-      if (t && t.includes("copartic") && t.includes("empresarial")) {
+      const tSemSep = t ? t.replace(/[^a-z0-9]/g, "") : "";
+      const cabecalhoNaLinha = r.slice(c2 + 1).some((x) => {
+        const h = norm(x);
+        return !!h && (h.includes("soma de") || h === "qtd" || h === "valor");
+      });
+      if (t && tSemSep.includes("coparticipacao") && !/^\s*pj\s*[-–—:]/i.test(cellToText(r[c2])) && (t.includes("empresarial") || cabecalhoNaLinha)) {
         anchorRow = i;
         anchorCol = c2;
         break;
@@ -655,6 +2213,34 @@ function parseCoparticipacaoPivotTipoCobranca(rows) {
     empresaAtual = label;
   }
   return items;
+}
+function totalDeclaradoResumoConfere(wb, esperado) {
+  const rows = lerRowsAbaResumo(wb);
+  if (!rows) return false;
+  for (const r of rows) {
+    const i = (r || []).findIndex((c2) => norm(c2) === "total");
+    if (i < 0) continue;
+    for (let c2 = i + 1; c2 < r.length; c2++) {
+      const n = toNumber(r[c2]);
+      if (!isNaN(n)) {
+        if (Math.abs(n - esperado) < 0.01) return true;
+        break;
+      }
+    }
+  }
+  return false;
+}
+function resumoDeclaraAjustes(wb) {
+  const rows = lerRowsAbaResumo(wb);
+  if (!rows) return false;
+  return rows.some((r) => {
+    const cel = (r || []).map((c2) => c2 && typeof c2 === "object" && "result" in c2 ? c2.result : c2);
+    const i = cel.findIndex((c2) => /^(inclus|exclus)/.test(norm(c2)));
+    return i >= 0 && cel.slice(i + 1).some((c2) => {
+      const n = toNumber(c2);
+      return !isNaN(n) && Math.abs(n) >= 0.01;
+    });
+  });
 }
 function lerRowsAbaResumo(wb) {
   const ws = wb.worksheets.find((s) => norm(s.name).includes("resumo"));
@@ -1225,9 +2811,53 @@ function analisarResumoRetroativoPorCompetencia(wb) {
     avisos: []
   }];
 }
+function completarCoparticipacaoResumo(wb, blocos) {
+  const rowsResumo = lerRowsAbaResumo(wb);
+  if (rowsResumo && blocos.length > 0) {
+    let coparticipItems = parseCoparticipacaoRows(rowsResumo);
+    if (coparticipItems.length === 0) {
+      coparticipItems = parseCoparticipacaoPivotTipoCobranca(rowsResumo);
+    }
+    if (coparticipItems.length > 0) {
+      const acumPorChave = /* @__PURE__ */ new Map();
+      for (const item of coparticipItems) {
+        const alvoKey = normMatch(item.nome);
+        let match = null;
+        if (blocos.length === 1) {
+          match = blocos[0];
+        } else {
+          match = blocos.find((b) => normMatch(b.nome) === alvoKey) || blocos.find((b) => {
+            const bk = normMatch(b.nome);
+            return bk && (alvoKey.includes(bk) || bk.includes(alvoKey));
+          }) || null;
+        }
+        if (!match) continue;
+        const key = match.cnpj || match.nome;
+        const acc = acumPorChave.get(key) || { substipulantes: [], quantidade: 0, total: 0 };
+        acc.substipulantes.push(item);
+        acc.quantidade += item.quantidade;
+        acc.total += item.total;
+        acumPorChave.set(key, acc);
+      }
+      for (const b of blocos) {
+        const acc = acumPorChave.get(b.cnpj || b.nome);
+        if (acc && (acc.quantidade !== 0 || acc.total !== 0)) {
+          b.coparticipacao = {
+            quantidade: acc.quantidade,
+            total: acc.total,
+            substipulantes: acc.substipulantes
+          };
+        }
+      }
+    }
+  }
+  return blocos;
+}
 async function analisarExcelFinanceiroPorCnpj(buffer) {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer);
+  await wb.xlsx.load(await compactarXlsx(buffer));
+  const viaRelCliente = analisarRelatorioCliente(wb);
+  if (viaRelCliente) return completarCoparticipacaoResumo(wb, viaRelCliente);
   const viaCompetencias = analisarResumoRetroativoPorCompetencia(wb);
   if (viaCompetencias) return viaCompetencias;
   const viaResumo = analisarResumoSheet(wb);
@@ -1563,12 +3193,13 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
   };
   wb.worksheets.forEach((sheet) => {
     const nomeAba = norm(sheet.name || "");
-    const abaEhRetro = nomeAba.includes("retroativ");
+    const abaEhRetro = ehNomeAbaRetro(nomeAba);
     if (abaEhRetro) return;
     const rowsSheet = [];
     sheet.eachRow({ includeEmpty: false }, (row) => rowsSheet.push(row.values.slice(1)));
     let pvQtdIdx = -1;
     let pvValIdx = -1;
+    let emListagem = false;
     for (let i = 0; i < rowsSheet.length; i++) {
       const r = rowsSheet[i] || [];
       const hQtd = r.findIndex((c2) => {
@@ -1582,8 +3213,13 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
       if (hVal >= 0 || hQtd >= 0) {
         pvQtdIdx = hQtd;
         pvValIdx = hVal;
+        emListagem = r.some((c2) => {
+          const t = norm(c2);
+          return t === "cpf" || t.startsWith("carteirinha") || t.startsWith("beneficiario");
+        });
         continue;
       }
+      if (emListagem) continue;
       if (r.some((c2) => norm(c2).startsWith("total"))) continue;
       let hitIdx = -1;
       let hitLabel = "";
@@ -1685,7 +3321,7 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
   if (!pivotEncontrado) {
     wb.worksheets.forEach((sheet) => {
       const nomeAba = norm(sheet.name || "");
-      if (!nomeAba.includes("retroativ")) return;
+      if (!ehNomeAbaRetro(nomeAba)) return;
       const mes = extrairMes(sheet.name || "");
       if (mes) mesesRetro.add(mes);
       const rowsSheet = [];
@@ -1729,7 +3365,7 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
   } else {
     wb.worksheets.forEach((sheet) => {
       const nomeAba = norm(sheet.name || "");
-      if (!nomeAba.includes("retroativ")) return;
+      if (!ehNomeAbaRetro(nomeAba)) return;
       const mes = extrairMes(sheet.name || "");
       if (mes) mesesRetro.add(mes);
     });
@@ -1744,7 +3380,7 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
     const porPag = /* @__PURE__ */ new Map();
     wb.worksheets.forEach((sheet) => {
       const nomeAba = norm(sheet.name || "");
-      if (!nomeAba.includes("retroativ")) return;
+      if (!ehNomeAbaRetro(nomeAba)) return;
       const mes = extrairMes(sheet.name || "");
       if (!mes) return;
       const rowsSheet = [];
@@ -1793,6 +3429,8 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
     for (const [k, v] of retroPorPagador) if (k.startsWith(n) || n.startsWith(k)) return v;
     return null;
   };
+  const detalheSomaT = detalheArr.reduce((s, d) => s + d.total, 0);
+  const detalheSomaQ = detalheArr.reduce((s, d) => s + d.quantidade, 0);
   const scaleDetalhe = (w) => detalheArr.length ? detalheArr.map((d) => ({ mes: d.mes, quantidade: Math.round(d.quantidade * w), total: d.total * w })) : void 0;
   if ((extraRetroQtd !== 0 || Math.abs(extraRetroTotal) > 1e-3) && blocos.length > 0) {
     const jaRetroTotal = blocos.reduce((s, b) => s + (b.retroativas?.total ?? 0), 0);
@@ -1848,6 +3486,25 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
           b.inclusoes = { quantidade: b.inclusoes.quantidade + q, total: b.inclusoes.total + v };
         });
       }
+    } else if (blocos.length === 1 && linhasPrincipaisTemRetroativa && detalheArr.length > 1 && Math.abs(somarTotalFaturamento(blocos[0]) - jaRetroTotal) < 0.01 && detalheArr.some((d) => Math.abs(d.total - jaRetroTotal) < 0.01) && totalDeclaradoResumoConfere(wb, detalheSomaT)) {
+      const b = blocos[0];
+      b.retroativas = { quantidade: detalheSomaQ, total: detalheSomaT, meses: mesesArr, mesesDetalhe: scaleDetalhe(1) };
+      b.retroativasReajuste = { quantidade: detalheSomaQ, total: detalheSomaT, meses: mesesArr, mesesDetalhe: scaleDetalhe(1) };
+      b.inclusoes = {
+        quantidade: b.inclusoes.quantidade - jaRetroQtd + detalheSomaQ,
+        total: b.inclusoes.total - jaRetroTotal + detalheSomaT
+      };
+    } else if (blocos.length === 1 && linhasPrincipaisTemRetroativa && detalheArr.length > 0 && detalheSomaT > 1e-3 && Math.abs(detalheSomaT - jaRetroTotal) > 0.01 && totalDeclaradoResumoConfere(wb, somarTotalFaturamento(blocos[0]) + detalheSomaT)) {
+      const b = blocos[0];
+      b.retroativasBeneficiarios = b.retroativas ? { ...b.retroativas } : void 0;
+      b.retroativas = {
+        quantidade: (b.retroativas?.quantidade ?? 0) + detalheSomaQ,
+        total: (b.retroativas?.total ?? 0) + detalheSomaT,
+        meses: mesesArr,
+        mesesDetalhe: scaleDetalhe(1)
+      };
+      b.retroativasReajuste = { quantidade: detalheSomaQ, total: detalheSomaT, meses: mesesArr, mesesDetalhe: scaleDetalhe(1) };
+      b.inclusoes = { quantidade: b.inclusoes.quantidade + detalheSomaQ, total: b.inclusoes.total + detalheSomaT };
     } else if (mesesArr.length) {
       blocos.forEach((b) => {
         if (b.retroativas) {
@@ -1898,46 +3555,52 @@ async function analisarExcelFinanceiroPorCnpj(buffer) {
       }))
     };
   });
-  const rowsResumo = lerRowsAbaResumo(wb);
-  if (rowsResumo && blocos.length > 0) {
-    let coparticipItems = parseCoparticipacaoRows(rowsResumo);
-    if (coparticipItems.length === 0) {
-      coparticipItems = parseCoparticipacaoPivotTipoCobranca(rowsResumo);
+  completarCoparticipacaoResumo(wb, blocos);
+  return completarRetroPivotsResumo(
+    wb,
+    dividirBlocosPorSubBlocosDeclarados(wb, mesclarBlocosPorNomeForcado(blocos))
+  );
+}
+function completarRetroPivotsResumo(wb, blocos) {
+  if (blocos.length !== 1) return blocos;
+  const b = blocos[0];
+  if (b.retroativas && (b.retroativas.total !== 0 || b.retroativas.quantidade !== 0)) return blocos;
+  const rows = lerRowsAbaResumo(wb);
+  if (!rows) return blocos;
+  const reHdr = /^(?:retroa[cç][aã]o|retroativ[oa]s?)\b.*?(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s*[\/_-]?\s*(\d{4}|\d{2})(?!\d)/i;
+  const meses = [];
+  let atual = null;
+  let valorTotal = null;
+  for (const r of rows) {
+    const cells = (r || []).map((c2) => cellToText(c2).trim());
+    const hdr = cells.map((c2) => reHdr.exec(c2)).find(Boolean);
+    if (hdr) {
+      atual = `${hdr[1].normalize("NFD").replace(/[\u0300-\u036f]/g, "").slice(0, 3).toUpperCase()}/${hdr[2].slice(-2)}`;
+      continue;
     }
-    if (coparticipItems.length > 0) {
-      const acumPorChave = /* @__PURE__ */ new Map();
-      for (const item of coparticipItems) {
-        const alvoKey = normMatch(item.nome);
-        let match = null;
-        if (blocos.length === 1) {
-          match = blocos[0];
-        } else {
-          match = blocos.find((b) => normMatch(b.nome) === alvoKey) || blocos.find((b) => {
-            const bk = normMatch(b.nome);
-            return bk && (alvoKey.includes(bk) || bk.includes(alvoKey));
-          }) || null;
-        }
-        if (!match) continue;
-        const key = match.cnpj || match.nome;
-        const acc = acumPorChave.get(key) || { substipulantes: [], quantidade: 0, total: 0 };
-        acc.substipulantes.push(item);
-        acc.quantidade += item.quantidade;
-        acc.total += item.total;
-        acumPorChave.set(key, acc);
-      }
-      for (const b of blocos) {
-        const acc = acumPorChave.get(b.cnpj || b.nome);
-        if (acc && (acc.quantidade !== 0 || acc.total !== 0)) {
-          b.coparticipacao = {
-            quantidade: acc.quantidade,
-            total: acc.total,
-            substipulantes: acc.substipulantes
-          };
-        }
-      }
+    const iVT = cells.findIndex((c2) => norm(c2) === "valor total");
+    if (iVT >= 0) {
+      const n = cells.slice(iVT + 1).map((c2) => toNumber(c2)).find((x) => !isNaN(x));
+      if (n !== void 0) valorTotal = n;
+      continue;
+    }
+    if (atual && cells.some((c2) => norm(c2).startsWith("total geral"))) {
+      const nums = cells.map((c2) => toNumber(c2)).filter((n) => !isNaN(n));
+      if (nums.length >= 2) meses.push({ mes: atual, quantidade: Math.round(nums[0]), total: nums[nums.length - 1] });
+      atual = null;
     }
   }
-  return dividirBlocosPorSubBlocosDeclarados(wb, mesclarBlocosPorNomeForcado(blocos));
+  if (meses.length === 0 || valorTotal === null) return blocos;
+  const retroTotal = Math.round(meses.reduce((s, m) => s + m.total, 0) * 100) / 100;
+  const retroQtd = meses.reduce((s, m) => s + m.quantidade, 0);
+  const base = b.enfermaria.total + b.apartamento.total + b.inclusoes.total;
+  if (Math.abs(base + retroTotal - valorTotal) > 0.01) return blocos;
+  return [{
+    ...b,
+    inclusoes: { quantidade: b.inclusoes.quantidade + retroQtd, total: b.inclusoes.total + retroTotal },
+    retroativas: { quantidade: retroQtd, total: retroTotal, meses: meses.map((m) => m.mes), mesesDetalhe: meses },
+    retroativasReajuste: { quantidade: retroQtd, total: retroTotal, meses: meses.map((m) => m.mes), mesesDetalhe: meses }
+  }];
 }
 function lerSubBlocosDeclarados(wb) {
   const reCnpjRotulo = /cnpj\s*[:\-]?\s*(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/i;
@@ -2233,6 +3896,110 @@ function mesclarBlocosPorNomeForcado(blocos) {
   }
   return [...ordem, ...merged];
 }
+function analisarRelatorioCliente(wb) {
+  const ws = wb.worksheets.find((w) => norm(w.name) === norm("RELATORIO BENEFICIARIOS"));
+  if (!ws) return null;
+  const linhas = [];
+  ws.eachRow({ includeEmpty: false }, (row) => {
+    const v = row.values.slice(1).map((c2) => c2 && typeof c2 === "object" && "result" in c2 ? c2.result : c2);
+    linhas.push(v);
+  });
+  const hi = linhas.findIndex((r) => r.some((c2) => norm(c2) === "tipo cobranca") && r.some((c2) => norm(c2) === "valor"));
+  if (hi < 0) return null;
+  const h = linhas[hi].map((c2) => norm(c2));
+  const col = (...n) => h.findIndex((c2) => n.includes(c2));
+  const iTipo = col("tipo cobranca"), iValor = col("valor"), iMod = col("modulo", "plano");
+  const iCnpj = col("cd_pagador", "cnpj"), iPag = col("pagador");
+  const num = (v) => typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0;
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const semCnpj = (c2) => !c2 || c2.length !== 14 || /0{6,}$/.test(c2);
+  const grupos = /* @__PURE__ */ new Map();
+  for (const r of linhas.slice(hi + 1)) {
+    const tipo = norm(r[iTipo]);
+    if (!tipo || tipo === "tipo cobranca") continue;
+    const cnpj = iCnpj >= 0 ? normalizarCnpj(String(r[iCnpj] ?? "").padStart(14, "0")) : "";
+    const nome = String(r[iPag] ?? "").trim();
+    const chave = semCnpj(cnpj) ? `__nome::${norm(nome)}` : cnpj;
+    let g = grupos.get(chave);
+    if (!g) {
+      g = { nome, cats: { enfermaria: { q: 0, t: 0, vals: [] }, apartamento: { q: 0, t: 0, vals: [] } }, extra: {}, total: 0, avisos: [] };
+      grupos.set(chave, g);
+    }
+    const v = num(r[iValor]);
+    g.total += v;
+    if (tipo === "mensalidade") {
+      const c2 = classificarPlano(String(r[iMod] ?? "")) ?? "enfermaria";
+      g.cats[c2].q++;
+      g.cats[c2].t += v;
+      g.cats[c2].vals.push(r2(v));
+    } else {
+      const k = tipo.includes("retroativ") ? "retroativas" : tipo.includes("devolu") ? "devolucoes" : tipo.includes("exclus") ? "exclusoes" : tipo.includes("adesao") ? "taxaAdesao" : "outros";
+      const e = g.extra[k] ??= { quantidade: 0, total: 0 };
+      e.quantidade++;
+      e.total += v;
+    }
+  }
+  if (!grupos.size) return null;
+  for (const [chave, origem] of [...grupos.entries()]) {
+    if (!chave.startsWith("__nome::")) continue;
+    const candidatos = [...grupos.entries()].filter(
+      ([id, g]) => !id.startsWith("__nome::") && !!norm(origem.nome) && norm(g.nome) === norm(origem.nome)
+    );
+    if (candidatos.length !== 1) {
+      origem.avisos.push(candidatos.length > 1 ? "Ambiguidade: mais de um pagador com CNPJ tem este nome. Devolu\xE7\xF5es e demais linhas sem CNPJ ficaram separadas \u2014 confira manualmente." : "CNPJ n\xE3o identificado nesta linha \u2014 usando apenas o nome.");
+      continue;
+    }
+    const dest = candidatos[0][1];
+    for (const cat of ["enfermaria", "apartamento"]) {
+      dest.cats[cat].q += origem.cats[cat].q;
+      dest.cats[cat].t += origem.cats[cat].t;
+      dest.cats[cat].vals.push(...origem.cats[cat].vals);
+    }
+    for (const [cat, valor] of Object.entries(origem.extra)) {
+      const alvo = dest.extra[cat] ??= { quantidade: 0, total: 0 };
+      alvo.quantidade += valor.quantidade;
+      alvo.total += valor.total;
+    }
+    dest.total += origem.total;
+    grupos.delete(chave);
+  }
+  const relacaoTemAjustes = [...grupos.values()].some((g) => Object.keys(g.extra).length > 0);
+  if (!relacaoTemAjustes && resumoDeclaraAjustes(wb)) return null;
+  const moda = (vals, t, q) => {
+    const m = /* @__PURE__ */ new Map();
+    vals.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1));
+    let best = 0, cnt = 1;
+    m.forEach((c2, x) => {
+      if (c2 > cnt) {
+        cnt = c2;
+        best = x;
+      }
+    });
+    return cnt > 1 ? best : q ? r2(t / q) : 0;
+  };
+  return [...grupos.entries()].map(([chave, g]) => {
+    const cnpj = chave.startsWith("__nome::") ? "" : chave;
+    const cat = (k) => ({ beneficiarios: g.cats[k].q, mensalidade: moda(g.cats[k].vals, g.cats[k].t, g.cats[k].q), total: r2(g.cats[k].t) });
+    const fx = (k) => g.extra[k] ? { quantidade: g.extra[k].quantidade, total: r2(g.extra[k].total) } : void 0;
+    const retro2 = fx("retroativas"), outros = fx("outros");
+    const inclusoes = { quantidade: (retro2?.quantidade ?? 0) + (outros?.quantidade ?? 0), total: r2((retro2?.total ?? 0) + (outros?.total ?? 0)) };
+    return {
+      cnpj,
+      nome: g.nome,
+      nomeExibicao: cnpj ? formatNomeComCnpj(g.nome, cnpj) : g.nome,
+      enfermaria: cat("enfermaria"),
+      apartamento: cat("apartamento"),
+      inclusoes,
+      retroativas: retro2,
+      retroativasBeneficiarios: retro2,
+      exclusoes: fx("exclusoes"),
+      devolucoes: fx("devolucoes"),
+      taxaAdesao: fx("taxaAdesao"),
+      totalDeclaradoExcel: r2(g.total),
+      avisos: g.avisos
+    };
+  });
+}
 
 // scripts/nfse-server/pdfjs-shim.js
 import { getResolvedPDFJS } from "npm:unpdf@0.12.1";
@@ -2287,8 +4054,8 @@ function extrairTomador(textoOriginal) {
     } else {
       const idxLabel = (mLabel.index ?? 0) + mLabel[0].length;
       const apos = trecho.slice(idxLabel).split(/\n/);
-      for (const ln of apos) {
-        const v = limparNome(ln);
+      for (const ln2 of apos) {
+        const v = limparNome(ln2);
         if (v && v.length > 2 && !/^nome\b/i.test(v)) {
           nome = v;
           break;
@@ -2764,66 +4531,6 @@ function conferirIdentidadeFiscal(texto, e) {
   return { ok: estado === "ok", estado, campos, competenciaNota: lerCompetencia(texto), motivos };
 }
 
-// src/lib/faturamento-totais.ts
-function classificarValorCampo(v) {
-  if (v === null || v === void 0 || v === "") return "ausente";
-  const n = typeof v === "number" ? v : Number(v);
-  if (!Number.isFinite(n)) return "invalido";
-  return n === 0 ? "zero" : "valor";
-}
-var CATEGORIAS_TOTAL_FATURAMENTO = [
-  "enfermaria",
-  "apartamento",
-  "inclusoes",
-  "exclusoes",
-  "devolucoes",
-  "permuta",
-  "taxaAdesao",
-  "coparticipacao",
-  "complemento"
-];
-var ROTULO_CATEGORIA = {
-  enfermaria: "Mensalidade Enfermaria",
-  apartamento: "Mensalidade Apartamento",
-  inclusoes: "Inclus\xF5es",
-  exclusoes: "Exclus\xF5es",
-  devolucoes: "Devolu\xE7\xF5es",
-  permuta: "Permuta",
-  taxaAdesao: "Taxa de ades\xE3o",
-  coparticipacao: "Coparticipa\xE7\xE3o",
-  complemento: "Complemento"
-};
-function calcularTotalFaturamento(r) {
-  let total = 0;
-  const pendencias = [];
-  for (const cat of CATEGORIAS_TOTAL_FATURAMENTO) {
-    const c2 = r[cat];
-    if (!c2) continue;
-    const qtd = Number(c2.quantidade ?? c2.beneficiarios ?? 0) || 0;
-    const situacao = classificarValorCampo(c2.total);
-    if (situacao === "valor" || situacao === "zero") {
-      total += Number(c2.total);
-      continue;
-    }
-    if (qtd > 0) {
-      pendencias.push({
-        categoria: cat,
-        rotulo: ROTULO_CATEGORIA[cat],
-        quantidade: qtd,
-        motivo: situacao === "ausente" ? "valor ausente" : "valor inv\xE1lido"
-      });
-    }
-  }
-  return {
-    total: Number(total.toFixed(2)),
-    completo: pendencias.length === 0,
-    pendencias
-  };
-}
-function somarTotalFaturamento(r) {
-  return calcularTotalFaturamento(r).total;
-}
-
 // src/lib/pdf-total.ts
 function sumPdfTotal(c2) {
   if (!c2) return null;
@@ -2903,7 +4610,7 @@ async function comporFaturamento(planilhas, cnpjTomador) {
       arquivos.push({ id: p.id, nome: p.nome, papel: "ilegivel", valor: null });
       return falha(`Planilha \u201C${p.nome}\u201D ileg\xEDvel; n\xE3o \xE9 poss\xEDvel saber se comp\xF5e o faturamento.`);
     }
-    const doPagador = blocos.filter((b2) => (b2.cnpj ?? "").replace(/\D/g, "") === cnpjTomador);
+    const doPagador = blocos.filter((b3) => (b3.cnpj ?? "").replace(/\D/g, "") === cnpjTomador);
     if (!doPagador.length) {
       arquivos.push({ id: p.id, nome: p.nome, papel: "nao_pertinente", valor: null, observacao: "Sem bloco do CNPJ do tomador." });
       continue;
@@ -2978,7 +4685,7 @@ async function validarArquivosCentral(i) {
     identidade = conferirIdentidadeFiscal(texto, i.identidade);
   }
   const { bloco, arquivos, ambiguidade } = await comporFaturamento(i.planilhas, i.cnpjTomador);
-  const vazio = (motivo) => ({ leituraOk: false, motivo, valorExcel: null, valorPdf: null, valorServico: null, comparacao: null, tomadorPdf: null, arquivos, identidade, contextoDocumento: null });
+  const vazio = (motivo) => ({ leituraOk: false, motivo, valorExcel: null, valorPdf: null, valorServico: null, comparacao: null, tomadorPdf: null, arquivos, identidade, contextoDocumento: null, temRetroativo: false, temDevolucao: false });
   if (!bloco) return vazio(ambiguidade ?? "Composi\xE7\xE3o indeterminada.");
   const naoLidas = Object.entries(SEM_LEITURA_FISCAL).filter(([k]) => c(bloco[k]?.total) !== 0).map(([k, r]) => `${r} ${brl2(bloco[k].total)}`);
   if (naoLidas.length)
@@ -3004,7 +4711,9 @@ async function validarArquivosCentral(i) {
     comparacao: cmp,
     tomadorPdf: pdf.tomadorCnpj ?? null,
     arquivos,
-    identidade
+    identidade,
+    temRetroativo: retro(bloco) !== 0 || (bloco.retroativas?.quantidade ?? 0) > 0,
+    temDevolucao: !!cmp.devolucoes || c(bloco.devolucoes?.total) !== 0 || (bloco.devolucoes?.quantidade ?? 0) > 0
   };
 }
 export {

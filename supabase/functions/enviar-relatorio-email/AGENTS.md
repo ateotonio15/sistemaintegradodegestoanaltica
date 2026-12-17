@@ -1,0 +1,2 @@
+- Direct-to-Financeiro sends persist the exact downloaded PDF and Excel of each contract in its own movement before SMTP; reuse repository versions and attachment bytes to deduplicate, and stop on persistence failure so closing dates cannot precede attachments.
+- Group closing selects the same competence and period only and updates empty dates in one statement after attachments exist; never route a missing member movement to the principal for this closing flow.

@@ -18,7 +18,7 @@ export function adaptadorBanco(db: any): Adaptador {
   const d = (s: string | null) => (s ?? "").replace(/\D/g, "");
   return {
     resolverDestino: (rec) => carregarEResolver(db, rec.cnpj_tomador, rec.movimentacao_sugerida_id),
-    anexosDaMov: (id) => todas((de, ate) => db.from("anexos_financeiro").select("id, mime_type, nome_arquivo, storage_path, bucket, origem").eq("financeiro_movimentacao_id", id).order("id").range(de, ate)),
+    anexosDaMov: (id) => todas((de, ate) => db.from("anexos_financeiro").select("id, mime_type, nome_arquivo, storage_path, bucket, origem, relatorio_fonte_id").eq("financeiro_movimentacao_id", id).order("id").range(de, ate)),
     revisaoAtual: async (id) => {
       const { data, error } = await db.rpc("nfse_central_revisao", { _mov: id });
       if (error) throw new Error("Falha ao ler a revisão do faturamento");

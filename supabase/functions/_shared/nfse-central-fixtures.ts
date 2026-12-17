@@ -88,3 +88,17 @@ export function pdfSoInclusaoFicticio(inclusao = "200,00", cnpj = fmt): ArrayBuf
     .forEach((l, i) => doc.text(l, 10, 15 + i * 7));
   return doc.output("arraybuffer");
 }
+
+/** Relatório do cliente fictício (abas RELATORIO BENEFICIARIOS + RESUMO): 10 mensalidades de total/10 e linhas extras [tipo, valor]. */
+export async function relatorioClienteFicticio(total = 1000, extras: [string, number][] = []): Promise<ArrayBuffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("RELATORIO BENEFICIARIOS");
+  ws.addRow(["Beneficiário", "cd_pagador", "Módulo", "Tipo Cobrança", "Pagador", "Valor", "QTD"]);
+  for (let i = 0; i < 10; i++) ws.addRow([`Pessoa ${i + 1}`, CNPJ_FICTICIO, "Coletivo Empresarial Master", "Mensalidade", "EMPRESA FICTICIA LTDA", total / 10, 1]);
+  for (const [tipo, v] of extras) ws.addRow(["", CNPJ_FICTICIO, "Coletivo Empresarial Master", tipo, "EMPRESA FICTICIA LTDA", v, 1]);
+  const rs = wb.addWorksheet("RESUMO");
+  rs.addRow(["Agrupamento", "Grupo", "Qtd. Vidas", "Valor Mensalidade", "Valor Total"]);
+  rs.addRow(["Total Geral", "", 10, "", total + extras.reduce((a, e) => a + e[1], 0)]);
+  const buf = await wb.xlsx.writeBuffer();
+  return new Uint8Array(buf as ArrayBuffer).buffer as ArrayBuffer;
+}

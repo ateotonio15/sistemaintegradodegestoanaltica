@@ -15,7 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Paperclip, Upload, FileText, Download, Trash2, AlertCircle, Users } from "lucide-react";
+import { Paperclip, Upload, FileText, FileSpreadsheet, Download, Trash2, AlertCircle, Users, Eye } from "lucide-react";
 import {
   ACCEPTED_FILE_TYPES,
   ACCEPTED_MIME_TYPES,
@@ -27,17 +27,27 @@ import { formatDateBR } from "@/lib/date-utils";
 import { useAnexosMovimentacaoGrupo } from "@/hooks/useAnexosMovimentacaoGrupo";
 import { identificarContratoDoAnexo, type ContratoAlvo } from "@/lib/anexo-contrato-match";
 import { sincronizarEnvioDosAnexos } from "@/lib/movimentacao-envio-anexos";
+import { ImportarArquivosButton } from "./ImportarArquivosButton";
+import { ImportarDoRepositorioButton } from "./ImportarDoRepositorioButton";
+import type { ArquivoPortal } from "@/services/portalEmpresaRelatorios";
+import { identificarAnexoImportado, mesmoAnexoImportado } from "@/lib/anexo-importacao";
+import { PreviewArquivoDialog } from "@/components/arquivos/PreviewArquivoDialog";
 
 
 interface Props {
   movimentacaoId: string | null;
   empresaId: string | null;
+  mes?: string;
+  periodo?: string | null;
   /** Quando true, mostra aviso visual de obrigatoriedade. */
   required?: boolean;
   /** Callback recebe o número atual de anexos. Útil para o pai bloquear o submit. */
   onCountChange?: (count: number) => void;
   /** Callback chamado após upload/exclusão para o pai atualizar indicadores dependentes dos anexos. */
   onAttachmentsChange?: () => void;
+  onConcluir?: () => void;
+  /** Perfil executivo externo: só "Importar do Repositório"; sem upload manual, exclusão ou preparar fechamento. */
+  somenteImportarRepositorio?: boolean;
 }
 
 const STORAGE_BUCKET = "anexos-movimentacoes";
@@ -48,10 +58,13 @@ function buildPath(empresaId: string, movId: string, fileName: string) {
   return `${empresaId}/${movId}/${crypto.randomUUID()}.${ext}`;
 }
 
-export function AnexosMovimentacao({ movimentacaoId, empresaId, required, onCountChange, onAttachmentsChange }: Props) {
+export function AnexosMovimentacao({ movimentacaoId, empresaId, mes, periodo, required, onCountChange, onAttachmentsChange, onConcluir, somenteImportarRepositorio = false }: Props) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [uploading, setUploading] = useState(false);
+  const [importando, setImportando] = useState(false);
+  const [importandoRepositorio, setImportandoRepositorio] = useState(false);
+  const [preview, setPreview] = useState<{ storage_path: string; nome_arquivo: string; mime_type: string | null } | null>(null);
   const [alvoExclusao, setAlvoExclusao] = useState<{ id: string; path: string; nome: string; tipo: string; criadoEm: string; origem?: string | null } | null>(null);
   const [registrarObs, setRegistrarObs] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
@@ -75,6 +88,8 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, required, onCoun
     mes: string | null;
     redirecionado: boolean;
     aviso?: string;
+    automatico?: boolean;
+    repositorioEnvioId?: string;
   };
   const [pendente, setPendente] = useState<ItemUpload[] | null>(null);
 
@@ -188,7 +203,7 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, required, onCoun
   const executarUpload = async (itens: ItemUpload[]) => {
     if (!empresaId || !movimentacaoId) return;
     {
-      for (const { file, alvoEmpresaId, alvoMovId } of itens) {
+      for (const { file, alvoEmpresaId, alvoMovId, automatico, repositorioEnvioId } of itens) {
 
         // Preserva a origem autorizada no caminho; o registro aponta para o destino.
         const path = buildPath(empresaId, movimentacaoId, file.name);
@@ -205,8 +220,13 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, required, onCoun
           mime_type: file.type || null,
           tamanho_bytes: file.size,
           uploaded_by: user?.id ?? null,
+          ...(automatico ? { origem_importacao: "API" } : {}),
+          ...(repositorioEnvioId ? { repositorio_envio_id: repositorioEnvioId } : {}),
         });
-        if (insErr) throw insErr;
+        if (insErr) {
+          await supabase.storage.from(STORAGE_BUCKET).remove([path]);
+          throw insErr;
+        }
 
         // Auto-análise do layout (Excel) — atualiza Vidas Ativas da empresa
         const ext = (file.name.split(".").pop() || "").toLowerCase();
@@ -261,9 +281,41 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, required, onCoun
       queryClient.invalidateQueries({ queryKey: ["empresas-dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["movs-administradoras"] });
       queryClient.invalidateQueries({ queryKey: ["anexos-movimentacao-grupo"] });
+      queryClient.invalidateQueries({ queryKey: ["historico-fechamento", movimentacaoId] });
       onAttachmentsChange?.();
       toast.success(itens.length > 1 ? `${itens.length} arquivos enviados` : "Arquivo enviado");
     }
+  };
+
+  const importarArquivo = async (arquivo: ArquivoPortal, signal: AbortSignal): Promise<"ignorado" | void> => {
+    if (!empresaId || !movimentacaoId) throw new Error("Movimentação indisponível.");
+    signal.throwIfAborted();
+    if (!identificarAnexoImportado(arquivo.nome_arquivo).aceito) throw new Error("Formato não permitido para importação.");
+    // Nome, contrato, tipo e competência de destino determinam a identidade; não substitui anexos.
+    const { data: existentes, error } = await supabase.from("anexos_movimentacao")
+      .select("nome_arquivo, empresa_id, movimentacao_id, repositorio_envio_id, storage_path").eq("movimentacao_id", movimentacaoId);
+    if (error) throw error;
+    if (arquivo.repositorio_envio_id) {
+      if ((existentes ?? []).some(a => a.repositorio_envio_id === arquivo.repositorio_envio_id)) return "ignorado";
+      // Um nome igual pode conter bytes de uma versão antiga. Só ignorar cópia idêntica.
+      const hash = await crypto.subtle.digest("SHA-256", await arquivo.blob.arrayBuffer());
+      for (const existente of existentes ?? []) {
+        if (existente.nome_arquivo !== arquivo.nome_arquivo) continue;
+        const { data: copia, error: downloadError } = await supabase.storage.from(STORAGE_BUCKET).download(existente.storage_path);
+        if (downloadError) throw downloadError;
+        const outro = await crypto.subtle.digest("SHA-256", await copia.arrayBuffer());
+        if (new Uint8Array(hash).every((v, i) => v === new Uint8Array(outro)[i])) return "ignorado";
+      }
+    } else if ((existentes ?? []).some(existente => mesmoAnexoImportado(existente, {
+      nome: arquivo.nome_arquivo, contrato: arquivo.nr_contrato, empresaId, movimentacaoId,
+    }))) return "ignorado";
+    signal.throwIfAborted();
+    await executarUpload([{
+      file: new File([arquivo.blob], arquivo.nome_arquivo, { type: arquivo.blob.type }),
+      alvoEmpresaId: empresaId, alvoMovId: movimentacaoId, contratoRotulo: String(arquivo.nr_contrato),
+      periodo: periodo ?? null, mes: mes ?? null, redirecionado: false, automatico: true,
+      repositorioEnvioId: arquivo.repositorio_envio_id,
+    }]);
   };
 
   const handleDownload = async (path: string, nome: string) => {
@@ -383,27 +435,32 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, required, onCoun
   const showRequiredWarn = required && anexos.length === 0;
 
   return (
-    <div className={`min-w-0 max-w-full rounded-lg border p-3 space-y-3 overflow-hidden ${showRequiredWarn ? "border-warning/50 bg-warning/5" : "border-border"}`}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-medium">
-          <Paperclip className="h-4 w-4 text-info" />
-          Anexos {required && <span className="text-destructive">*</span>}
-          <span className="text-muted-foreground font-normal">({anexos.length})</span>
-        </div>
-        <label className={`cursor-pointer ${!movimentacaoId ? "opacity-50 pointer-events-none" : ""}`}>
+    <div className="min-w-0 max-w-full space-y-3 overflow-hidden">
+      <div className="flex items-center gap-2 text-sm font-medium">
+        <Paperclip className="h-4 w-4 text-info" />
+        Anexos {required && <span className="text-destructive">*</span>}
+        <span className="text-muted-foreground font-normal">({anexos.length})</span>
+      </div>
+      {/* Ações secundárias em uma linha; quebram em duas sem bagunçar o layout. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+         <ImportarDoRepositorioButton movimentacaoId={movimentacaoId} empresaId={empresaId} mes={mes} periodo={periodo}
+          disabled={uploading || importando || !!pendente} onBusy={setImportandoRepositorio} onImportar={importarArquivo} />
+        {!somenteImportarRepositorio && (
+        <label className={`cursor-pointer ${!movimentacaoId || uploading || importando || importandoRepositorio ? "opacity-50 pointer-events-none" : ""}`}>
           <input
             type="file"
             multiple
             className="hidden"
             accept={ACCEPTED_FOR_MOV}
             onChange={handleUpload}
-            disabled={uploading || !movimentacaoId}
-          />
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors">
+            disabled={uploading || importando || importandoRepositorio || !movimentacaoId}
+           />
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-border bg-background hover:bg-muted/60 transition-colors">
             <Upload className="h-3.5 w-3.5" />
-            {uploading ? "Enviando..." : "Anexar"}
+            {uploading ? "Enviando..." : "Anexar manualmente"}
           </span>
         </label>
+        )}
       </div>
 
       {grupoInfo?.grupoId && (
@@ -432,43 +489,55 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, required, onCoun
         </p>
       )}
 
-      {anexos.length === 0 && movimentacaoId && !showRequiredWarn ? (
+      {anexos.length === 0 ? (
         <p className="text-xs text-muted-foreground text-center py-3">
-          Nenhum anexo. Aceita PDF, Excel, CSV e imagens.
+          Nenhum anexo adicionado.
         </p>
       ) : (
-        <ul className="min-w-0 max-w-full space-y-1.5">
+        <ul aria-label="Arquivos anexados" className="min-w-0 max-w-full space-y-2">
           {anexos.map((a) => {
             const ext = (a.nome_arquivo.split(".").pop() || "").toLowerCase();
+            const info = identificarAnexoImportado(a.nome_arquivo);
             const isExcel = ["xlsx", "xlsm", "xls"].includes(ext);
+            const origemAutomatica = (a as any).origem_importacao === "API";
             return (
               <li
                 key={a.id}
-                className="grid min-w-0 max-w-full grid-cols-[auto_minmax(0,1fr)_auto_auto_auto_auto] items-center gap-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-sm"
+                className="flex min-w-0 max-w-full items-start gap-2.5 rounded-lg border border-border/60 bg-card px-3 py-2.5"
               >
-                <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
-                <span className="min-w-0 truncate" title={a.nome_arquivo}>
-                  {a.nome_arquivo}
+                 {isExcel ? <FileSpreadsheet className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" /> : <FileText className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />}
+                <div className="min-w-0 flex-1">
+                <span className="block break-words text-sm font-medium" title={a.nome_arquivo}>{info.tipo === "Outros" ? a.nome_arquivo : info.tipo}</span>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {isExcel ? "Excel" : ext.toUpperCase()}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {a.repositorio_envio_id ? "Importado do Repositório de Envios" : origemAutomatica ? "Importado automaticamente" : "Anexado manualmente"}
+                </p>
                   {a.do_grupo && (
                     <span
-                      className="ml-2 inline-flex items-center gap-1 rounded-full border border-info/40 bg-info/10 px-1.5 py-0.5 text-[10px] font-medium text-info align-middle"
-                      title={`Anexo do contrato ${a.origem_empresa ?? "do grupo"}`}
+                      className="mt-1 inline-flex items-center gap-1 rounded-full border border-info/40 bg-info/10 px-1.5 py-0.5 text-[10px] font-medium text-info align-middle"
+                       title={`Anexo do contrato ${a.origem_empresa ?? "do grupo"}`}
                     >
                       <Users className="h-2.5 w-2.5" />
                       Do grupo
                     </span>
                   )}
-                </span>
-                <span className="text-xs text-muted-foreground shrink-0">{formatBytes(a.tamanho_bytes)}</span>
-                {isExcel ? (
-                  <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-info hover:text-info" title="Extrair Vidas Ativas" onClick={() => handleExtrairVidas(a.storage_path, a.nome_arquivo)}>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                {["pdf", "png", "jpg", "jpeg", "webp", "gif"].includes(ext) && <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title="Visualizar" aria-label={`Visualizar ${a.nome_arquivo}`} onClick={() => setPreview(a)}><Eye className="h-3.5 w-3.5" /></Button>}
+                 {isExcel ? (
+                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-info hover:text-info" title="Extrair Vidas Ativas" onClick={() => handleExtrairVidas(a.storage_path, a.nome_arquivo)}>
                     <Users className="h-3.5 w-3.5" />
                   </Button>
                 ) : <span />}
-                <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={() => handleDownload(a.storage_path, a.nome_arquivo)}>
+                <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" title="Baixar" aria-label={`Baixar ${a.nome_arquivo}`} onClick={() => handleDownload(a.storage_path, a.nome_arquivo)}>
                   <Download className="h-3.5 w-3.5" />
                 </Button>
+                {!somenteImportarRepositorio && (
                 <Button
+                  type="button"
+                   aria-label={`Remover ${a.nome_arquivo}`}
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7 shrink-0 text-destructive hover:text-destructive"
@@ -478,7 +547,7 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, required, onCoun
                     e.stopPropagation();
                     setRegistrarObs(false);
                     setAlvoExclusao({
-                      id: a.id,
+                       id: a.id,
                       path: a.storage_path,
                       nome: a.nome_arquivo,
                       tipo: tipoArquivo(a.nome_arquivo.split(".").pop()),
@@ -488,7 +557,9 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, required, onCoun
                   }}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                 </Button>
+                )}
+                </div>
 
               </li>
             );
@@ -497,6 +568,13 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, required, onCoun
         </ul>
       )}
 
+      {!somenteImportarRepositorio && (
+      <div className="border-t border-border/40 pt-3">
+        <ImportarArquivosButton compacto movimentacaoId={movimentacaoId} empresaId={empresaId} mes={mes} periodo={periodo}
+          disabled={uploading || importandoRepositorio || !!pendente} onBusy={setImportando} onImportar={importarArquivo} onConcluir={onConcluir} />
+      </div>
+      )}
+      {preview && <PreviewArquivoDialog open onOpenChange={open => { if (!open) setPreview(null); }} bucket={STORAGE_BUCKET} storagePath={preview.storage_path} nomeArquivo={preview.nome_arquivo} mimeType={preview.mime_type} />}
       <AlertDialog
         open={!!pendente}
         onOpenChange={(v) => {

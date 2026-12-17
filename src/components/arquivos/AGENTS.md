@@ -1,0 +1,1 @@
+- Arquivos (Financeiro-only prototype): animation pause and per-company loading + summary RPC `resumo_financeiro_arquivos` (SECURITY INVOKER, keeps RLS) are toggled independently in `src/lib/arquivos-desempenho.ts`; other roles keep the full-load path.

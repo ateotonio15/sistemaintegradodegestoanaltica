@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { BarraRolagemHorizontal } from "@/components/BarraRolagemHorizontal";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +54,8 @@ import {
   type Demanda,
 } from "@/lib/demandas-utils";
 import DemandaFormDialog from "@/components/demandas/DemandaFormDialog";
+import { SeloCirurgiaDemanda } from "@/components/demandas/AlertaCirurgiaAgendada";
+import { BotaoVarreduraAgenda, CelulasCirurgia, useSituacoesCirurgia } from "@/components/demandas/VarreduraAgendaCirurgica";
 import ImportarDemandasDialog from "@/components/demandas/ImportarDemandasDialog";
 import HistoricoImportacoesDialog from "@/components/demandas/HistoricoImportacoesDialog";
 
@@ -64,12 +67,23 @@ export default function Demandas() {
   const [params, setParams] = useSearchParams();
   const reclamacaoParam = params.get("reclamacao");
   const idParam = params.get("id");
+  const destacarParam = params.get("destacar");
+  const { data: demandas = [], isLoading } = useDemandas();
+  const { data: situacoesCirurgia } = useSituacoesCirurgia();
+  const podeVarrer = isAdmin || isExecutivo || isExecutivoExterno;
+  useEffect(() => {
+    if (!destacarParam) return;
+    const timer = setTimeout(() => {
+      document.getElementById(`demanda-${destacarParam}`)?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      document.getElementById(`demanda-${destacarParam}`)?.focus({ preventScroll: true });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [destacarParam, demandas]);
   const [voltarPlantao] = useState(() => {
     const v = params.get("voltar");
     return v && v.startsWith("/plantoes") ? v : null;
   });
 
-  const { data: demandas = [], isLoading } = useDemandas();
   const del = useDeleteDemanda();
 
   // Filtros
@@ -88,6 +102,7 @@ export default function Demandas() {
   const [openImport, setOpenImport] = useState(false);
   const [openHist, setOpenHist] = useState(false);
   const [confirmDel, setConfirmDel] = useState<Demanda | null>(null);
+  const caixaTabela = useRef<HTMLDivElement>(null);
   const { data: confirmDelNoPlantao = false } = useQuery({
     queryKey: ["demanda-no-plantao", confirmDel?.id],
     enabled: !!confirmDel?.id,
@@ -207,6 +222,7 @@ export default function Demandas() {
   const filtered = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return demandas.filter((d) => {
+      if (destacarParam) return d.id === destacarParam;
       if (dataIni && d.data_reclamacao < dataIni) return false;
       if (dataFim && d.data_reclamacao > dataFim) return false;
       if (empresa !== "__all__" && d.empresa !== empresa) return false;
@@ -221,7 +237,7 @@ export default function Demandas() {
       if (q && !d.nome_cliente.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [demandas, dataIni, dataFim, empresa, setor, executiva, status, busca, reclamacaoParam]);
+  }, [demandas, dataIni, dataFim, empresa, setor, executiva, status, busca, reclamacaoParam, destacarParam]);
 
   const limparFiltros = () => {
     setDataIni("");
@@ -233,6 +249,7 @@ export default function Demandas() {
     setBusca("");
     const next = new URLSearchParams(params);
     next.delete("reclamacao");
+    next.delete("destacar");
     setParams(next, { replace: true });
   };
 
@@ -267,10 +284,10 @@ export default function Demandas() {
   return (
     <div className="px-4 md:px-6 py-6 max-w-[1400px] mx-auto space-y-5">
       {/* Cabeçalho */}
-      <div className="flex flex-col md:flex-row md:items-end gap-3 justify-between">
-        <div className="flex flex-col gap-1">
+      <div className="flex items-end justify-between gap-4 flex-wrap">
+        <div className="min-w-0">
           {voltarPlantao && (
-            <Button size="sm" className="self-start mb-1" onClick={() => navigate(voltarPlantao)}>
+            <Button size="sm" className="mb-2" onClick={() => navigate(voltarPlantao)}>
               <ArrowLeft className="h-4 w-4 mr-1" /> Voltar ao Plantão
             </Button>
           )}
@@ -278,15 +295,14 @@ export default function Demandas() {
             <ArrowLeft className="h-3 w-3" />
             Voltar ao início
           </Link>
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-2">
-              <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center ring-1 ring-primary/15">
-                <MessageSquareWarning className="h-5 w-5" />
-              </div>
-              <h1 className="text-xl md:text-2xl font-semibold tracking-tight text-foreground">
-                Registro de Reclamações
-              </h1>
-            </div>
+          <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Reclamações</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight flex items-center gap-2">
+            <MessageSquareWarning className="h-6 w-6 text-primary" />
+            Registro de Reclamações
+          </h1>
+          <div className="mt-2 flex items-center gap-2 flex-wrap">
+            <span className="h-0.5 w-8 rounded-full bg-primary" aria-hidden="true" />
+            <p className="text-sm text-muted-foreground">Reclamações registradas e seu acompanhamento</p>
             <Badge variant="secondary" className="text-xs">
               {filtered.length} registro{filtered.length === 1 ? "" : "s"}
             </Badge>
@@ -320,6 +336,7 @@ export default function Demandas() {
                 </Link>
               </Button>
             )}
+            {podeVarrer && <BotaoVarreduraAgenda />}
             <Button variant="outline" size="sm" onClick={exportExcel} className="gap-1.5">
               <Download className="h-4 w-4" />
               Exportar Excel
@@ -415,10 +432,10 @@ export default function Demandas() {
       </Card>
 
       {/* Tabela */}
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+      <Card className="rounded-2xl">
+        <div ref={caixaTabela} className="overflow-x-auto rounded-t-2xl">
           <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
+            <thead className="bg-primary/5 text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="text-left py-2.5 px-3">Data</th>
                 <th className="text-left py-2.5 px-3">Beneficiário</th>
@@ -428,6 +445,9 @@ export default function Demandas() {
                 <th className="text-left py-2.5 px-3">Reclamação</th>
                 <th className="text-left py-2.5 px-3">Executiva</th>
                 <th className="text-left py-2.5 px-3">Status</th>
+                <th className="text-left py-2.5 px-3">Situação da cirurgia</th>
+                <th className="text-left py-2.5 px-3">Data do procedimento</th>
+                <th className="text-left py-2.5 px-3">Última consulta</th>
                 <th className="text-right py-2.5 px-3">Dias em aberto</th>
                 {!isDiretora && <th className="text-right py-2.5 px-3 w-28">Ações</th>}
               </tr>
@@ -435,13 +455,13 @@ export default function Demandas() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={10} className="py-10 text-center text-muted-foreground">
+                  <td colSpan={13} className="py-10 text-center text-muted-foreground">
                     Carregando...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-10 text-center text-muted-foreground">
+                  <td colSpan={13} className="py-10 text-center text-muted-foreground">
                     Nenhuma demanda encontrada.
                   </td>
                 </tr>
@@ -454,10 +474,15 @@ export default function Demandas() {
                   return (
                     <tr
                       key={d.id}
-                      className="border-t border-border/60 hover:bg-accent/30 transition-colors"
+                      id={`demanda-${d.id}`}
+                      tabIndex={destacarParam === d.id ? 0 : undefined}
+                      className={cn("border-t border-border/60 hover:bg-accent/30 transition-colors", destacarParam === d.id && "bg-success/10 outline outline-2 outline-success -outline-offset-2")}
                     >
                       <td className="py-2.5 px-3 whitespace-nowrap">{formatDate(d.data_reclamacao)}</td>
-                      <td className="py-2.5 px-3 font-medium">{d.nome_cliente}</td>
+                      <td className="py-2.5 px-3 font-medium">
+                        {d.nome_cliente}
+                        <SeloCirurgiaDemanda cpf={d.cpf} nome={d.nome_cliente} dataReclamacao={d.data_reclamacao} />
+                      </td>
                       <td className="py-2.5 px-3 text-muted-foreground">{d.empresa || "—"}</td>
                       <td className="py-2.5 px-3 text-muted-foreground">{d.setor_responsavel || "—"}</td>
                       <td className="py-2.5 px-3 text-muted-foreground">{d.tipo_reclamacao || "—"}</td>
@@ -479,6 +504,7 @@ export default function Demandas() {
                           {st}
                         </Badge>
                       </td>
+                      <CelulasCirurgia s={situacoesCirurgia?.get(d.id)} />
                       <td
                         className={cn(
                           "py-2.5 px-3 text-right tabular-nums",
@@ -529,6 +555,7 @@ export default function Demandas() {
             </tbody>
           </table>
         </div>
+        <BarraRolagemHorizontal alvo={caixaTabela} className="rounded-b-2xl" />
       </Card>
 
       <DemandaFormDialog open={openForm} onOpenChange={setOpenForm} demanda={editing} initialValues={duplicating} />

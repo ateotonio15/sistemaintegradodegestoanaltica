@@ -24,6 +24,10 @@ Deno.serve(async (req) => {
     });
     const { data: u, error } = await userClient.auth.getUser();
     if (error || !u?.user) return json(semSessao);
+    const { data: papeis } = await userClient.from("user_roles").select("role").eq("user_id", u.user.id);
+    // Só os perfis que usam a Agenda Cirúrgica ou registram reclamações consultam a agenda.
+    const PERFIS_AGENDA = ["admin", "diretora", "diretora_saude", "coordenadora", "executivo", "executivo_externo", "enfermeira", "tec_enfermagem", "comum", "administradoras", "financeiro"];
+    if (!papeis?.some((p: { role: string }) => PERFIS_AGENDA.includes(p.role))) return json({ sucesso: false, mensagem: "Sem permissão para consultar a agenda." }, 403);
 
     const body = await req.json().catch(() => ({}));
     const acao = String(body?.acao ?? "listar");
@@ -94,7 +98,7 @@ Deno.serve(async (req) => {
       // controlado para o cliente exibir a mensagem sem tratamento de erro HTTP.
       return json({ sucesso: false, mensagem: acao === "pendentes"
         ? "A API não respondeu ao servidor na nuvem. Para consultar este relatório com a chave protegida, a TI da Samel precisa liberar o acesso da nuvem à API ou disponibilizar um intermediário seguro na rede interna."
-        : "A API da agenda cirúrgica não respondeu. Ela só é acessível na rede interna da Samel ou via VPN — use o modo \"Direto (rede interna/VPN)\" na tela." });
+        : "A API da agenda cirúrgica não respondeu. Ela só é acessível na rede interna da Samel ou via VPN — informe a chave de acesso da agenda para consultar direto do seu navegador." });
     }
     const text = await r.text();
     if (!r.ok) {

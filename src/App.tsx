@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -7,6 +8,7 @@ import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { AppLayout } from "@/components/AppLayout";
 import Configuracoes from "./pages/Configuracoes";
+const ModelosEmail = lazy(() => import("./pages/ModelosEmail"));
 import Empresas from "./pages/Empresas";
 import Movimentacoes from "./pages/Movimentacoes";
 import Usuarios from "./pages/Usuarios";
@@ -21,7 +23,9 @@ import RecebidosCentral from "./pages/RecebidosCentral";
 import PainelTvFinanceiro from "./pages/PainelTvFinanceiro";
 import Reajustes from "./pages/Reajustes";
 import Arquivos from "./pages/Arquivos";
+import RepositorioEnvios from "./pages/RepositorioEnvios";
 import Cartas from "./pages/Cartas";
+const Assinaturas = lazy(() => import("./pages/Assinaturas"));
 import Implantacao from "./pages/Implantacao";
 import ContratosRecemImplantados from "./pages/ContratosRecemImplantados";
 import VidasSamel from "./pages/VidasSamel";
@@ -51,6 +55,7 @@ import PlantoesRelatorios from "./pages/PlantoesRelatorios";
 import PlantoesDashboard from "./pages/PlantoesDashboard";
 import UberCorridas from "./pages/UberCorridas";
 import UberDashboard from "./pages/UberDashboard";
+import UberPassageiros from "./pages/UberPassageiros";
 import SaudeEmpresasLista from "./modules/saude-empresas/pages/SaudeEmpresasLista";
 import SaudeEmpresaAcoes from "./modules/saude-empresas/pages/SaudeEmpresaAcoes";
 import SaudeAcaoTriagens from "./modules/saude-empresas/pages/SaudeAcaoTriagens";
@@ -199,6 +204,7 @@ const AppRoutes = () => (
       <Route path="/meu-painel" element={<MeuPainel />} />
       <Route path="/trocar-senha" element={<TrocarSenha />} />
       <Route path="/configuracoes" element={<Configuracoes />} />
+      <Route path="/configuracoes/modelos-email" element={<Suspense fallback={null}><ModelosEmail /></Suspense>} />
       <Route element={<AdminInternoGate />}>
         <Route path="/admin/cadastrar-empresa" element={<CadastrarEmpresa />} />
       </Route>
@@ -255,10 +261,18 @@ const AppRoutes = () => (
         <Route path="/financeiro" element={<Financeiro />} />
       </Route>
 
+      <Route element={<RoleGate allow={["admin", "comum", "administradoras"]} />}>
+        <Route path="/assinaturas" element={<Suspense fallback={null}><Assinaturas /></Suspense>} />
+      </Route>
+
       <Route element={<RoleGate allow={["admin", "financeiro"]} />}>
         <Route path="/arquivos" element={<Arquivos />} />
         <Route path="/recebidos-central" element={<RecebidosCentral />} />
         <Route path="/cartas" element={<Cartas />} />
+      </Route>
+
+      <Route element={<RoleGate allow={["admin", "financeiro", "comum", "administradoras", "visualizacao", "diretora"]} />}>
+        <Route path="/repositorio-envios" element={<RepositorioEnvios />} />
       </Route>
 
       <Route element={<RoleGate allow={["admin"]} />}>
@@ -273,6 +287,8 @@ const AppRoutes = () => (
 
       <Route element={<RoleGate allow={["admin", "diretora", "diretora_saude", "coordenadora", "executivo", "enfermeira", "tec_enfermagem"]} />}>
         <Route path="/producao-guias" element={<ProducaoGuias />} />
+      </Route>
+      <Route element={<RoleGate allow={["admin", "diretora", "diretora_saude", "coordenadora", "executivo", "executivo_externo", "enfermeira", "tec_enfermagem"]} />}>
         <Route path="/agenda-cirurgica" element={<AgendaCirurgica />} />
       </Route>
 
@@ -292,8 +308,11 @@ const AppRoutes = () => (
       <Route path="/plantoes/relatorios" element={<PlantoesRelatorios />} />
       <Route path="/plantoes/dashboard" element={<PlantoesDashboard />} />
 
-      <Route path="/uber" element={<UberCorridas />} />
-      <Route path="/uber/dashboard" element={<UberDashboard />} />
+      <Route element={<RoleGate allow={["admin", "executivo", "enfermeira"]} />}>
+        <Route path="/uber" element={<UberCorridas />} />
+        <Route path="/uber/dashboard" element={<UberDashboard />} />
+        <Route path="/uber/passageiros" element={<UberPassageiros />} />
+      </Route>
 
       <Route element={<RoleGate allow={["admin", "enfermeira", "tec_enfermagem", "executivo", "coordenadora", "diretora", "diretora_saude"]} />}>
         <Route path="/saude-empresas" element={<SaudeEmpresasLista />} />

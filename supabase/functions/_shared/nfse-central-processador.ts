@@ -7,7 +7,7 @@
 import { avaliarValidacao, type ResultadoDestino } from "./nfse-central-regras.ts";
 import { validarArquivosCentral } from "./siga-validador.generated.js";
 
-export const VALIDADOR_VERSAO = "v10-danfse-rotulos-multilinha";
+export const VALIDADOR_VERSAO = "v11-relatorio-cliente";
 export const PENDENTES = [
   "recebido_pendente", "aguardando_faturado", "aguardando_faturamento_anexado",
   "destino_ambiguo", "aguardando_validacao", "validacao_inconclusiva", "divergencia", "aprovado_aguardando_liberacao",
@@ -20,7 +20,7 @@ export interface Recebimento {
   nome_arquivo: string | null; pdf_tamanho_bytes: number;
   chave_acesso?: string | null; numero_nfse?: string | null; cnpj_prestador?: string | null;
 }
-export interface AnexoArmazenado { id: string; mime_type: string | null; nome_arquivo: string | null; storage_path: string; bucket: string | null; origem: string | null }
+export interface AnexoArmazenado { id: string; mime_type: string | null; nome_arquivo: string | null; storage_path: string; bucket: string | null; origem: string | null; relatorio_fonte_id?: string | null }
 
 export interface Adaptador {
   resolverDestino(rec: Recebimento): Promise<ResultadoDestino>;
@@ -39,8 +39,19 @@ export interface Adaptador {
 
 const isXls = (a: AnexoArmazenado) =>
   /spreadsheet|excel|csv/i.test(a.mime_type ?? "") || /\.(xlsx|xlsm|xls|csv)$/i.test(a.nome_arquivo ?? "");
-/** Seleção para validação (≠ regra de status): retroativos entram e são classificados pelo conteúdo; reajuste não compõe a cobrança. */
-const entraNaValidacao = (a: AnexoArmazenado) => (a.origem ?? "normal").toLowerCase() !== "reajuste";
+const origemDe = (a: AnexoArmazenado) => (a.origem ?? "normal").toLowerCase();
+const ehRelatorioCliente = (a: AnexoArmazenado) => !!a.relatorio_fonte_id || origemDe(a) === "relatório do cliente (gerado)";
+/**
+ * Seleção para validação (≠ regra de status): retroativos entram e são classificados pelo conteúdo; reajuste não compõe a cobrança.
+ * O relatório do cliente substitui o Excel original que o gerou (nunca os dois, para não contar em dobro);
+ * sem relatório, o original segue sendo lido como antes.
+ */
+export function selecionarPlanilhas(anexos: AnexoArmazenado[]): { planilhas: AnexoArmazenado[]; usaRelatorio: boolean } {
+  const xls = anexos.filter((a) => isXls(a) && origemDe(a) !== "reajuste");
+  const relatorios = xls.filter(ehRelatorioCliente);
+  const fontes = new Set(relatorios.map((a) => a.relatorio_fonte_id).filter(Boolean));
+  return { planilhas: xls.filter((a) => !fontes.has(a.id)), usaRelatorio: relatorios.length > 0 };
+}
 
 /** Atraso até a próxima tentativa quando nada mudou (gatilhos de anexos/movimentações antecipam). */
 export const ESPERA_SEM_MUDANCA_MS = 60 * 60 * 1000;
@@ -78,7 +89,7 @@ export async function processarRecebimento(rec: Recebimento, ad: Adaptador): Pro
     await ad.salvar(rec.id, { estado, motivo, movimentacao_destino_id: mov.id, status_observado: "Faturado", faturamento_revisao: revisao, chave_validacao: chave, validador_versao: VALIDADOR_VERSAO, validado_em: new Date().toISOString(), proxima_tentativa_em: proxima() });
     return { estado, motivo };
   };
-  const planilhas = (await ad.anexosDaMov(mov.id)).filter((a) => entraNaValidacao(a) && isXls(a));
+  const { planilhas, usaRelatorio } = selecionarPlanilhas(await ad.anexosDaMov(mov.id));
   if (!planilhas.length) return falhar("validacao_inconclusiva", "Faturamento não anexado.");
   if ((tipo ?? "").toLowerCase().includes("honda")) return falhar("validacao_inconclusiva", "Análise simplificada não participa da anexação automática.");
   if (!rec.storage_path) return falhar("validacao_inconclusiva", "PDF da fila indisponível.");
@@ -124,6 +135,7 @@ export async function processarRecebimento(rec: Recebimento, ad: Adaptador): Pro
       valor_descritivo_centavos: arq.valorPdf != null ? Math.round(arq.valorPdf * 100) : null,
       valor_servico_centavos: arq.valorServico != null ? Math.round(arq.valorServico * 100) : null,
       identidade: idf,
+      fonte_faturamento: usaRelatorio ? "relatorio_cliente" : "excel_original",
       contexto_documento: arq.contextoDocumento ?? null,
       comparacao: arq.comparacao, motivos: v.motivos, tomador_pdf: arq.tomadorPdf, arquivos: arq.arquivos, ambiguidade: arq.comparacao ? null : arq.motivo,
       // Contexto vem da movimentação escolhida (CNPJ + "Faturado"); competência e período não são lidos da nota nem dos arquivos.
@@ -139,6 +151,16 @@ export async function processarRecebimento(rec: Recebimento, ad: Adaptador): Pro
     validador_versao: VALIDADOR_VERSAO, validado_em: new Date().toISOString(),
   };
   if (!v.aprovado) { await ad.salvar(rec.id, { ...base, estado: v.estado, motivo }); return { estado: v.estado, motivo }; }
+  // Retroativo e devolução ainda não foram conferidos com relatório do cliente real: nunca aprova sozinho, fica para conferência manual.
+  const manuais = usaRelatorio ? [
+    arq.temRetroativo || planilhas.some((p) => origemDe(p) === "retroativo") ? "cobrança retroativa" : null,
+    arq.temDevolucao ? "devolução" : null,
+  ].filter(Boolean) : [];
+  if (manuais.length) {
+    const m = `Relatório do cliente com ${manuais.join(" e ")}: valores conferem, mas este caso exige conferência manual.`;
+    await ad.salvar(rec.id, { ...base, estado: "validacao_inconclusiva", motivo: m });
+    return { estado: "validacao_inconclusiva", motivo: m };
+  }
   if (arq.contextoDocumento?.impedimento) {
     const m = arq.contextoDocumento.impedimento;
     await ad.salvar(rec.id, { ...base, estado: "validacao_inconclusiva", motivo: m });

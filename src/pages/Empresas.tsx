@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from "react";
+import { CORRETORAS_ROTULOS } from "@/lib/corretoras-catalogo";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,14 +16,16 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { BarraRolagemHorizontal } from "@/components/BarraRolagemHorizontal";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { Plus, Pencil, Trash2, Search, Upload, Building2, Ban, Wallet, FileSpreadsheet, FileText, Users, Calendar as CalendarIcon, Mail, Phone, User, Clock, MoreHorizontal, RefreshCw } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Upload, Building2, Ban, Wallet, FileSpreadsheet, FileText, Users, Calendar as CalendarIcon, Mail, Phone, User, Clock, MoreHorizontal, RefreshCw, ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PERIODOS, isPrioridadeAlertaIntenso, periodoDaDataCorte } from "@/lib/movimentacao-utils";
 import { TIPOS_FINANCEIRO } from "@/lib/financeiro-utils";
 import { formatDateBR, formatDay, calcularPeriodoCobranca, formatPeriodoCobranca } from "@/lib/date-utils";
 import { FAIXAS_ETARIAS, labelFaixa, formatCentavosBRL } from "@/lib/reajuste-utils";
+import { ordenarFaixasEtarias, type FaixaEtariaValor } from "@/lib/faixas-apresentacao";
 import { Switch } from "@/components/ui/switch";
 import { SuspensaoDialog } from "@/components/empresas/SuspensaoDialog";
 import { ValoresFaixaEtariaDialog } from "@/components/empresas/ValoresFaixaEtariaDialog";
@@ -37,19 +40,27 @@ import { cn } from "@/lib/utils";
 import { IsoDatePicker } from "@/components/ui/iso-date-picker";
 import { GrupoFinanceiroSection } from "@/components/empresas/GrupoFinanceiroSection";
 import { EmpresaAnexosImplantacao } from "@/components/empresas/EmpresaAnexosImplantacao";
+import { EmpresaRelatoriosAtualizados } from "@/components/empresas/EmpresaRelatoriosAtualizados";
+import { EmpresaBeneficiariosAcomodacao } from "@/components/empresas/EmpresaBeneficiariosAcomodacao";
 import { PrioridadeBadge } from "@/components/prioridade/PrioridadeBadge";
 import { PrioridadeDialog } from "@/components/prioridade/PrioridadeDialog";
 import { PrioridadeInfoCard } from "@/components/prioridade/PrioridadeInfoCard";
 import { PrioridadeHistoricoDialog } from "@/components/prioridade/PrioridadeHistoricoDialog";
 import { usePrioridadeMaxima } from "@/hooks/usePrioridadeMaxima";
 import { Star, History as HistoryIcon, Lock, Unlock } from "lucide-react";
+import { HistoricoContratoSheet } from "@/components/empresas/HistoricoContratoSheet";
 import { useGrupoFinanceiro } from "@/hooks/useGrupoFinanceiro";
 import { ResponsavelLockDialog } from "@/components/empresas/ResponsavelLockDialog";
 import { EmpresaEnderecosFields, EmpresaEnderecosConsulta } from "@/components/empresas/EmpresaEnderecosFields";
 import { carregarEnderecos, prepararEnderecos } from "@/lib/empresa-enderecos";
+import { ProdutosContratoFields } from "@/components/empresas/ProdutosContratoFields";
+import { temProdutoContratado, vinculosDaOperadora, type ProdutoPlano } from "@/lib/empresa-produtos";
+import { CLASSIFICACAO_OPTIONS as CLASSIFICACAO_OPCOES, SEM_CLASSIFICACAO, normalizarClassificacao } from "@/lib/empresa-classificacao";
 import { ConsultarCnpj, SeloSituacaoCnpj, SituacaoCnpjLista } from "@/components/empresas/ConsultarCnpj";
 import { divergenciaCnpj, SituacaoCnpjRegistro } from "@/lib/consulta-cnpj";
 import { DadosCnpj, camposFormularioCnpj, enderecosComDadosCnpj } from "@/lib/consulta-cnpj";
+import { nomeExecutivaResponsavel, nomeResponsavelContrato } from "@/lib/empresa-responsaveis";
+import { DIAS_VENCIMENTO_TABELA, movimentacaoPorVencimento } from "@/lib/empresa-vencimento-corte";
 
 type Empresa = Tables<"empresas">;
 
@@ -59,6 +70,8 @@ const GRUPO_CONTRATO_OPTIONS = [
   "Compulsória - Titular / Adesão - Dependente",
   "Compulsória - Todos",
 ];
+
+const CLASSIFICACAO_OPTIONS = [...CLASSIFICACAO_OPCOES];
 
 function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
   const display = value === null || value === undefined || value === "" ? "—" : value;
@@ -71,12 +84,70 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
   );
 }
 
+// Apresentação somente leitura: contrato por faixa mostra a primeira faixa no
+// campo e abre as demais, em ordem, ao clicar em "Ver faixas".
+function FaixaValorDetail({
+  label,
+  porFaixa,
+  faixas,
+  valorAlternativo,
+}: {
+  label: string;
+  porFaixa: boolean;
+  faixas: FaixaEtariaValor[] | null | undefined;
+  valorAlternativo?: React.ReactNode;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const todas = porFaixa ? ordenarFaixasEtarias(faixas) : [];
+  const primeira = todas[0] ?? null;
+
+  if (!primeira) return <DetailRow label={label} value={valorAlternativo ?? null} />;
+
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">{label}</dt>
+      <dd className="text-sm mt-0.5 font-medium tabular-nums">{formatCentavosBRL(primeira.centavos ?? 0)}</dd>
+      <p className="text-[11px] text-muted-foreground mt-0.5">
+        1ª faixa · {labelFaixa(primeira.ini, primeira.fim ?? 999)}
+      </p>
+      {todas.length > 1 && (
+        <button
+          type="button"
+          onClick={() => setAberto((v) => !v)}
+          aria-expanded={aberto}
+          className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+        >
+          <ChevronDown className={cn("h-3 w-3 transition-transform", aberto && "rotate-180")} />
+          {aberto ? "Ocultar faixas" : `Ver as ${todas.length} faixas`}
+        </button>
+      )}
+      {aberto && (
+        <ol className="mt-1.5 space-y-1 border-l-2 border-primary/30 pl-2.5">
+          {todas.map((f, i) => (
+            <li key={`${f.ini}-${f.fim ?? 999}`} className="flex items-baseline justify-between gap-2 text-xs">
+              <span className="text-muted-foreground">
+                {i + 1}. {labelFaixa(f.ini, f.fim ?? 999)}
+              </span>
+              <span className="font-medium tabular-nums">{formatCentavosBRL(f.centavos ?? 0)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 const emptyForm: TablesInsert<"empresas"> & { responsavel_user_id?: string | null; executiva_user_id?: string | null } = {
   nome: "",
   razao_social: "",
   nome_fantasia: "",
   cnpj: "",
   codigo_contrato: "",
+  plano: "",
+  classificacao: "",
+  produto_enfermaria_codigo: null,
+  produto_apartamento_codigo: null,
+  produto_nao_definido_codigo: null,
   responsavel_contrato: "",
   operadora_plano: "",
   data_corte: null,
@@ -98,6 +169,7 @@ const emptyForm: TablesInsert<"empresas"> & { responsavel_user_id?: string | nul
   envio_boleto_com_nota: false,
   tem_coparticipacao: false,
   nao_reajustado: false,
+  isento_reajuste: false,
   email_financeiro_cliente: "",
   observacao_padrao_financeiro: "",
   tipo_financeiro: "",
@@ -129,6 +201,14 @@ export default function Empresas() {
   
   const [draftEmpresaId, setDraftEmpresaId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const { data: produtos = [], isLoading: produtosLoading, isError: produtosError } = useQuery({
+    queryKey: ["catalogo-produtos-planos"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("produtos_planos").select("*").order("codigo_produto");
+      if (error) throw error;
+      return (data ?? []) as ProdutoPlano[];
+    },
+  });
   // Situação do CNPJ vinda da consulta pública — apenas informativa, nunca grava.
   const [situacaoConsultaCnpj, setSituacaoConsultaCnpj] = useState("");
   const registrarSituacaoCnpj = useCallback((dados: DadosCnpj | null) => setSituacaoConsultaCnpj(dados?.situacao ?? ""), []);
@@ -136,6 +216,15 @@ export default function Empresas() {
   const [enderecos, setEnderecos] = useState(() => carregarEnderecos("", null));
   const [dataImplantacao, setDataImplantacao] = useState("");
   const [dataVencimentoFatura, setDataVencimentoFatura] = useState<number | "">("");
+  const [vencimentoOutro, setVencimentoOutro] = useState(false);
+  const alterarVencimentoFatura = (dia: number | "") => {
+    setVencimentoOutro(dia !== "" && !DIAS_VENCIMENTO_TABELA.some((valor) => valor === dia));
+    setDataVencimentoFatura(dia);
+    setForm((prev) => ({
+      ...prev,
+      ...movimentacaoPorVencimento(dia, prev.tipo_movimentacao, prev.tipo_contrato),
+    }));
+  };
   const [dataEmissaoFatura, setDataEmissaoFatura] = useState<number | "">("");
   const [suspensaoEmpresa, setSuspensaoEmpresa] = useState<Empresa | null>(null);
   const [valoresEmpresa, setValoresEmpresa] = useState<Empresa | null>(null);
@@ -144,6 +233,7 @@ export default function Empresas() {
   const [atualizarValoresOpen, setAtualizarValoresOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const anexoInputRef = useRef<HTMLInputElement>(null);
+  const caixaTabela = useRef<HTMLDivElement>(null);
   const [importingAnexo, setImportingAnexo] = useState(false);
   const [loadingRevisao, setLoadingRevisao] = useState(false);
   const [gerandoMov, setGerandoMov] = useState(false);
@@ -159,7 +249,7 @@ export default function Empresas() {
   }, []);
 
   const handleGerarMovimentacoes = async () => {
-    if (gerandoMov) return;
+    if (!(isAdmin || isFinanceiro) || gerandoMov) return;
     if (!confirm("Gerar as movimentações dos novos contratos (recém implantados cuja primeira competência já chegou)?")) return;
     setGerandoMov(true);
     try {
@@ -336,6 +426,7 @@ export default function Empresas() {
   const { canManage: canManagePrioridade } = usePrioridadeMaxima();
   const [prioridadeDialog, setPrioridadeDialog] = useState<{ open: boolean; empresa: Empresa | null; mode: "marcar" | "remover" }>({ open: false, empresa: null, mode: "marcar" });
   const [historicoPrioridade, setHistoricoPrioridade] = useState<Empresa | null>(null);
+  const [historicoContrato, setHistoricoContrato] = useState<Empresa | null>(null);
   const [deleteEmpresa, setDeleteEmpresa] = useState<Empresa | null>(null);
   const [filtroSuspensao, setFiltroSuspensao] = useState<"todos" | "ativos" | "suspensos">("todos");
   const [filtroPrioridade, setFiltroPrioridade] = useState<"todas" | "somente" | "ativas" | "concluidas">("todas");
@@ -425,6 +516,9 @@ export default function Empresas() {
         if (error) throw error;
         return;
       }
+      if (!temProdutoContratado(values)) {
+        throw new Error("Informe o plano contratado.");
+      }
       // Validação: anexo obrigatório APENAS quando a Data de Implantação for hoje ou futura
       const implFutura = (() => {
         if (!dataImplantacao) return false;
@@ -477,6 +571,7 @@ export default function Empresas() {
       if (typeof payload.tipo_financeiro === "string" && payload.tipo_financeiro.trim() === "") {
         payload.tipo_financeiro = null;
       }
+      payload.classificacao = normalizarClassificacao(payload.classificacao);
       if (payload.valor_enfermaria_centavos === "" || payload.valor_enfermaria_centavos === undefined) {
         payload.valor_enfermaria_centavos = null;
       }
@@ -673,6 +768,7 @@ export default function Empresas() {
     setDraftEmpresaId(null);
     setDataImplantacao("");
     setDataVencimentoFatura("");
+    setVencimentoOutro(false);
     setDataEmissaoFatura("");
     setRespUnlocked(false);
   };
@@ -687,6 +783,11 @@ export default function Empresas() {
       nome_fantasia: (e as any).nome_fantasia ?? "",
       cnpj: e.cnpj ?? "",
       codigo_contrato: e.codigo_contrato ?? "",
+      plano: (e as any).plano ?? "",
+      classificacao: (e as any).classificacao ?? "",
+      produto_enfermaria_codigo: e.produto_enfermaria_codigo,
+      produto_apartamento_codigo: e.produto_apartamento_codigo,
+      produto_nao_definido_codigo: e.produto_nao_definido_codigo,
       responsavel_contrato: e.responsavel_contrato ?? "",
       operadora_plano: e.operadora_plano ?? "",
       data_corte: e.data_corte,
@@ -712,6 +813,7 @@ export default function Empresas() {
       envio_boleto_com_nota: (e as any).envio_boleto_com_nota ?? false,
       tem_coparticipacao: (e as any).tem_coparticipacao ?? false,
       nao_reajustado: (e as any).nao_reajustado ?? false,
+      isento_reajuste: (e as any).isento_reajuste ?? false,
       email_financeiro_cliente: (e as any).email_financeiro_cliente ?? "",
       observacao_padrao_financeiro: (e as any).observacao_padrao_financeiro ?? "",
       tipo_financeiro: (e as any).tipo_financeiro ?? "",
@@ -727,6 +829,13 @@ export default function Empresas() {
     } as any);
     setDataImplantacao((e as any).data_implantacao ?? "");
     setDataVencimentoFatura((e as any).data_vencimento_fatura ?? "");
+    const diaVencimento = e.data_vencimento_fatura ?? "";
+    const regraVencimento = movimentacaoPorVencimento(diaVencimento, e.tipo_movimentacao, e.tipo_contrato);
+    setVencimentoOutro(diaVencimento !== "" && (
+      !DIAS_VENCIMENTO_TABELA.some((dia) => dia === diaVencimento)
+      || (regraVencimento.data_corte !== undefined && regraVencimento.data_corte !== e.data_corte)
+      || (regraVencimento.periodo_movimentacao !== undefined && regraVencimento.periodo_movimentacao !== e.periodo_movimentacao)
+    ));
     setDataEmissaoFatura((e as any).data_emissao_fatura ?? "");
     setDialogOpen(true);
 
@@ -788,22 +897,25 @@ export default function Empresas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [verParam, isLoading, empresas]);
 
-  const getResponsavelName = (empresa: Empresa) => {
-    const userId = (empresa as any).responsavel_user_id;
-    if (userId) {
-      const u = usuarios.find((u) => u.user_id === userId);
-      if (u) return u.display_name || "—";
-    }
-    return empresa.responsavel_contrato || "—";
+  const getResponsavelName = (empresa: Empresa) => nomeResponsavelContrato(empresa, usuarios);
+
+  const getExecutivaName = (empresa: Empresa) =>
+    nomeExecutivaResponsavel(empresa, usuarios) || "Não definida";
+
+  const nomeProduto = (codigo: unknown) => {
+    if (codigo == null) return null;
+    const p = produtos.find((p) => p.codigo_produto === Number(codigo));
+    return p ? `${p.codigo_produto} - ${p.nome_produto}` : `Produto ${codigo}`;
   };
 
-  const getExecutivaName = (empresa: Empresa) => {
-    const userId = (empresa as any).executiva_user_id;
-    if (userId) {
-      const u = usuarios.find((u) => u.user_id === userId);
-      if (u) return u.display_name || "Não definida";
-    }
-    return "Não definida";
+  const getPlanosLabel = (empresa: Empresa) => {
+    const partes: string[] = [];
+    const enf = nomeProduto((empresa as any).produto_enfermaria_codigo);
+    const apt = nomeProduto((empresa as any).produto_apartamento_codigo);
+    if (enf) partes.push(`Enf: ${enf}`);
+    if (apt) partes.push(`Apt: ${apt}`);
+    if (partes.length === 0 && (empresa as any).plano?.trim()) partes.push((empresa as any).plano.trim());
+    return partes.length ? partes.join(" · ") : "—";
   };
 
   const respOptions = useMemo(() => {
@@ -941,7 +1053,6 @@ export default function Empresas() {
       return;
     }
 
-    const userMap = new Map(usuarios.map((u: any) => [u.user_id, u.display_name]));
     const dia = (v: any) => (v == null || v === "" ? "" : String(v).padStart(2, "0"));
     const reais = (c: any) => (c == null ? "" : Number(c) / 100);
     const cols: { header: string; width: number; get: (e: any) => any }[] = [
@@ -952,8 +1063,8 @@ export default function Empresas() {
       { header: "Contrato via Portal", width: 18, get: (e) => (e.contrato_via_portal ? "Sim" : "Não") },
       { header: "Status", width: 12, get: (e) => e.status_empresa ?? "" },
       { header: "Vidas", width: 10, get: (e) => e.vidas ?? 0 },
-      { header: "Executiva (Resp. Contrato)", width: 28, get: (e) => e.responsavel_contrato ?? "" },
-      { header: "Responsável Cadastro", width: 26, get: (e) => (e.responsavel_user_id ? userMap.get(e.responsavel_user_id) ?? "" : "") },
+      { header: "Responsável Contrato", width: 28, get: (e) => getResponsavelName(e) },
+      { header: "Executiva Responsável", width: 32, get: (e) => nomeExecutivaResponsavel(e, usuarios) },
       { header: "Corretora / Operadora", width: 24, get: (e) => e.operadora_plano ?? "" },
       { header: "Tipo Movimentação", width: 18, get: (e) => e.tipo_movimentacao ?? "" },
       { header: "Dia Corte", width: 10, get: (e) => dia(e.data_corte) },
@@ -1037,9 +1148,9 @@ export default function Empresas() {
             </p>
           </div>
           {(canEdit && !isEnfermeira) && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap justify-end">
               <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleImport} />
-              {canFullEdit && (
+              {(isAdmin || isFinanceiro) && (
                 <Button variant="outline" className="rounded-lg" onClick={handleGerarMovimentacoes} disabled={gerandoMov}>
                   <RefreshCw className={cn("mr-2 h-4 w-4", gerandoMov && "animate-spin")} />
                   {gerandoMov ? "Gerando..." : "Gerar Movimentação"}
@@ -1160,10 +1271,18 @@ export default function Empresas() {
                                     data.valor_apartamento_reais != null
                                       ? Math.round(data.valor_apartamento_reais * 100)
                                       : prev.valor_apartamento_centavos,
+                                  ...(data.faixas_etarias
+                                    ? { contrato_faixa_etaria: true, faixas_etarias: data.faixas_etarias }
+                                    : {}),
                                 }));
                                 if (data.data_implantacao) setDataImplantacao(data.data_implantacao);
-                                if (data.dia_vencimento) setDataVencimentoFatura(data.dia_vencimento);
-                                toast({ title: "Anexo 1 importado", description: "Confira os campos preenchidos automaticamente." });
+                                if (data.dia_vencimento) alterarVencimentoFatura(data.dia_vencimento);
+                                toast({
+                                  title: "Anexo 1 importado",
+                                  description: data.faixas_etarias
+                                    ? "Valores por faixa etária localizados na Tabela de Adesão. Confira os campos preenchidos."
+                                    : "Confira os campos preenchidos automaticamente.",
+                                });
                               } catch (err: any) {
                                 console.error(err);
                                 toast({ title: "Erro ao importar Anexo 1", description: err?.message ?? "Falha ao processar o arquivo.", variant: "destructive" });
@@ -1300,7 +1419,22 @@ export default function Empresas() {
                       </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Dia Vencimento Fatura (1-31) *</Label>
-                         <Input type="number" min={1} max={31} value={dataVencimentoFatura} onChange={(e) => setDataVencimentoFatura(e.target.value ? Number(e.target.value) : "")} required placeholder="Ex: 10" className="rounded-lg" />
+                        <Select
+                          value={vencimentoOutro ? "outro" : dataVencimentoFatura === "" ? "" : String(dataVencimentoFatura)}
+                          onValueChange={(valor) => {
+                            if (valor === "outro") setVencimentoOutro(true);
+                            else alterarVencimentoFatura(Number(valor));
+                          }}
+                        >
+                          <SelectTrigger aria-label="Dia Vencimento Fatura" className="rounded-lg"><SelectValue placeholder="Selecione" /></SelectTrigger>
+                          <SelectContent>
+                            {DIAS_VENCIMENTO_TABELA.map((dia) => <SelectItem key={dia} value={String(dia)}>Dia {String(dia).padStart(2, "0")}</SelectItem>)}
+                            <SelectItem value="outro">Outro</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {vencimentoOutro && (
+                          <Input aria-label="Outro dia de vencimento" type="number" min={1} max={31} value={dataVencimentoFatura} onChange={(e) => setDataVencimentoFatura(e.target.value ? Number(e.target.value) : "")} required placeholder="Informe o dia" className="rounded-lg" />
+                        )}
                        </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Competência do Vencimento</Label>
@@ -1331,7 +1465,10 @@ export default function Empresas() {
                       </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Corretora</Label>
-                        <Input value={form.operadora_plano ?? ""} onChange={(e) => setForm({ ...form, operadora_plano: e.target.value })} className="rounded-lg" />
+                        <Input list="corretoras-catalogo" value={form.operadora_plano ?? ""} onChange={(e) => setForm({ ...form, operadora_plano: e.target.value })} placeholder="Digite o nome ou o código" className="rounded-lg" />
+                        <datalist id="corretoras-catalogo">
+                          {CORRETORAS_ROTULOS.map((c) => <option key={c} value={c} />)}
+                        </datalist>
                       </div>
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Vidas Ativas</Label>
@@ -1367,7 +1504,7 @@ export default function Empresas() {
                       {(form as any).tipo_contrato !== "ADMINISTRADORA" && (
                         <div className="space-y-2 animate-fade-in">
                           <Label className="text-sm font-medium">Tipo de Movimentação *</Label>
-                          <Select value={form.tipo_movimentacao ?? "Fechada"} onValueChange={(v) => setForm({ ...form, tipo_movimentacao: v })}>
+                          <Select value={form.tipo_movimentacao ?? "Fechada"} onValueChange={(v) => setForm((prev) => ({ ...prev, tipo_movimentacao: v, ...movimentacaoPorVencimento(dataVencimentoFatura, v, prev.tipo_contrato, vencimentoOutro) }))}>
                             <SelectTrigger className="rounded-lg"><SelectValue /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="Diária">Diário</SelectItem>
@@ -1446,8 +1583,8 @@ export default function Empresas() {
                       )}
                       <div className="sm:col-span-2 flex items-center gap-2 pb-1 mt-2 border-b">
                         <Wallet className="h-4 w-4 text-primary" />
-                        <h3 className="text-sm font-semibold">Configurações & Valores</h3>
-                        <span className="text-xs text-muted-foreground">· Status, faixa etária e valores</span>
+                        <h3 className="text-sm font-semibold">Produto & Valores</h3>
+                        <span className="text-xs text-muted-foreground">· Produto contratado e forma de cobrança</span>
                         {(form as any).tipo_contrato !== "ADMINISTRADORA" && (
                           <Button
                             type="button"
@@ -1462,10 +1599,12 @@ export default function Empresas() {
                                 const r = await buscarValoresOperadora(cod);
                                 if (!r) { toast({ title: "Contrato não encontrado na operadora", description: `NR_CONTRATO ${cod}` }); return; }
                                 const dt = String(r.contrato.DT_REAJUSTE).slice(0, 10).split("-").reverse().join("/");
+                                const vinculos = vinculosDaOperadora(r.contrato.PLANOS ?? [], produtos);
                                 setForm((prev: any) => r.porFaixa
-                                  ? { ...prev, contrato_faixa_etaria: true, faixas_etarias: { enfermaria: r.enfermaria, apartamento: r.apartamento } }
+                                  ? { ...prev, ...vinculos, contrato_faixa_etaria: true, faixas_etarias: { enfermaria: r.enfermaria, apartamento: r.apartamento } }
                                   : {
                                       ...prev,
+                                      ...vinculos,
                                       contrato_faixa_etaria: false,
                                       valor_enfermaria_centavos: r.enfermaria[0]?.centavos ?? prev.valor_enfermaria_centavos,
                                       valor_apartamento_centavos: r.apartamento[0]?.centavos ?? prev.valor_apartamento_centavos,
@@ -1481,6 +1620,21 @@ export default function Empresas() {
                         )}
                       </div>
                       <div className="space-y-2">
+                        <Label className="text-sm font-medium">Classificação</Label>
+                        <Select
+                          value={(form as any).classificacao || SEM_CLASSIFICACAO}
+                          onValueChange={(v) => setForm({ ...form, classificacao: v === SEM_CLASSIFICACAO ? "" : v } as any)}
+                        >
+                          <SelectTrigger className="rounded-lg"><SelectValue placeholder="Selecione a classificação" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={SEM_CLASSIFICACAO}>Sem classificação</SelectItem>
+                            {CLASSIFICACAO_OPTIONS.map((opt) => (
+                              <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
                         <Label className="text-sm font-medium">Status da Empresa</Label>
                         <Select value={form.status_empresa ?? "Ativa"} onValueChange={(v) => setForm({ ...form, status_empresa: v })}>
                           <SelectTrigger className="rounded-lg"><SelectValue /></SelectTrigger>
@@ -1490,6 +1644,11 @@ export default function Empresas() {
                           </SelectContent>
                         </Select>
                       </div>
+                      <ProdutosContratoFields
+                        form={form} produtos={produtos} loading={produtosLoading} error={produtosError}
+                        administradorContrato={form.tipo_contrato === "ADMINISTRADORA"}
+                        onChange={patch => setForm(prev => ({ ...prev, ...patch }))}
+                      />
                       <div className="space-y-2">
                         <Label className="text-sm font-medium">Contrato por Faixa Etária</Label>
                         <div className="flex items-center gap-3 h-10 px-3 rounded-lg border bg-background">
@@ -1531,47 +1690,12 @@ export default function Empresas() {
                         </div>
                       </div>
 
-                      {(form as any).tipo_contrato !== "ADMINISTRADORA" && !(form as any).contrato_faixa_etaria && (
-                        <>
-                          <div className="space-y-2">
-                            <Label className="text-sm font-medium">Valor Enfermaria (R$)</Label>
-                            <DecimalInput
-                              placeholder="0,00"
-                              value={
-                                (form as any).valor_enfermaria_centavos != null
-                                  ? (form as any).valor_enfermaria_centavos / 100
-                                  : null
-                              }
-                              onChange={(n) => {
-                                const cents = Math.round(n * 100);
-                                setForm({ ...form, valor_enfermaria_centavos: Number.isFinite(cents) ? cents : null } as any);
-                              }}
-                              className="rounded-lg"
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <Label className="text-sm font-medium">Valor Apartamento (R$)</Label>
-                            <DecimalInput
-                              placeholder="0,00"
-                              value={
-                                (form as any).valor_apartamento_centavos != null
-                                  ? (form as any).valor_apartamento_centavos / 100
-                                  : null
-                              }
-                              onChange={(n) => {
-                                const cents = Math.round(n * 100);
-                                setForm({ ...form, valor_apartamento_centavos: Number.isFinite(cents) ? cents : null } as any);
-                              }}
-                              className="rounded-lg"
-                            />
-                          </div>
-                        </>
-                      )}
+
                     </div>
 
                     {/* Tabela de Faixas Etárias — quando contrato é por faixa */}
                     {(form as any).contrato_faixa_etaria && (form as any).tipo_contrato !== "ADMINISTRADORA" && (
-                      <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
+                      <div className="space-y-3">
                         <div className="flex items-center gap-2">
                           <h3 className="text-sm font-semibold">Valores por Faixa Etária</h3>
                           <span className="text-xs text-muted-foreground">
@@ -1837,6 +1961,20 @@ export default function Empresas() {
                               </span>
                             </div>
                           </div>
+                          <div className="space-y-2">
+                            <Label className="text-sm font-medium">Isento de reajuste</Label>
+                            <div className="flex items-center gap-3 h-10 px-3 rounded-lg border bg-background">
+                              <Switch
+                                checked={!!(form as any).isento_reajuste}
+                                onCheckedChange={(v) => setForm({ ...form, isento_reajuste: v } as any)}
+                              />
+                              <span className="text-sm text-muted-foreground">
+                                {(form as any).isento_reajuste
+                                  ? "Sim — não aparece em Reajustes nem é importado da operadora (ex.: permuta)"
+                                  : "Não"}
+                              </span>
+                            </div>
+                          </div>
                           <div className="space-y-2 sm:col-span-2">
                             <Label className="text-sm font-medium">Observação padrão (financeiro)</Label>
                             <Textarea
@@ -1875,7 +2013,7 @@ export default function Empresas() {
                     </div>
 
                     {(editingId || draftEmpresaId) && (
-                      <EmpresaAnexosImplantacao empresaId={(editingId || draftEmpresaId)!} required={(() => { if (!dataImplantacao) return false; const [y,m,d] = String(dataImplantacao).split("-").map(Number); if(!y||!m||!d) return false; const impl = new Date(y, m-1, d); const hoje = new Date(); hoje.setHours(0,0,0,0); return impl.getTime() >= hoje.getTime(); })()} />
+                      <EmpresaAnexosImplantacao empresaId={(editingId || draftEmpresaId)!} contrato={form.codigo_contrato} required={(() => { if (!dataImplantacao) return false; const [y,m,d] = String(dataImplantacao).split("-").map(Number); if(!y||!m||!d) return false; const impl = new Date(y, m-1, d); const hoje = new Date(); hoje.setHours(0,0,0,0); return impl.getTime() >= hoje.getTime(); })()} />
                     )}
 
                     </div>
@@ -2026,9 +2164,31 @@ export default function Empresas() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-border/70 shadow-sm overflow-hidden">
+        <div className="relative">
+        <Card className="natal-empresas rounded-2xl border-border/70 shadow-sm overflow-hidden">
+          <div className="natal-only natal-empresas-faixa" aria-hidden="true">
+            {["esquerda", "direita"].map(canto => (
+              <svg key={canto} className={`natal-empresas-ramo natal-empresas-ramo-${canto}`} viewBox="0 0 100 32" focusable="false">
+                <path className="natal-periodo-fio" d="M3 24Q48 4 97 17" />
+                <path className="natal-periodo-ramo" d="m13 20-7-10m16 7-4-11m14 8-1-11m12 9 3-10m8 10 7-9m4 10 10-8m1 11 11-7M18 18l-5 10m15-13-1 12m12-14 5 12m7-13 7 10m6-9 9 10m4-8 11 8" />
+                <path className="natal-periodo-laco" d="M45 17Q26 4 29 21Q33 31 45 17Q63 3 62 20Q60 29 45 17M43 19l-5 11 8-4 7 4-6-11Z" />
+                <circle className="natal-periodo-bola" cx="73" cy="21" r="4" /><circle className="natal-periodo-bola" cx="79" cy="16" r="3" />
+              </svg>
+            ))}
+            <span className="natal-empresas-trilha" />
+            <svg className="natal-empresas-treno" viewBox="0 0 82 36" focusable="false">
+              <path className="natal-empresas-patim" d="M9 31h58q10 0 11-8M20 26v5M57 26v5" />
+              <path className="natal-periodo-laco" d="M8 17h43q10 0 14-9h7q-2 19-19 19H24Q12 27 8 17Z" />
+              <rect className="natal-periodo-bola-dourada" x="17" y="6" width="18" height="14" rx="1" />
+              <path className="natal-empresas-fita" d="M25 6v14M17 12h18" />
+              <rect className="natal-empresas-presente" x="36" y="10" width="16" height="11" rx="1" />
+              <path className="natal-empresas-fita" d="M44 10v11M36 15h16" />
+              <path className="natal-periodo-laco" d="M25 6Q12-3 17 5h16Q35-3 25 6Z" />
+              <path className="natal-periodo-estrela" d="m73 0 1 4 4 1-4 1-1 4-1-4-4-1 4-1Z" />
+            </svg>
+          </div>
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
+            <div ref={caixaTabela} className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/40 hover:bg-muted/40 border-b border-border/70">
@@ -2040,6 +2200,7 @@ export default function Empresas() {
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">CNPJ</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground text-right">Vidas Ativas</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Corretora</TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Classificação</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Tipo de Movimentação</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Período de Movimentação</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Implantação</TableHead>
@@ -2051,9 +2212,9 @@ export default function Empresas() {
                 </TableHeader>
                 <TableBody>
                    {isLoading ? (
-                      <TableRow><TableCell colSpan={14} className="text-center text-muted-foreground py-12">Carregando...</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={15} className="text-center text-muted-foreground py-12">Carregando...</TableCell></TableRow>
                    ) : filtered.length === 0 ? (
-                     <TableRow><TableCell colSpan={14} className="text-center text-muted-foreground py-12">{isExecutivo ? "Você não possui empresas vinculadas." : "Nenhuma empresa encontrada"}</TableCell></TableRow>
+                     <TableRow><TableCell colSpan={15} className="text-center text-muted-foreground py-12">{isExecutivo ? "Você não possui empresas vinculadas." : "Nenhuma empresa encontrada"}</TableCell></TableRow>
                    ) : (
                     filtered.map((e) => {
                       const suspenso = (e as any).contrato_suspenso;
@@ -2091,11 +2252,11 @@ export default function Empresas() {
                                   {temPrioridade && <PrioridadeBadge variant="compact" intense={isPrioridadeAlertaIntenso(e as any)} />}
                                   {(e as any).contrato_via_portal && (
                                     <span
-                                      className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400"
+                                      className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-medium text-primary"
                                       title="Movimentação realizada pelo portal"
                                     >
-                                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                      Portal
+                                      <FileText className="h-3.5 w-3.5 shrink-0" />
+                                      Contrato pelo Portal
                                     </span>
                                   )}
                                   {faixa && <Badge variant="outline" className="rounded-md text-[10px]">Faixa Etária</Badge>}
@@ -2120,12 +2281,15 @@ export default function Empresas() {
                           </TableCell>
                           <TableCell className="text-right font-medium tabular-nums">{((e as any).vidas ?? 0).toLocaleString("pt-BR")}</TableCell>
                           <TableCell className="text-muted-foreground">{e.operadora_plano || "—"}</TableCell>
+                          <TableCell className="text-muted-foreground text-xs max-w-[220px]">
+                            <span className="break-words whitespace-normal">{(e as any).classificacao || "—"}</span>
+                          </TableCell>
                           <TableCell>
                             <div className="flex flex-wrap items-center gap-1">
                               <Badge variant="outline" className="rounded-md">{e.tipo_movimentacao === "Diária" ? "Diário" : "Período"}</Badge>
                               {(e as any).contrato_via_portal && (
-                                <Badge className="rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/20" title="Movimentação realizada pelo portal">
-                                  Portal
+                                <Badge variant="outline" className="rounded-md border-primary/30 bg-primary/10 text-primary" title="Movimentação realizada pelo portal">
+                                  Contrato pelo Portal
                                 </Badge>
                               )}
                             </div>
@@ -2198,6 +2362,10 @@ export default function Empresas() {
                                       Histórico de prioridade
                                     </DropdownMenuItem>
                                   )}
+                                  <DropdownMenuItem onClick={() => setHistoricoContrato(e)}>
+                                    <HistoryIcon className="h-4 w-4" />
+                                    Histórico do Contrato
+                                  </DropdownMenuItem>
                                   <DropdownMenuItem onClick={() => setValoresEmpresa(e)}>
                                     <Wallet className="h-4 w-4" />
                                     Valores e faixa etária
@@ -2234,6 +2402,8 @@ export default function Empresas() {
             </div>
           </CardContent>
         </Card>
+        <BarraRolagemHorizontal alvo={caixaTabela} className="rounded-b-2xl" />
+        </div>
 
 
 
@@ -2295,6 +2465,8 @@ export default function Empresas() {
         </AlertDialog>
 
 
+        <HistoricoContratoSheet empresa={historicoContrato} onOpenChange={(o) => { if (!o) setHistoricoContrato(null); }} />
+
         {/* Detail Modal */}
         <Dialog open={!!detailEmpresa} onOpenChange={(open) => { if (!open) { setDetailEmpresa(null); setShowRescisaoInput(false); setRescisaoDate(""); } }}>
           <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl p-0">
@@ -2329,7 +2501,7 @@ export default function Empresas() {
                           {detailEmpresa.status_empresa ?? "Ativa"}
                         </Badge>
                         {(detailEmpresa as any).contrato_via_portal && (
-                          <Badge variant="outline" className="rounded-md border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Contrato via Portal</Badge>
+                          <Badge variant="outline" className="rounded-md border-primary/30 bg-primary/10 text-primary">Contrato pelo Portal</Badge>
                         )}
                         {(detailEmpresa as any).contrato_faixa_etaria && (
                           <Badge variant="outline" className="rounded-md">Faixa Etária</Badge>
@@ -2365,6 +2537,9 @@ export default function Empresas() {
                     </h3>
                     <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 border rounded-lg p-4 bg-card">
                       <DetailRow label="Operadora / Corretora" value={detailEmpresa.operadora_plano} />
+                      <DetailRow label="Classificação" value={(detailEmpresa as any).classificacao} />
+                      <DetailRow label="Plano Enfermaria" value={nomeProduto((detailEmpresa as any).produto_enfermaria_codigo)} />
+                      <DetailRow label="Plano Apartamento" value={nomeProduto((detailEmpresa as any).produto_apartamento_codigo)} />
                       <DetailRow label="Grupo de Contrato" value={(detailEmpresa as any).grupo_contrato} />
                       <DetailRow label="Tipo de Movimentação" value={detailEmpresa.tipo_movimentacao === "Diária" ? "Diário" : "Período"} />
                       <DetailRow label="Período de Movimentação" value={detailEmpresa.periodo_movimentacao} />
@@ -2395,6 +2570,19 @@ export default function Empresas() {
                     </dl>
                   </section>
 
+                  <EmpresaRelatoriosAtualizados
+                    key={`relatorios-${detailEmpresa.id}`}
+                    contrato={detailEmpresa.codigo_contrato}
+                  />
+
+                  <EmpresaAnexosImplantacao
+                    key={detailEmpresa.id}
+                    empresaId={detailEmpresa.id}
+                    contrato={detailEmpresa.codigo_contrato}
+                    readOnly
+                    required={false}
+                  />
+
                   {/* Financeiro */}
                   <section>
                     <h3 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-widest mb-3">
@@ -2403,39 +2591,42 @@ export default function Empresas() {
                     <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 border rounded-lg p-4 bg-card">
                       <DetailRow label="Emissão da Fatura" value={formatDay(diaEmissaoMap[detailEmpresa.id] ?? detailEmpresa.data_emissao_fatura)} />
                       <DetailRow label="Data de Vencimento" value={formatDay(detailEmpresa.data_vencimento_fatura)} />
-                      <DetailRow
-                        label="Valor Enfermaria"
-                        value={
-                          (detailEmpresa as any).valor_enfermaria_centavos != null
-                            ? ((detailEmpresa as any).valor_enfermaria_centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
-                            : null
-                        }
+                      <DetailRow label="Plano Enfermaria" value={nomeProduto((detailEmpresa as any).produto_enfermaria_codigo)} />
+                      <DetailRow label="Plano Apartamento" value={nomeProduto((detailEmpresa as any).produto_apartamento_codigo)} />
+                      {(() => {
+                        const porFaixa = Boolean((detailEmpresa as any).contrato_faixa_etaria);
+                        const fe = (detailEmpresa as any).faixas_etarias as
+                          | { enfermaria?: FaixaEtariaValor[]; apartamento?: FaixaEtariaValor[] }
+                          | null;
+                        const enf = (detailEmpresa as any).valor_enfermaria_centavos != null
+                          ? formatCentavosBRL((detailEmpresa as any).valor_enfermaria_centavos)
+                          : null;
+                        const apt = (detailEmpresa as any).valor_apartamento_centavos != null
+                          ? formatCentavosBRL((detailEmpresa as any).valor_apartamento_centavos)
+                          : null;
+                        return (
+                          <>
+                            <FaixaValorDetail
+                              label="Valor Enfermaria"
+                              porFaixa={porFaixa}
+                              faixas={porFaixa ? fe?.enfermaria : null}
+                              valorAlternativo={enf}
+                            />
+                            <FaixaValorDetail
+                              label="Valor Apartamento"
+                              porFaixa={porFaixa}
+                              faixas={porFaixa ? fe?.apartamento : null}
+                              valorAlternativo={apt}
+                            />
+                          </>
+                        );
+                      })()}
+                      <EmpresaBeneficiariosAcomodacao
+                        key={`beneficiarios-${detailEmpresa.id}`}
+                        contrato={detailEmpresa.codigo_contrato}
+                        enfermaria={nomeProduto((detailEmpresa as any).produto_enfermaria_codigo)}
+                        apartamento={nomeProduto((detailEmpresa as any).produto_apartamento_codigo)}
                       />
-                      <DetailRow
-                        label="Valor Apartamento"
-                        value={
-                          (detailEmpresa as any).valor_apartamento_centavos != null
-                            ? ((detailEmpresa as any).valor_apartamento_centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
-                            : null
-                        }
-                      />
-                      {(detailEmpresa as any).contrato_faixa_etaria &&
-                        (() => {
-                          const fe = (detailEmpresa as any).faixas_etarias as { enfermaria?: { ini: number; fim: number; centavos: number }[]; apartamento?: { ini: number; fim: number; centavos: number }[] } | null;
-                          const fmtFaixas = (arr?: { ini: number; fim: number; centavos: number }[]) =>
-                            (Array.isArray(arr) ? arr : [])
-                              .filter((f) => f && (f.centavos ?? 0) > 0)
-                              .map((f) => `${f.ini}–${f.fim ?? 999} anos: ${((f.centavos ?? 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`)
-                              .join(" · ");
-                          const enf = fmtFaixas(fe?.enfermaria);
-                          const apt = fmtFaixas(fe?.apartamento);
-                          return (
-                            <>
-                              {enf && <DetailRow label="Faixas Etárias — Enfermaria" value={enf} />}
-                              {apt && <DetailRow label="Faixas Etárias — Apartamento" value={apt} />}
-                            </>
-                          );
-                        })()}
                     </dl>
                   </section>
 
@@ -2552,6 +2743,12 @@ export default function Empresas() {
                 >
                   <Ban className="h-4 w-4" />
                   {(detailEmpresa as any).contrato_suspenso ? "Reativar / Histórico" : "Suspender Contrato"}
+                </Button>
+              )}
+              {detailEmpresa && (
+                <Button variant="outline" className="rounded-lg gap-2" onClick={() => setHistoricoContrato(detailEmpresa)}>
+                  <HistoryIcon className="h-4 w-4" />
+                  Histórico
                 </Button>
               )}
               {isEnfermeira && detailEmpresa && (

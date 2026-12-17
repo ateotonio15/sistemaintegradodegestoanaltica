@@ -1,0 +1,2 @@
+ALTER TABLE public.portal_acessos ADD COLUMN cc text NOT NULL DEFAULT '';
+COMMENT ON COLUMN public.portal_acessos.cc IS 'Destinatários em cópia visível do e-mail de acesso ao Portal; em grupos usa o cadastro do contrato principal.';

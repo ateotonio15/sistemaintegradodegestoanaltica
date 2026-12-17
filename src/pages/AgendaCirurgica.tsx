@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import * as XLSX from "xlsx";
-import { ArrowLeft, Download, FileText, RefreshCw, Search, Stethoscope } from "lucide-react";
+import { ArrowLeft, Download, FileText, KeyRound, RefreshCw, Search, Stethoscope } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
+import { BarraRolagemHorizontal } from "@/components/BarraRolagemHorizontal";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,12 +13,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RelatorioPendentesEmpresa } from "@/components/agenda/RelatorioPendentesEmpresa";
+import { ChaveAgendaDialog } from "@/components/agenda/ChaveAgendaDialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   AgendamentoCirurgico, ConfigServidorAgenda, FiltrosAgenda, ModoAcesso, lerModoAgenda,
-  detalharAgendamento, detalharAgendamentoDireto, isoParaBr, lerServidorAgenda,
+  detalharAgendamento, detalharAgendamentoDireto, isoParaBr, lerServidorAgenda, montarFiltrosAgenda,
   lerChaveDireta, listarAgendamentos, listarAgendamentosDireto,
 } from "@/lib/agendaCirurgicaApi";
+import { formatarDataAgenda, formatarHoraAgenda } from "@/lib/agenda-pendentes";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -26,17 +30,25 @@ function Campo({ l, v }: { l: string; v?: string | number | null }) {
   return <div><div className="text-xs text-muted-foreground">{l}</div><div className="text-sm">{v === undefined || v === null || v === "" ? "—" : v}</div></div>;
 }
 
+/** intervalo "HH:mm – HH:mm" sem repetir a data quando o horário chega como data/hora completa */
+const intervaloHoras = (a?: string | null, b?: string | null) => {
+  const i = formatarHoraAgenda(a), f = formatarHoraAgenda(b);
+  return i && f ? `${i} – ${f}` : i || f || "—";
+};
+
 export default function AgendaCirurgica() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const aba = params.get("aba") === "pendentes" ? "pendentes" : "agenda";
-  const [form, setForm] = useState({ ini: hoje(), fim: hoje(), nm_paciente: "", nm_empresa: "", ie_status_agenda: "", cd_agenda: "", cd_medico: "", cd_convenio: "" });
+  const [form, setForm] = useState({ ini: hoje(), fim: hoje(), nm_paciente: "", nm_empresa: "", ie_status_agenda: "", cd_agenda: "", cd_medico: "", cd_convenio: "", ignorar_datas: false });
   const [filtros, setFiltros] = useState<FiltrosAgenda>({ dt_inicio: isoParaBr(hoje()), dt_fim: isoParaBr(hoje()), page: 1, limit: 50 });
   const [sel, setSel] = useState<AgendamentoCirurgico | null>(null);
   const [exportando, setExportando] = useState(false);
-  const [modo] = useState<ModoAcesso>(() => lerModoAgenda());
-  const [chave] = useState<string>(() => lerChaveDireta());
+  const [modo, setModo] = useState<ModoAcesso>(() => lerModoAgenda());
+  const [chave, setChave] = useState<string>(() => lerChaveDireta());
+  const [chaveAberta, setChaveAberta] = useState(false);
   const [servidor] = useState<ConfigServidorAgenda>(() => lerServidorAgenda());
+  const caixaTabela = useRef<HTMLDivElement>(null);
 
   const direto = modo === "direto";
   const prontoDireto = !direto || !!chave.trim();
@@ -54,10 +66,7 @@ export default function AgendaCirurgica() {
   });
   const item: AgendamentoCirurgico | null = sel ? ((det.data?.dados ?? det.data) as any)?.nr_sequencia ? (det.data?.dados ?? det.data) : sel : null;
 
-  const aplicar = () => setFiltros({
-    dt_inicio: isoParaBr(form.ini), dt_fim: isoParaBr(form.fim), nm_paciente: form.nm_paciente, nm_empresa: form.nm_empresa,
-    ie_status_agenda: form.ie_status_agenda, cd_agenda: form.cd_agenda, cd_medico: form.cd_medico, cd_convenio: form.cd_convenio, page: 1, limit: 50,
-  });
+  const aplicar = () => setFiltros(montarFiltrosAgenda(form));
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const exportar = async () => {
@@ -72,7 +81,7 @@ export default function AgendaCirurgica() {
         todos.push(...(r.dados ?? [])); tp = r.total_paginas ?? 1; p++;
       } while (p <= tp && p <= 40);
       const rows = todos.map((a) => ({
-        "Nº Sequência": a.nr_sequencia, Data: a.dt_agenda, Início: a.hr_inicio, Fim: a.hr_fim, Status: a.status?.descricao,
+        "Nº Sequência": a.nr_sequencia, Data: formatarDataAgenda(a.dt_agenda), Início: formatarHoraAgenda(a.hr_inicio), Fim: formatarHoraAgenda(a.hr_fim), Status: a.status?.descricao,
         Sala: a.sala?.ds_agenda, Paciente: a.paciente?.nm_paciente, Idade: a.paciente?.nr_idade, Sexo: a.paciente?.ie_sexo,
         Médico: a.medico?.nm_medico, CRM: a.medico?.nr_crm ? `${a.medico.nr_crm}/${a.medico.uf_crm ?? ""}` : "", Anestesista: a.medico?.nm_anestesista,
         Procedimento: a.procedimento_principal?.descricao, Convênio: a.convenio?.ds_convenio, Plano: a.convenio?.ds_plano,
@@ -80,7 +89,7 @@ export default function AgendaCirurgica() {
       }));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Agenda");
-      XLSX.writeFile(wb, `agenda-cirurgica_${form.ini}_${form.fim}.xlsx`);
+      XLSX.writeFile(wb, form.ignorar_datas ? "agenda-cirurgica_sem-periodo.xlsx" : `agenda-cirurgica_${form.ini}_${form.fim}.xlsx`);
     } finally { setExportando(false); }
   };
 
@@ -94,10 +103,15 @@ export default function AgendaCirurgica() {
           <Stethoscope className="h-6 w-6 text-primary" />
           <div><h1 className="text-xl font-semibold">Agenda Cirúrgica</h1><p className="text-sm text-muted-foreground">Agendamentos cirúrgicos Samel</p></div>
         </div>
-        {aba === "agenda" && <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={`h-4 w-4 mr-1 ${isFetching ? "animate-spin" : ""}`} />Atualizar</Button>
-          <Button size="sm" onClick={exportar} disabled={exportando || !data?.total}><Download className="h-4 w-4 mr-1" />{exportando ? "Exportando..." : "Exportar Excel"}</Button>
-        </div>}
+        <div className="flex gap-2 flex-wrap">
+          <Button variant="outline" size="sm" onClick={() => setChaveAberta(true)}>
+            <KeyRound className="h-4 w-4 mr-1" />Chave de acesso
+          </Button>
+          {aba === "agenda" && (<>
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={`h-4 w-4 mr-1 ${isFetching ? "animate-spin" : ""}`} />Atualizar</Button>
+            <Button size="sm" onClick={exportar} disabled={exportando || !data?.total}><Download className="h-4 w-4 mr-1" />{exportando ? "Exportando..." : "Exportar Excel"}</Button>
+          </>)}
+        </div>
       </div>
 
       <Tabs value={aba} onValueChange={v => {setSel(null);setParams(p => { const next = new URLSearchParams(p); next.set("aba",v);return next; });}}>
@@ -108,23 +122,28 @@ export default function AgendaCirurgica() {
 
       <Card className="p-4">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div><label className="text-xs text-muted-foreground">Data início</label><Input type="date" value={form.ini} onChange={set("ini")} /></div>
-          <div><label className="text-xs text-muted-foreground">Data fim</label><Input type="date" value={form.fim} onChange={set("fim")} /></div>
+          <div><label className="text-xs text-muted-foreground">Data início</label><Input type="date" value={form.ini} onChange={set("ini")} disabled={form.ignorar_datas} className={form.ignorar_datas ? "bg-muted/60 text-muted-foreground border-dashed opacity-70" : ""} /></div>
+          <div><label className="text-xs text-muted-foreground">Data fim</label><Input type="date" value={form.fim} onChange={set("fim")} disabled={form.ignorar_datas} className={form.ignorar_datas ? "bg-muted/60 text-muted-foreground border-dashed opacity-70" : ""} /></div>
           <div><label className="text-xs text-muted-foreground">Paciente</label><Input value={form.nm_paciente} onChange={set("nm_paciente")} placeholder="Nome do paciente" /></div>
           <div><label className="text-xs text-muted-foreground">Empresa</label><Input value={form.nm_empresa} onChange={set("nm_empresa")} placeholder="Nome da empresa" /></div>
           <div><label className="text-xs text-muted-foreground">Status</label><Input value={form.ie_status_agenda} onChange={set("ie_status_agenda")} placeholder="Ex.: N" /></div>
           <div><label className="text-xs text-muted-foreground">Cód. agenda (sala)</label><Input value={form.cd_agenda} onChange={set("cd_agenda")} placeholder="Ex.: 10,12" /></div>
           <div><label className="text-xs text-muted-foreground">Cód. médico</label><Input value={form.cd_medico} onChange={set("cd_medico")} inputMode="numeric" /></div>
           <div><label className="text-xs text-muted-foreground">Cód. convênio</label><Input value={form.cd_convenio} onChange={set("cd_convenio")} inputMode="numeric" /></div>
+          <div className="md:col-span-2 flex items-center gap-2 pt-4">
+            <Checkbox id="ignorar-datas" checked={form.ignorar_datas} onCheckedChange={(v) => setForm((f) => ({ ...f, ignorar_datas: v === true }))} />
+            <label htmlFor="ignorar-datas" className="text-sm cursor-pointer select-none">Ignorar datas <span className="text-muted-foreground">(buscar sem limite de período)</span></label>
+          </div>
         </div>
         <div className="flex justify-end mt-3"><Button onClick={aplicar}><Search className="h-4 w-4 mr-1" />Buscar</Button></div>
       </Card>
 
-      <Card className="p-0 overflow-hidden">
-        <div className="px-4 py-2 text-sm text-muted-foreground border-b">{data ? `${data.total.toLocaleString("pt-BR")} agendamentos` : " "}</div>
+      <Card className="p-0">
+        <div className="px-4 py-2 text-sm text-muted-foreground border-b">{data ? `${data.total.toLocaleString("pt-BR")} agendamentos${!filtros.dt_inicio && !filtros.dt_fim ? " · sem limite de datas" : ""}` : " "}</div>
         {error ? <div className="p-6 text-destructive text-sm">{(error as Error).message}</div> : isLoading ? (
           <div className="p-4 space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-8" />)}</div>
         ) : (
+          <div ref={caixaTabela}>
           <Table>
             <TableHeader><TableRow>
               <TableHead>Data</TableHead><TableHead>Horário</TableHead><TableHead>Sala</TableHead><TableHead>Paciente</TableHead>
@@ -134,8 +153,8 @@ export default function AgendaCirurgica() {
               {(data?.dados ?? []).length === 0 && <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">Nenhum agendamento encontrado.</TableCell></TableRow>}
               {(data?.dados ?? []).map((a) => (
                 <TableRow key={a.nr_sequencia} className="cursor-pointer" onClick={() => setSel(a)}>
-                  <TableCell>{a.dt_agenda}</TableCell>
-                  <TableCell className="whitespace-nowrap">{a.hr_inicio}{a.hr_fim ? ` – ${a.hr_fim}` : ""}</TableCell>
+                  <TableCell className="whitespace-nowrap">{formatarDataAgenda(a.dt_agenda)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{intervaloHoras(a.hr_inicio, a.hr_fim)}</TableCell>
                   <TableCell>{a.sala?.ds_agenda ?? "—"}</TableCell>
                   <TableCell>{a.paciente?.nm_paciente ?? "—"}</TableCell>
                   <TableCell>{a.medico?.nm_medico ?? "—"}</TableCell>
@@ -146,6 +165,8 @@ export default function AgendaCirurgica() {
               ))}
             </TableBody>
           </Table>
+          <BarraRolagemHorizontal alvo={caixaTabela} />
+          </div>
         )}
         <div className="flex items-center justify-end gap-2 p-3 border-t text-sm">
           <span className="text-muted-foreground">Página {pagina} de {totalPag}</span>
@@ -161,13 +182,13 @@ export default function AgendaCirurgica() {
             <div className="space-y-4">
               {det.isFetching && <p className="text-xs text-muted-foreground">Carregando detalhes...</p>}
               <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <Campo l="Data" v={item.dt_agenda} /><Campo l="Horário" v={`${item.hr_inicio ?? ""} – ${item.hr_fim ?? ""}`} />
+                <Campo l="Data" v={formatarDataAgenda(item.dt_agenda)} /><Campo l="Horário" v={intervaloHoras(item.hr_inicio, item.hr_fim)} />
                 <Campo l="Sala" v={item.sala?.ds_agenda} /><Campo l="Status" v={item.status?.descricao} />
               </section>
               <h3 className="text-sm font-semibold">Paciente</h3>
               <section className="grid grid-cols-2 md:grid-cols-3 gap-3">
                 <Campo l="Nome" v={item.paciente?.nm_paciente} /><Campo l="CPF" v={item.paciente?.nr_cpf} />
-                <Campo l="Nascimento" v={item.paciente?.dt_nascimento} /><Campo l="Idade" v={item.paciente?.nr_idade} />
+                <Campo l="Nascimento" v={formatarDataAgenda(item.paciente?.dt_nascimento ?? "")} /><Campo l="Idade" v={item.paciente?.nr_idade} />
                 <Campo l="Sexo" v={item.paciente?.ie_sexo} /><Campo l="Celular" v={item.paciente?.nr_celular} />
               </section>
               <h3 className="text-sm font-semibold">Equipe</h3>
@@ -192,6 +213,12 @@ export default function AgendaCirurgica() {
       </Dialog>
       </TabsContent>
       </Tabs>
+
+      <ChaveAgendaDialog
+        open={chaveAberta}
+        onOpenChange={setChaveAberta}
+        onAlterar={() => { setModo(lerModoAgenda()); setChave(lerChaveDireta()); }}
+      />
     </div>
   );
 }

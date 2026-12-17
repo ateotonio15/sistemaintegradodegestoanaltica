@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Building2, ArrowLeftRight, LayoutDashboard, Bell, Sun, Moon, LogOut, Users, Check, CheckCheck, PanelLeftClose, PanelLeft, UserCheck, CalendarClock, Building, FileText, User, Calendar, Wallet, TrendingUp, FolderArchive, FileSignature, HeartPulse, Activity, ChevronDown, ClockAlert, Bike, Briefcase, MessageSquareWarning, Phone, Car, Stethoscope, Mic, Star, ShieldPlus, Home as HomeIcon, Plus, ExternalLink } from "lucide-react";
+import { Building2, ArrowLeftRight, LayoutDashboard, Bell, Sun, Moon, LogOut, Users, Check, CheckCheck, PanelLeftClose, PanelLeft, UserCheck, CalendarClock, Building, FileText, User, Calendar, Wallet, TrendingUp, FolderArchive, FileSignature, HeartPulse, Activity, ChevronDown, Bike, Briefcase, MessageSquareWarning, Phone, Car, Stethoscope, Mic, Star, ShieldPlus, Home as HomeIcon, Plus, TreePine, ExternalLink } from "lucide-react";
 import { useApplyUserTheme, usePersistentThemeToggle } from "@/hooks/useUserPreferences";
 import { useCanAccessHonda } from "@/hooks/useHondaExclusoes";
 import { useMinhaPermissaoUea } from "@/hooks/useUeaPermissoes";
@@ -9,6 +9,7 @@ import logoImg from "@/assets/logo-cs-control.png";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { podeExibirAtalhoMailing } from "@/lib/mailing-acesso";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -31,7 +32,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { format, parseISO } from "date-fns";
-import { SuspensaoBanner } from "@/components/empresas/SuspensaoBanner";
 import { CobrancaBanner } from "@/components/financeiro/CobrancaBanner";
 import { HondaAlertasBanner } from "@/components/honda/HondaAlertasBanner";
 import { HeaderTabs } from "@/components/HeaderTabs";
@@ -40,6 +40,12 @@ import { CadastroEmpresasPopover } from "@/components/CadastroEmpresasPopover";
 import { AlertaPendenciasPlantao } from "@/components/plantoes/AlertaPendenciasPlantao";
 import { FloatingFilaChat } from "@/components/atendimentos/FloatingFilaChat";
 import { AlertaGlobalMargemUea } from "@/components/dependentes-uea/AlertaGlobalMargemUea";
+import { useCirurgiaRealtime, useNotificacoesCirurgia } from "@/hooks/useNotificacoesCirurgia";
+import { CirurgiaNotificacoesLista } from "@/components/demandas/CirurgiaNotificacoesLista";
+import { useDecoracaoNatal, PiscaPiscaNatal, TrenoNatal, NeveNatal, ArvoreNatal, FogosAnoNovo } from "@/components/natal/DecoracaoNatal";
+import { periodoAnoNovo, NATAL_DICA_KEY } from "@/lib/natal";
+import { toast } from "sonner";
+import { ConviteConfraternizacao } from "@/components/ConviteConfraternizacao";
 
 
 const allNavItems = [
@@ -49,7 +55,6 @@ const allNavItems = [
   
   { to: "/financeiro", label: "Faturamento", icon: Wallet },
   { to: "/implantacao", label: "Análise de Contratos", icon: FileSignature },
-  { to: "/contratos-recem-implantados", label: "Primeira Vigencia", icon: ClockAlert },
   { to: "/arquivos", label: "Arquivos", icon: FolderArchive },
   { to: "/recebidos-central", label: "Recebidos da Central", icon: FolderArchive },
   { to: "/reajustes", label: "Reajuste", icon: TrendingUp },
@@ -60,6 +65,7 @@ const allNavItems = [
   { to: "/demandas/dashboard", label: "Dashboard Reclamações", icon: LayoutDashboard, adminOnly: true },
   { to: "/plantoes", label: "Plantão nas empresas", icon: Phone, adminOnly: true },
   { to: "/plantoes/calendario", label: "Calendário Plantões", icon: Calendar, adminOnly: true },
+  { to: "/mailing-brindes", label: "Mailing de Brindes", icon: Briefcase },
   { to: "/uber", label: "Uber Corporativo", icon: Car, adminOnly: true },
   { to: "/uber/dashboard", label: "Dashboard Uber", icon: LayoutDashboard, adminOnly: true },
   { to: "/dependentes-uea", label: "Dependentes UEA", icon: Users },
@@ -127,6 +133,21 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
   useAtivarContratosPendentes();
   const { data: canAccessHonda } = useCanAccessHonda();
   const hasLateralNavigation = isAdmin || role === "vendas";
+  useCirurgiaRealtime();
+  const cirurgias = useNotificacoesCirurgia();
+  const [notificacoesOpen, setNotificacoesOpen] = useState(false);
+  const natal = useDecoracaoNatal();
+  useEffect(() => {
+    if (!natal.ativo) return;
+    try {
+      if (localStorage.getItem(NATAL_DICA_KEY) === "true") return;
+      localStorage.setItem(NATAL_DICA_KEY, "true");
+    } catch { return; }
+    const t = setTimeout(() => toast("🎄 Enfeites de fim de ano ligados", {
+      description: "Se preferir, desligue clicando na arvorezinha no topo da tela.", duration: 8000,
+    }), 1500);
+    return () => clearTimeout(t);
+  }, [natal.ativo]);
 
   const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
 
@@ -172,8 +193,6 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
             { to: "/empresas", label: "Empresas", icon: Building2 },
             { to: "/implantacao", label: "Análise de Contratos", icon: FileSignature },
             { to: "/vidas", label: "Vidas", icon: Activity },
-            { to: "/uber", label: "Uber Corporativo", icon: Car },
-            { to: "/uber/dashboard", label: "Dashboard Uber", icon: LayoutDashboard },
           ]
       : isFinanceiro
         ? [
@@ -182,6 +201,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
           ]
       : allNavItems;
     const filtered = base.filter((item) => {
+      if (item.to === "/mailing-brindes") return podeExibirAtalhoMailing(role);
       // Dependentes UEA: visibilidade por permissão individual, independente do perfil.
       if (item.to === "/dependentes-uea") return canVerUea;
       if (isExecutivoExterno) {
@@ -197,7 +217,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
         const allowed = ["/", "/dashboard/financeiro", "/empresas", "/movimentacoes", "/financeiro", "/arquivos", "/recebidos-central", "/reajustes", "/contratos-recem-implantados"];
         return allowed.includes(item.to);
       }
-      if ((item.to === "/uber" || item.to === "/uber/dashboard") && !isAdmin && role !== "executivo" && role !== "vendas") return false;
+      if ((item.to === "/uber" || item.to === "/uber/dashboard") && !isAdmin && role !== "executivo") return false;
       if (item.adminOnly && !isAdmin) return false;
       if (item.to === "/financeiro" && !isAdmin && !isFinanceiro && role !== "comum" && role !== "administradoras" && role !== "visualizacao") return false;
       if (item.to === "/implantacao" && !isAdmin && role !== "comum" && role !== "administradoras" && role !== "visualizacao" && role !== "diretora" && role !== "vendas") return false;
@@ -310,7 +330,8 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
   const canSeeSaude = !!user && (isEnfermeira || isAdmin);
 
   const { data: notifSaude = [] } = useQuery({
-    queryKey: ["notificacoes-saude"],
+    // Chave por usuário: evita reutilizar o cache de outro perfil no mesmo navegador.
+    queryKey: ["notificacoes-saude", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("notificacoes_saude" as any)
@@ -348,9 +369,12 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
   }, [user, canSeeSaude, queryClient]);
 
   const pendingSaude = useMemo(() => {
+    // Dupla proteção: mesmo com cache em memória de outra sessão, o perfil
+    // sem permissão (ex.: executivo_externo) nunca renderiza avisos de saúde.
+    if (!canSeeSaude) return [];
     const lidasSet = new Set(lidasSaudeIds);
     return notifSaude.filter((n) => !lidasSet.has(n.id)).slice(0, 30);
-  }, [notifSaude, lidasSaudeIds]);
+  }, [notifSaude, lidasSaudeIds, canSeeSaude]);
 
   const markSaudeAsRead = useCallback(async (id: string) => {
     if (!user) return;
@@ -365,7 +389,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
     queryClient.invalidateQueries({ queryKey: ["notificacoes-saude-lidas", user.id] });
   }, [user, pendingSaude, queryClient]);
 
-  const totalPendentes = pendingNotifs.length + pendingSaude.length;
+  const totalPendentes = pendingNotifs.length + pendingSaude.length + cirurgias.avisos.length;
 
   // ============================================================
   // Fila de Atendimento — atalho visível quando há chamados abertos
@@ -423,6 +447,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
       {/* Ambient background glow */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-gradient-glow opacity-60" />
       <FloatingFilaChat />
+      <ConviteConfraternizacao menuLateral={!hasLateralNavigation||isMobile?'nenhum':collapsed?'recolhido':'aberto'} />
 
       {/* Navegação lateral do administrador e do perfil Vendas */}
       {hasLateralNavigation && (
@@ -600,6 +625,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
 
         </nav>
 
+        <div className="flex justify-center pb-2"><ArvoreNatal /></div>
         <div className={cn("border-t border-sidebar-border/70 p-3 shrink-0", collapsed && "flex justify-center")}>
           {collapsed ? (
             <Tooltip delayDuration={0}>
@@ -709,6 +735,16 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
 
               {(isAdmin || role === "executivo" || isExecutivoExterno) && <AlertaPendenciasPlantao />}
 
+              {natal.periodo && (
+                <button
+                  onClick={() => natal.setOculto(!natal.oculto)}
+                  className={cn("p-2.5 rounded-lg hover:bg-accent transition-colors", natal.ativo ? "text-natal-vermelho" : "text-muted-foreground hover:text-foreground")}
+                  title={natal.ativo ? "Desligar enfeites de Natal" : "Ligar enfeites de Natal"}
+                >
+                  <TreePine className="h-4 w-4" />
+                </button>
+              )}
+
               <button
                 onClick={toggleTheme}
                 className="p-2.5 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
@@ -718,28 +754,29 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
               </button>
 
               {/* Unified Notifications Bell */}
-              <Popover>
+              <Popover open={notificacoesOpen} onOpenChange={setNotificacoesOpen}>
                 <PopoverTrigger asChild>
-                  <button className="relative p-2.5 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground">
-                    <Bell className="h-4 w-4" />
+                  <Button variant="ghost" size="icon" aria-label="Notificações" className="relative text-muted-foreground hover:text-foreground">
+                    <Bell className={cn("h-4 w-4", cirurgias.avisos.length > 0 && "text-success motion-safe:animate-pulse")} />
                     {totalPendentes > 0 && (
-                      <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground animate-scale-in">
+                      <span className={cn("absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold", cirurgias.avisos.length > 0 ? "bg-success text-success-foreground" : "bg-destructive text-destructive-foreground")}>
                         {totalPendentes > 9 ? "9+" : totalPendentes}
                       </span>
                     )}
-                  </button>
+                  </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-96 p-0 rounded-xl shadow-lg" align="end">
+                <PopoverContent className="w-96 max-w-[calc(100vw-2rem)] p-0 rounded-xl shadow-lg" align="end">
                   <div className="p-3.5 border-b flex items-center justify-between">
                     <h4 className="font-semibold text-sm">Notificações</h4>
-                    {(pendingNotifs.length > 0 || pendingSaude.length > 0) && (
-                      <Button variant="ghost" size="sm" className="h-7 text-xs gap-1 text-muted-foreground" onClick={() => { markAllAsRead(); markAllSaudeAsRead(); }}>
+                    {(pendingNotifs.length > 0 || pendingSaude.length > 0 || cirurgias.avisos.length > 0) && (
+                      <Button variant="ghost" size="sm" className="h-7 text-xs gap-1 text-muted-foreground" onClick={() => { markAllAsRead(); markAllSaudeAsRead(); void cirurgias.marcar(cirurgias.avisos.map(n => n.id)); }}>
                         <CheckCheck className="h-3.5 w-3.5" />
                         Marcar todas como lidas
                       </Button>
                     )}
                   </div>
                   <div className="max-h-96 overflow-y-auto">
+                    <CirurgiaNotificacoesLista onNavigate={() => setNotificacoesOpen(false)} />
                     {pendingSaude.map((n) => {
                       const statusColor =
                         n.status_notif === "cancelado" ? "text-rose-500"
@@ -820,7 +857,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
                         </div>
                       );
                     })}
-                    {pendingNotifs.length === 0 && pendingSaude.length === 0 ? (
+                    {pendingNotifs.length === 0 && pendingSaude.length === 0 && cirurgias.avisos.length === 0 ? (
                       <div className="p-8 text-center text-sm text-muted-foreground">
                         Nenhuma notificação pendente ✅
                       </div>
@@ -976,11 +1013,12 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
               </DropdownMenu>
             </div>
           </div>
+          {natal.ativo && <PiscaPiscaNatal />}
         </header>
+        {natal.ativo && <>{periodoAnoNovo() ? <FogosAnoNovo /> : <TrenoNatal />}<NeveNatal /></>}
 
         {/* Main Content */}
-        <main className="flex-1 min-w-0 p-4 md:p-6 lg:p-8 space-y-4">
-          <SuspensaoBanner />
+        <main data-siga-motion={ ["/movimentacoes", "/financeiro", "/dashboard/geral", "/dashboard/financeiro"].includes(location.pathname) ? "module" : undefined } className="flex-1 min-w-0 p-4 md:p-6 lg:p-8 pr-16 md:pr-20 lg:pr-20 space-y-4">
           {canVerUea && !isFinanceiro && <AlertaGlobalMargemUea />}
           {children ?? <Outlet />}
         </main>

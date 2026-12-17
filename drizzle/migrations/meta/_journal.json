@@ -365,6 +365,762 @@
       "when": 1792776341192,
       "tag": "0051_nfse_central_vincular_identidade_versoes",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1793024821083,
+      "tag": "0052_controle_manual_relatorios_movimentacoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1793036124671,
+      "tag": "0053_config_email_relatorios",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1793043815322,
+      "tag": "0054_separar_primeira_mensalidade_status_movimentacoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1793044073684,
+      "tag": "0055_avisos_globais_cirurgia",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1793107184955,
+      "tag": "0056_remetente_email_usuario_cadastro",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1793107924697,
+      "tag": "0057_reajustes_sync_token_cron",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1793111299879,
+      "tag": "0058_assinatura_email_usuario",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1793112160817,
+      "tag": "0059_arquivos_relatorio_movimentacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1793130715385,
+      "tag": "0060_add_isento_reajuste_to_empresas",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1793143763336,
+      "tag": "0061_create_uber_passageiros",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1793188255408,
+      "tag": "0062_executivo_delete_own_demandas",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1793208879124,
+      "tag": "0063_movimentacoes_cc_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1793208944553,
+      "tag": "0064_movimentacao_relatorios_cc",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1793285403897,
+      "tag": "0065_historico_envios_relatorios",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1793285476475,
+      "tag": "0066_proteger_historico_envios_relatorios",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1793297488015,
+      "tag": "0067_dashboard_respeitar_primeira_competencia",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1793360759723,
+      "tag": "0068_historico_preparacao_fechamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1793361070043,
+      "tag": "0069_create_envios_empresa_arquivos",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1793361097162,
+      "tag": "0070_storage_rls_envios_empresa",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1793361591920,
+      "tag": "0071_envios_empresa_origem_versao_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1793361799874,
+      "tag": "0072_envios_empresa_controle_versao",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1793365051238,
+      "tag": "0073_fechamento_repositorio_primeiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1793367229922,
+      "tag": "0074_corrigir_registro_historico_envio",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1793377346504,
+      "tag": "0075_uber_funcoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1793382269334,
+      "tag": "0076_executivo_externo_importar_repositorio",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1793734683692,
+      "tag": "0077_varredura_agenda_reclamacoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1793818401175,
+      "tag": "0078_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1793887328638,
+      "tag": "0079_anexo_por_cobranca_retroativa",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1793888104536,
+      "tag": "0080_coleta_token_tipo",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1793889130068,
+      "tag": "0081_contratos_suspensos_encaminhamento_financeiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1794100849365,
+      "tag": "0082_empresas_plano",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1794102928851,
+      "tag": "0083_catalogo_produtos_empresa",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1794103593376,
+      "tag": "0084_produtos_acomodacao_manual",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1794246491334,
+      "tag": "0085_add_classificacao_empresas",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1794311904344,
+      "tag": "0086_documento_fechamento_substituir",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1794340715986,
+      "tag": "0087_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1794342417031,
+      "tag": "0088_cirurgia_avisos_destinatario_perfis",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1794430620394,
+      "tag": "0089_tighten_select_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1794520163380,
+      "tag": "0090_integracao_fase1_leitura",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1794571058489,
+      "tag": "0091_historico_contrato",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1794571330134,
+      "tag": "0092_assinaturas_email_select_owner_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1794929372050,
+      "tag": "0093_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1794939871043,
+      "tag": "0094_cirurgia_ciencia_executivo",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1795010392656,
+      "tag": "0095_lov_database_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1795031260589,
+      "tag": "0096_inclusoes_por_vigencia",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1795034690340,
+      "tag": "0097_reativacoes_vidas_historico",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1795089835591,
+      "tag": "0098_assinatura_email_administradoras",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1795090128439,
+      "tag": "0099_administradoras_equivale_cadastro",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1795095620536,
+      "tag": "0100_assinaturas_cartas",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1795096977505,
+      "tag": "0101_assinatura_modelos",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1795098087751,
+      "tag": "0102_assinaturas_lote_detalhado",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1795455062537,
+      "tag": "0103_movimentacao_email_envios",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1795455502182,
+      "tag": "0104_email_modelos",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1795455780405,
+      "tag": "0105_restringir_leitura_modelos_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1795456509289,
+      "tag": "0106_email_envios_modelo_versao",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1795458359146,
+      "tag": "0107_config_emails_financeiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1795548920548,
+      "tag": "0108_classificacao_atendimentos_plantao",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1795610195997,
+      "tag": "0109_reajustes_leitura_quem_ve_empresa",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1795613208414,
+      "tag": "0110_cpf_validacoes_oficiais",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1795709793927,
+      "tag": "0111_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1795717474627,
+      "tag": "0112_uber_business_importacoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1795717933937,
+      "tag": "0113_uber_importacao_responsaveis",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1795720475925,
+      "tag": "0114_uber_pendente_campos_obrigatorios",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1795780844017,
+      "tag": "0115_uber_unificacao_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1795784674224,
+      "tag": "0116_uber_servico_e_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1795787341095,
+      "tag": "0117_uber_alertas_config_feriados",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1796038981243,
+      "tag": "0118_restringe_leitura_config_alertas_uber",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1796150373516,
+      "tag": "0119_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1796150391926,
+      "tag": "0120_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796150734370,
+      "tag": "0121_natal_config_leitura_autenticada",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1796211179609,
+      "tag": "0122_administradoras_leitura_modelos_ativos",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796229151209,
+      "tag": "0123_programacao_anual_palestras_editavel",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796229189747,
+      "tag": "0124_programacao_anual_nome_completo",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1796229549320,
+      "tag": "0125_programacao_anual_versao_obrigatoria",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1796231469211,
+      "tag": "0126_programacao_anual_criar_ano",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1796236472495,
+      "tag": "0127_plantao_bi_classificacoes_historico",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1796236520613,
+      "tag": "0128_plantao_bi_politicas_otimizadas",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796298740150,
+      "tag": "0129_dashboard_incluir_contratos_suspensos",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1796308368415,
+      "tag": "0130_boas_festas_envios",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1796315373596,
+      "tag": "0131_personalizar_fonte_fechamento_modelos_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1796329692630,
+      "tag": "0132_triagens_leitura_executivo_vinculado",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1796330618442,
+      "tag": "0133_financeiro_exige_anexos_movimentacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1796386254715,
+      "tag": "0134_resumo_arquivos_financeiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1796682139815,
+      "tag": "0135_configurar_convite_sistema",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1796818943516,
+      "tag": "0136_robo_anexar_faturamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1796824383441,
+      "tag": "0137_relatorio_cliente_faturamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1796829349507,
+      "tag": "0138_relatorio_cliente_conta_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1796837633304,
+      "tag": "0139_robo_iniciar_faturamento_usuario_manual",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1796842559424,
+      "tag": "0140_permitir_nao_prorata_copar",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796843940397,
+      "tag": "0141_rastreio_leitura_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1796843966163,
+      "tag": "0142_registrar_evento_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1796845222828,
+      "tag": "0143_acessos_portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1796847311234,
+      "tag": "0144_relatorio_cliente_prorata",
+      "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1796916808486,
+      "tag": "0145_portal_email_anexos_compartilhados",
+      "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1796917315035,
+      "tag": "0146_portal_manual_leitura",
+      "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1796917575018,
+      "tag": "0147_relatorio_cliente_taxa_adesao",
+      "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1796920779171,
+      "tag": "0148_security_hardening_funcoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1796956203747,
+      "tag": "0149_retroativa_confirmacao_com_usuario",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796993721124,
+      "tag": "0150_seguranca_responsavel_vinculo_portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1796993805779,
+      "tag": "0151_ativacao_contratos_financeiro_diaria",
+      "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796994095419,
+      "tag": "0152_preservar_remocao_vinculo_responsavel",
+      "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1797125455567,
+      "tag": "0153_seguranca_processos_saude_competencia",
+      "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1797127882259,
+      "tag": "0154_cadsus_conferencia_historico",
+      "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1797250882202,
+      "tag": "0155_cadsus_status_e_ferias_cadeado",
+      "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1797255876930,
+      "tag": "0156_convite_dia_local",
+      "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1797257572849,
+      "tag": "0157_portal_acessos_com_copia",
+      "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "7",
+      "when": 1797280326570,
+      "tag": "0158_direcionar_atendimentos_ao_cadastro",
+      "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1797449313391,
+      "tag": "0159_relatorio_cliente_herda_lote",
+      "breakpoints": true
     }
   ]
 }

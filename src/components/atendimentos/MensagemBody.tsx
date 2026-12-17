@@ -1,6 +1,22 @@
 import ReactMarkdown from "react-markdown";
+import { cn } from "@/lib/utils";
 
-export function MensagemBody({ text, dark = false }: { text: string; dark?: boolean }) {
+interface ImagemMensagem {
+  url: string;
+  nome: string;
+}
+
+export function MensagemBody({
+  text,
+  dark = false,
+  onImageClick,
+  imageClassName,
+}: {
+  text: string;
+  dark?: boolean;
+  onImageClick?: (imagem: ImagemMensagem) => void;
+  imageClassName?: string;
+}) {
   return (
     <div
       className={
@@ -11,14 +27,40 @@ export function MensagemBody({ text, dark = false }: { text: string; dark?: bool
       <ReactMarkdown
         components={{
           p: ({ node, ...props }) => <p className="whitespace-pre-wrap" {...props} />,
-          img: ({ node, ...props }) => (
-            <a href={props.src as string} target="_blank" rel="noreferrer">
+          img: ({ node, ...props }) => {
+            const url = String(props.src ?? "");
+            const nome = props.alt || "Imagem do atendimento";
+            const imagem = (
               <img
                 {...props}
-                className="rounded-lg max-h-64 border border-border/40 cursor-zoom-in"
+                alt={nome}
+                className={cn(
+                  "max-h-64 max-w-full rounded-lg border border-border/40 object-contain",
+                  onImageClick && "cursor-zoom-in",
+                  imageClassName,
+                )}
               />
-            </a>
-          ),
+            );
+
+            if (onImageClick) {
+              return (
+                <button
+                  type="button"
+                  className="block max-w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => onImageClick({ url, nome })}
+                  aria-label={`Ampliar ${nome}`}
+                >
+                  {imagem}
+                </button>
+              );
+            }
+
+            return (
+              <a href={url} target="_blank" rel="noreferrer">
+                {imagem}
+              </a>
+            );
+          },
           a: ({ node, ...props }) => (
             <a {...props} target="_blank" rel="noreferrer" className="underline" />
           ),

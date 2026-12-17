@@ -125,11 +125,14 @@ export type ModoAcesso = "servidor" | "direto";
 export const lerModoAgenda = (): ModoAcesso => {
   try {
     const m = localStorage.getItem(MODO_STORAGE);
-    if (m === "direto" || m === "servidor") return m;
+    if (m === "servidor") return m;
+    if (m === "direto" && lerChaveDireta().trim()) return m;
   } catch {
     /* ignore */
   }
-  return "direto";
+  // Sem uma chave de sessão, o acesso direto envia uma credencial vazia.
+  // Use a chave protegida no servidor, inclusive para preferências antigas.
+  return "servidor";
 };
 
 export const salvarModoAgenda = (modo: ModoAcesso) => {
@@ -151,15 +154,11 @@ export const normalizarBaseAgenda = (url: string): string =>
     .replace(/\/+$/, "")
     .replace(/\/integracao$/, "");
 
+// A tela não oferece mais escolha de servidor: um valor antigo salvo no navegador
+// (ex.: "localhost") prenderia o usuário num endereço errado sem como corrigir.
 export const lerServidorAgenda = (): ConfigServidorAgenda => {
   try {
-    const c = JSON.parse(localStorage.getItem(SERVIDOR_KEY) ?? "null");
-    if (
-      c &&
-      (c.tipo === "producao" || c.tipo === "localhost" || c.tipo === "personalizada") &&
-      typeof c.url === "string"
-    )
-      return c;
+    localStorage.removeItem(SERVIDOR_KEY);
   } catch {
     /* ignore */
   }
@@ -174,10 +173,6 @@ export const salvarServidorAgenda = (c: ConfigServidorAgenda) => {
 };
 const baseDireta = () => `${normalizarBaseAgenda(lerServidorAgenda().url) || SERVIDORES_AGENDA.producao}/integracao`;
 
-// Valor de reserva: o build do Lovable só injeta as variáveis do Supabase, então a
-// chave do .env não chega à publicação. Só funciona na rede interna Samel/VPN.
-// Remover quando a TI liberar a API para o modo servidor.
-const CHAVE_AGENDA_RESERVA = "2ocp8FJQSAImAg/laevZ5UloynIAxaF1EcB4seHiGQRte20t9b/pdPTWeARQnqEs";
 
 export const obterChaveEnv = (): string => {
   try {
@@ -186,7 +181,7 @@ export const obterChaveEnv = (): string => {
   } catch {
     /* ignore */
   }
-  return CHAVE_AGENDA_RESERVA;
+  return "";
 };
 
 export const temChaveEnv = (): boolean => !!obterChaveEnv();
@@ -212,11 +207,19 @@ export const salvarChaveDireta = (chave: string) => {
 async function chamarDireto<T>(url: string, chave: string): Promise<T> {
   let r: Response;
   try {
-    r = await fetch(url, { headers: { Accept: "application/json", "x-api-key": chave } });
+    // A API resolve para um endereço da rede interna (192.168.x.x). O Chrome/Edge exigem
+    // a permissão "Acesso à rede local" para um site público falar com ela;
+    // targetAddressSpace pede essa permissão corretamente (ignorado por outros navegadores).
+    r = await fetch(url, {
+      headers: { Accept: "application/json", "x-api-key": chave },
+      signal: AbortSignal.timeout(30_000),
+      targetAddressSpace: "local",
+    } as RequestInit);
   } catch {
     throw new Error(
-      "Sem resposta da API. Confirme se você está na rede interna da Samel ou com a VPN ligada. " +
-        "Se estiver, a API pode estar bloqueando chamadas do navegador (CORS) — nesse caso avise a TI da Samel.",
+      "Sem resposta da API. A agenda fica na rede interna da Samel: confirme a rede/VPN e, no Chrome ou Edge, " +
+        "clique no cadeado ao lado do endereço do site → Configurações do site → \"Acesso à rede local\" (ou \"Dispositivos na rede local\") → Permitir, " +
+        "e atualize a página (F5). Se mesmo assim não funcionar, avise a TI da Samel.",
     );
   }
   const texto = await r.text();
@@ -233,7 +236,7 @@ async function chamarDireto<T>(url: string, chave: string): Promise<T> {
   return corpo as T;
 }
 
-function montarQueryListagem(f: FiltrosAgenda): string {
+export function montarQueryListagem(f: FiltrosAgenda): string {
   const p = new URLSearchParams();
   const add = (k: string, v?: string) => {
     if (v && v.trim()) p.set(k, v.trim());
@@ -251,6 +254,39 @@ function montarQueryListagem(f: FiltrosAgenda): string {
   p.set("limit", String(Math.min(500, Math.max(1, f.limit ?? 50))));
   return p.toString();
 }
+
+export type FormularioAgenda = {
+  ini: string;
+  fim: string;
+  nm_paciente: string;
+  nm_empresa: string;
+  ie_status_agenda: string;
+  cd_agenda: string;
+  cd_medico: string;
+  cd_convenio: string;
+  /** Quando true, nenhum período é enviado: a busca usa apenas os demais filtros. */
+  ignorar_datas: boolean;
+};
+
+/**
+ * Converte a tela de filtros em FiltrosAgenda. Com "ignorar datas" os campos de
+ * período ficam vazios — a API e o proxy só enviam datas quando elas existem.
+ */
+export const montarFiltrosAgenda = (
+  form: FormularioAgenda,
+  paginacao: { page?: number; limit?: number } = { page: 1, limit: 50 },
+): FiltrosAgenda => ({
+  dt_inicio: form.ignorar_datas ? "" : isoParaBr(form.ini),
+  dt_fim: form.ignorar_datas ? "" : isoParaBr(form.fim),
+  nm_paciente: form.nm_paciente,
+  nm_empresa: form.nm_empresa,
+  ie_status_agenda: form.ie_status_agenda,
+  cd_agenda: form.cd_agenda,
+  cd_medico: form.cd_medico,
+  cd_convenio: form.cd_convenio,
+  page: paginacao.page ?? 1,
+  limit: paginacao.limit ?? 50,
+});
 
 export const listarProcedimentosPendentesDireto = async (filtros: FiltrosPendentes, chave: string) => {
   const p = new URLSearchParams({
@@ -275,3 +311,10 @@ export const detalharAgendamentoDireto = (nr: number | string, chave: string) =>
   chamarDireto<any>(`${baseDireta()}/agendamentos/${encodeURIComponent(String(nr))}`, chave);
 
 export const healthAgendaDireto = () => chamarDireto<any>(`${baseDireta()}/health`, lerChaveDireta());
+
+/** Confere a rede e a chave antes de gravar qualquer coisa na sessão do navegador. */
+export const testarConexaoAgenda = (chave: string) =>
+  chamarDireto<any>(`${baseDireta()}/health`, chave.trim());
+
+/** Há uma chave guardada nesta sessão do navegador? */
+export const temChaveAgenda = (): boolean => !!lerChaveDireta().trim();

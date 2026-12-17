@@ -74,9 +74,9 @@ export async function layoutsForEmpresaMes(empresaId: string, mesRef: string): P
   if (finIds.length) {
     const { data: finAnexos } = await supabase
       .from("anexos_financeiro")
-      .select("storage_path, nome_arquivo, bucket")
+      .select("id, relatorio_fonte_id, storage_path, nome_arquivo, bucket, origem")
       .in("financeiro_movimentacao_id", finIds);
-    (finAnexos ?? []).forEach((a: any) =>
+    (() => { const f = new Set((finAnexos ?? []).map((a: any) => a.relatorio_fonte_id).filter(Boolean)); return (finAnexos ?? []).filter((a: any) => !f.has(a.id)); })().forEach((a: any) =>
       push({
         bucket: a.bucket || "anexos-financeiro",
         storage_path: a.storage_path,
@@ -102,7 +102,8 @@ export async function layoutsForEmpresaMes(empresaId: string, mesRef: string): P
   return refs;
 }
 
-async function cpfsForEmpresaMes(empresaId: string, mesRef: string): Promise<Set<string>> {
+/** Read-only: identifiers found in every layout of the contract in that month. */
+export async function cpfsForEmpresaMes(empresaId: string, mesRef: string): Promise<Set<string>> {
   const acc = new Set<string>();
   const refs = await layoutsForEmpresaMes(empresaId, mesRef);
 

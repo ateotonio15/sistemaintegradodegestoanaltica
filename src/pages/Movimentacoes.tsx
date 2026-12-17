@@ -1,4 +1,6 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { SigaLoading } from "@/components/SigaLoading";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { TablesInsert } from "@/integrations/supabase/types";
@@ -8,12 +10,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AcessosPortal } from "@/components/portal/AcessosPortal";
+import { QuantidadeMovimentacoes } from "@/components/movimentacoes/QuantidadeMovimentacoes";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Pencil, Trash2, Download, Search, Plane, LayoutDashboard, RefreshCw, Sparkles } from "lucide-react";
+import { Plus, Pencil, Trash2, Download, Search, Plane, LayoutDashboard, RefreshCw, Sparkles, FileSpreadsheet, Send, MoreHorizontal, Eye, RotateCcw, Snowflake, Gift, TreePine } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -29,18 +34,31 @@ import {
   isPrioridadeAlertaIntenso,
 } from "@/lib/movimentacao-utils";
 import { formatDateBR } from "@/lib/date-utils";
+import { participaMovimentacao } from "@/lib/movimentacao-primeira-competencia";
 import {
   statusFinanceiroColor,
   labelStatusFinanceiro,
   type StatusFinanceiro,
 } from "@/lib/financeiro-utils";
+import { decidirFechamentoMovimentacao } from "@/lib/fechamento-movimentacao";
 
 import { PrioridadeBadge } from "@/components/prioridade/PrioridadeBadge";
 import { AnexosMovimentacao } from "@/components/movimentacoes/AnexosMovimentacao";
+import { HistoricoFechamento } from "@/components/movimentacoes/HistoricoFechamento";
 import { sincronizarEnvioDosAnexos } from "@/lib/movimentacao-envio-anexos";
 import { AnexosMovimentacaoDialog } from "@/components/movimentacoes/AnexosMovimentacaoDialog";
 import { useEmpresaGrupoMap } from "@/hooks/useGrupoFinanceiro";
+import { papelGrupoRelatorio } from "@/lib/relatorio-grupo";
 import { GrupoTag } from "@/components/financeiro/GrupoTag";
+import { RelatorioManualDialog } from "@/components/movimentacoes/RelatorioManualDialog";
+import { RELATORIO_VAZIO, classificarPreparacao, relatorioFinalizado, resumoEnvioRelatorios, resumoLoteEnvio, selecionarLoteRelatorios } from "@/lib/movimentacao-relatorio";
+import { RelatorioStatusBadge } from "@/components/movimentacoes/RelatorioStatusBadge";
+import { descreverLeituraEmail, mapearLeiturasPorMovimentacao, type LeituraEmailComMovimento } from "@/lib/email-leitura";
+import { contratoSuspenso, separarSuspensos, mensagemSuspensosIgnorados, TITULO_CONTRATO_SUSPENSO, MENSAGEM_CONTRATO_SUSPENSO } from "@/lib/contrato-suspenso";
+import { useEncaminhamentosSuspensos, SuspensosEncaminhadosPainel } from "@/components/movimentacoes/SuspensosEncaminhados";
+import { RelatorioLoteDialog } from "@/components/movimentacoes/RelatorioLoteDialog";
+import { PrepararRelatoriosDialog, type ResultadoPreparacao } from "@/components/movimentacoes/PrepararRelatoriosDialog";
+import { gerarRelatoriosPortal } from "@/services/portalEmpresaRelatorios";
 
 
 import DashboardAdministradoras from "@/pages/DashboardAdministradoras";
@@ -88,6 +106,19 @@ const emptyForm = {
   tipo_movimentacao: null as string | null,
 };
 
+/** Título numerado de seção dentro da janela de movimentação (só organização visual). */
+function SecaoModal({ numero, titulo }: { numero: number; titulo: string }) {
+  return (
+    <div className="flex items-center gap-2.5 pt-1">
+      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground text-[11px] font-semibold">
+        {numero}
+      </span>
+      <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground/80">{titulo}</span>
+      <div className="h-px flex-1 bg-border/40" />
+    </div>
+  );
+}
+
 export default function Movimentacoes() {
   const [activeTab, setActiveTab] = useState<"empresas" | "administradoras">("empresas");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -103,11 +134,25 @@ export default function Movimentacoes() {
   const [somentePendentes, setSomentePendentes] = useState(false);
   const [verSomenteSemEmpresa, setVerSomenteSemEmpresa] = useState(false);
   const [anexosMov, setAnexosMov] = useState<{ id: string; nome: string | null; mes: string | null; periodo: string | null } | null>(null);
+  const [relatorioMov, setRelatorioMov] = useState<Movimentacao | null>(null);
+  const [avisoSuspenso, setAvisoSuspenso] = useState(false);
+  // Contrato suspenso: pode abrir para anexar relatórios ao Financeiro; só e-mails ficam bloqueados.
+  const [editingSuspenso, setEditingSuspenso] = useState(false);
+  const [relatorioStatusInicial, setRelatorioStatusInicial] = useState<string | undefined>(undefined);
+  const [relatorioFechamento, setRelatorioFechamento] = useState(false);
+  // Só o botão "Fechar sem ok da empresa" abre a janela de e-mail ao Financeiro.
+  // Um "Salvar" comum nunca abre essa janela.
+  const fecharSemOkRef = useRef(false);
+  const [loteOpen, setLoteOpen] = useState(false);
+  const [prepararResultado, setPrepararResultado] = useState<ResultadoPreparacao | null>(null);
+  const [preparandoContrato, setPreparandoContrato] = useState("");
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { user, isAdmin, isExecutivo, role, isViewOnly } = useAuth();
+  const { user, isAdmin, isComum, isExecutivo, isExecutivoExterno, role, isViewOnly } = useAuth();
   const canEdit = !isViewOnly && isAdmin;
   const canEditDates = !isViewOnly && (isAdmin || role === "comum" || role === "administradoras");
+  // Executivo externo abre a janela somente para "Importar do Repositório" (sem editar campos nem salvar).
+  const canImportarRepositorio = canEditDates || (!isViewOnly && isExecutivoExterno);
   const [gerandoMov, setGerandoMov] = useState(false);
   const [novaObservacao, setNovaObservacao] = useState("");
   const { data: empresaGrupoMap } = useEmpresaGrupoMap();
@@ -136,7 +181,7 @@ export default function Movimentacoes() {
       // 2) Provisiona movimentações faltantes da competência selecionada
       const { data: emps, error: empErr } = await supabase
         .from("empresas")
-        .select("id, nome, tipo_movimentacao, periodo_movimentacao, data_corte, status_empresa, tipo_contrato, status_implantacao, primeira_competencia_financeira, responsavel_contrato, responsavel_user_id");
+        .select("id, nome, tipo_movimentacao, periodo_movimentacao, data_corte, status_empresa, tipo_contrato, status_implantacao, primeira_competencia_financeira, responsavel_contrato, responsavel_user_id, contrato_suspenso");
       if (empErr) throw empErr;
 
       const { data: existentes, error: movErr } = await supabase
@@ -148,12 +193,8 @@ export default function Movimentacoes() {
 
       const novos: TablesInsert<"movimentacoes">[] = [];
       for (const e of (emps ?? []) as any[]) {
-        if (e.status_empresa === "Inativa") continue;
         if (jaTem.has(e.id)) continue;
-        if (
-          e.status_implantacao === "aguardando_primeiro_fechamento" &&
-          (!e.primeira_competencia_financeira || filterMes < e.primeira_competencia_financeira)
-        ) continue;
+        if (!participaMovimentacao(e, filterMes)) continue;
 
         const tipo = e.tipo_movimentacao ?? "Fechada";
         let periodo: string | null = null;
@@ -182,9 +223,9 @@ export default function Movimentacoes() {
       toast({
         title: criadas > 0 || ativados > 0 ? "Movimentações geradas" : "Nada a gerar",
         description:
-          criadas > 0 || ativados > 0
+          (criadas > 0 || ativados > 0
             ? `${criadas} movimentação(ões) criada(s)${ativados > 0 ? ` • ${ativados} contrato(s) ativado(s)` : ""}.`
-            : "Todos os contratos já possuem movimentação nesta competência.",
+            : "Todos os contratos já possuem movimentação nesta competência."),
       });
       queryClient.invalidateQueries({ queryKey: ["movimentacoes"] });
       queryClient.invalidateQueries({ queryKey: ["empresas"] });
@@ -298,7 +339,7 @@ export default function Movimentacoes() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("movimentacoes")
-        .select("*, empresas:empresas!movimentacoes_empresa_id_fkey(id, nome, codigo_contrato, cnpj, tipo_movimentacao, periodo_movimentacao, data_corte, responsavel_contrato, responsavel_user_id, status_empresa, data_implantacao, operadora_plano, tipo_contrato, status_implantacao, primeira_competencia_financeira, prioridade_maxima_id, contrato_via_portal)")
+        .select("*, empresas:empresas!movimentacoes_empresa_id_fkey(id, nome, codigo_contrato, cnpj, tipo_movimentacao, periodo_movimentacao, data_corte, responsavel_contrato, responsavel_user_id, status_empresa, data_implantacao, operadora_plano, tipo_contrato, status_implantacao, primeira_competencia_financeira, prioridade_maxima_id, contrato_via_portal, contrato_suspenso, data_suspensao, motivo_suspensao)")
         .eq("mes_referencia", filterMes)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -310,6 +351,39 @@ export default function Movimentacoes() {
     enabled: !!user,
   });
 
+
+  const { data: relatorios = [], isLoading: carregandoRelatorios, isError: erroRelatorios } = useQuery({
+    queryKey: ["movimentacao-relatorios", filterMes, activeTab, movimentacoes.map(m => m.id)],
+    enabled: !!user && movimentacoes.length > 0,
+    queryFn: async () => {
+      const rows = [];
+      for (let i = 0; i < movimentacoes.length; i += 100) {
+        const { data, error } = await supabase.from("movimentacao_relatorios").select("*").in("movimentacao_id", movimentacoes.slice(i, i + 100).map(m => m.id));
+        if (error) throw error;
+        rows.push(...(data ?? []));
+      }
+      return rows;
+    },
+  });
+  const relatoriosMap = new Map(relatorios.map(r => [r.movimentacao_id, r]));
+
+  // Última abertura registrada de cada e-mail de conferência (marca invisível).
+  const { data: leituras = [] } = useQuery({
+    queryKey: ["email-leitura-lista", user?.id, movimentacoes.map(m => m.id)],
+    enabled: !!user && movimentacoes.length > 0,
+    queryFn: async () => {
+      const rows: LeituraEmailComMovimento[] = [];
+      for (let i = 0; i < movimentacoes.length; i += 100) {
+        const { data, error } = await supabase.from("email_rastreamentos")
+          .select("id, movimentacao_id, criado_em, aberto_em, aberto_vezes, cliques, ultimo_evento_em, suspeito, destinatarios")
+          .in("movimentacao_id", movimentacoes.slice(i, i + 100).map(m => m.id));
+        if (error) throw error;
+        rows.push(...((data ?? []) as LeituraEmailComMovimento[]));
+      }
+      return rows;
+    },
+  });
+  const leiturasMap = useMemo(() => mapearLeiturasPorMovimentacao(leituras), [leituras]);
 
   // Mapa do módulo Faturamento: (empresa_id|mes|periodo) -> { nota, status, por }
   type FinInfo = {
@@ -392,7 +466,25 @@ export default function Movimentacoes() {
 
   const upsert = useMutation({
     mutationFn: async (values: typeof emptyForm) => {
-      // Anexos não são mais obrigatórios para registrar a Data de Envio ao Financeiro.
+      // A data Financeiro exige anexos; o servidor protege todos os caminhos de gravação.
+      // Fechamento com e-mail ("Envio direto ao Financeiro"): acontece SOMENTE quando o
+      // usuário aperta "Fechar sem ok da empresa". O "Salvar" normal grava a data e fecha
+      // sem abrir nenhuma janela de e-mail.
+      const fecharSemOk = fecharSemOkRef.current;
+      fecharSemOkRef.current = false;
+      let abrirFechamento = false;
+      if (editingId && values.data_envio_financeiro) {
+        const { data: atual } = await supabase.from("movimentacoes").select("data_envio_financeiro").eq("id", editingId).maybeSingle();
+        const decisao = decidirFechamentoMovimentacao({
+          fecharSemOk,
+          isEdicao: true,
+          dataEnvioFinanceiro: values.data_envio_financeiro,
+          dataRetornoEmpresa: values.data_retorno_empresa ?? null,
+          jaFechado: !!atual?.data_envio_financeiro,
+        });
+        abrirFechamento = decisao.abrirEmail;
+        values = { ...values, data_envio_financeiro: decisao.dataAserGravada };
+      }
 
       const payload: TablesInsert<"movimentacoes"> = {
         empresa_id: values.empresa_id,
@@ -415,6 +507,26 @@ export default function Movimentacoes() {
         tipo_movimentacao: values.tipo_movimentacao,
       };
       if (editingId) {
+        const grupoDestino = empresaGrupoMap?.get(values.empresa_id);
+        if (payload.data_envio_financeiro && grupoDestino && (!grupoDestino.principal_empresa_id || grupoDestino.principal_empresa_id === values.empresa_id)) {
+          const { data: membros, error: membrosError } = await supabase.from("grupos_financeiros_contratos")
+            .select("empresa_id").eq("grupo_id", grupoDestino.grupo_id).eq("ativo", true);
+          if (membrosError) throw membrosError;
+          const outras = (membros ?? []).map(m => m.empresa_id).filter(id => id !== values.empresa_id);
+          if (outras.length) {
+            const { data: destinos, error: destinosError } = await supabase.from("movimentacoes").select("id")
+              .in("empresa_id", outras).eq("mes_referencia", values.mes_referencia).eq("periodo", values.periodo).is("data_envio_financeiro", null);
+            if (destinosError) throw destinosError;
+            if (destinos?.length) {
+              const { data: anexos, error: anexosError } = await supabase.from("anexos_movimentacao").select("movimentacao_id")
+                .in("movimentacao_id", destinos.map(m => m.id));
+              if (anexosError) throw anexosError;
+              if (destinos.some(m => !anexos?.some(a => a.movimentacao_id === m.id))) {
+                throw new Error('Anexe os relatórios de todos os contratos do grupo antes de preencher a data "Financeiro".');
+              }
+            }
+          }
+        }
         const { error } = await supabase.from("movimentacoes").update(payload).eq("id", editingId);
         if (error) throw error;
       } else {
@@ -474,7 +586,8 @@ export default function Movimentacoes() {
               periodo: values.periodo,
               data_envio_empresa: payload.data_envio_empresa,
               data_retorno_empresa: payload.data_retorno_empresa,
-              data_envio_financeiro: payload.data_envio_financeiro,
+              // Movimentação nova ainda não tem anexos próprios; não pode nascer fechada.
+              data_envio_financeiro: null,
               observacoes: payload.observacoes,
               responsavel_movimentacao: payload.responsavel_movimentacao ?? null,
               tipo_movimentacao: values.tipo_movimentacao,
@@ -490,16 +603,20 @@ export default function Movimentacoes() {
       if (editingId && payload.data_envio_financeiro) {
         await sincronizarEnvioDosAnexos(editingId, payload.data_envio_financeiro, values.mes_referencia);
       }
-
+      return abrirFechamento ? editingId : null;
     },
 
-    onSuccess: () => {
+    onSuccess: (fechamentoId) => {
+      if (fechamentoId) {
+        const mov = movimentacoes.find((m: any) => m.id === fechamentoId);
+        if (mov) { setRelatorioStatusInicial("Enviado"); setRelatorioFechamento(true); setRelatorioMov(mov as any); }
+      }
       queryClient.invalidateQueries({ queryKey: ["movimentacoes"] });
       queryClient.invalidateQueries({ queryKey: ["movimentacoes-dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["empresas-dashboard"] });
       setDialogOpen(false);
       resetForm();
-      toast({ title: editingId ? "Movimentação atualizada!" : "Movimentação criada!" });
+      toast({ title: fechamentoId ? "Envie o e-mail ao Financeiro para concluir o fechamento" : editingId ? "Movimentação atualizada!" : "Movimentação criada!" });
     },
     onError: (e: any) => toast({ title: e?.message || "Erro ao salvar", variant: "destructive" }),
   });
@@ -521,11 +638,13 @@ export default function Movimentacoes() {
   const resetForm = () => {
     setForm(emptyForm);
     setEditingId(null);
+    setEditingSuspenso(false);
     setNovaObservacao("");
   };
 
 
   const openEdit = (m: Movimentacao & { empresas?: { responsavel_contrato: string | null } | null }) => {
+    setEditingSuspenso(contratoSuspenso(m));
     setEditingId(m.id);
     setNovaObservacao("");
 
@@ -546,11 +665,8 @@ export default function Movimentacoes() {
   const filtered = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
     const rows = movimentacoes.filter((m) => {
-      if ((m.empresas as any)?.status_empresa === "Inativa") return false;
       // Esconde contratos recém implantados antes da primeira competência válida
-      const statusImpl = (m.empresas as any)?.status_implantacao;
-      const primComp = (m.empresas as any)?.primeira_competencia_financeira as string | null | undefined;
-      if (statusImpl === "aguardando_primeiro_fechamento" && (!primComp || m.mes_referencia < primComp)) return false;
+      if (!participaMovimentacao(m.empresas, m.mes_referencia)) return false;
       if (verSomenteSemEmpresa) return !m.empresas;
       const status = calcularStatus(m);
       if (filterPeriodo !== "all" && m.periodo !== filterPeriodo) return false;
@@ -570,6 +686,79 @@ export default function Movimentacoes() {
     );
     return rows;
   }, [movimentacoes, filterPeriodo, filterStatus, filterResponsavel, somentePendentes, verSomenteSemEmpresa, searchTerm, respContratoOf]);
+
+  // Contratos de grupo que não são o principal vão no e-mail do principal: ficam fora do preparo e do lote.
+  const ehMembroGrupo = (empresaId: string | null | undefined) => papelGrupoRelatorio(empresaId, empresaId ? empresaGrupoMap?.get(empresaId) : null) === "membro";
+  const { suspensos: suspensosLote } = useMemo(() => separarSuspensos(filtered.filter(m => m.empresa_id && m.mes_referencia === filterMes && !ehMembroGrupo(m.empresa_id))), [filtered, filterMes, empresaGrupoMap]);
+  const aptosLote = selecionarLoteRelatorios(filtered.filter(m => !contratoSuspenso(m)), relatoriosMap, filterMes, PERIODOS).filter(m => !ehMembroGrupo(m.empresa_id));
+  const movsDoMes = useMemo(() => filtered.filter(m => m.empresa_id && m.mes_referencia === filterMes && !contratoSuspenso(m) && !(papelGrupoRelatorio(m.empresa_id, empresaGrupoMap?.get(m.empresa_id)) === "membro")), [filtered, filterMes, empresaGrupoMap]);
+  const loteResumo = useMemo(() => resumoLoteEnvio(movsDoMes, relatoriosMap), [movsDoMes, relatoriosMap]);
+  const contextoLote = `${formatMesReferencia(filterMes)} · ${filterPeriodo === "all" ? "todos os períodos" : `Período ${filterPeriodo}`}`;
+
+  const { data: encSuspensos = [] } = useEncaminhamentosSuspensos(filterMes);
+  const { data: encSuspensosMeus = [] } = useEncaminhamentosSuspensos(filterMes, (isAdmin || isComum) ? null : (user?.id ?? "__none__"));
+  const encSuspensosMap = useMemo(() => new Map(encSuspensos.filter(e => e.status === "encaminhado").map(e => [e.empresa_id, e])), [encSuspensos]);
+  const empresasComMovNoMes = useMemo(() => new Set(movimentacoes.filter(m => m.mes_referencia === filterMes && m.empresa_id).map(m => m.empresa_id as string)), [movimentacoes, filterMes]);
+
+  const prepararRelatorios = useMutation({
+    mutationFn: async (): Promise<ResultadoPreparacao> => {
+      const semEmpresa = filtered.filter(m => !m.empresa_id && m.mes_referencia === filterMes).length;
+      const empresaIds = [...new Set(movsDoMes.flatMap(m => m.empresa_id ? [m.empresa_id] : []))];
+      const emails = new Map<string, string>();
+      for (let i = 0; i < empresaIds.length; i += 100) {
+        const { data, error } = await supabase.from("empresas").select("id, email_empresa, email_financeiro_cliente").in("id", empresaIds.slice(i, i + 100));
+        if (error) throw error;
+        for (const e of data ?? []) emails.set(e.id, [e.email_empresa, e.email_financeiro_cliente].filter(Boolean).join("; "));
+      }
+      // Sem e-mail no cadastro nem no mês atual: reaproveita os destinatários do último envio anterior da mesma empresa.
+      const anteriores = new Map<string, { destinatarios: string; cc: string }>();
+      for (let i = 0; i < empresaIds.length; i += 100) {
+        const { data, error } = await supabase.from("movimentacoes")
+          .select("empresa_id, mes_referencia, movimentacao_relatorios(destinatarios, cc)")
+          .in("empresa_id", empresaIds.slice(i, i + 100)).lt("mes_referencia", filterMes)
+          .order("mes_referencia", { ascending: false });
+        if (error) throw error;
+        for (const r of (data ?? []) as any[]) {
+          const rel = Array.isArray(r.movimentacao_relatorios) ? r.movimentacao_relatorios[0] : r.movimentacao_relatorios;
+          if (r.empresa_id && rel?.destinatarios?.trim() && !anteriores.has(r.empresa_id)) anteriores.set(r.empresa_id, { destinatarios: rel.destinatarios, cc: rel.cc ?? "" });
+        }
+      }
+      let prontas = 0, semDestinatario = 0, comErro = semEmpresa;
+      const lote: TablesInsert<"movimentacao_relatorios">[] = [];
+      for (const m of movsDoMes) {
+        const existente = relatoriosMap.get(m.id);
+        const anterior = anteriores.get(m.empresa_id);
+        const destinatarios = emails.get(m.empresa_id) || existente?.destinatarios?.trim() || anterior?.destinatarios || "";
+        const cc = existente?.cc?.trim() || (destinatarios === anterior?.destinatarios ? anterior.cc : "") || "";
+        const classe = classificarPreparacao(existente, destinatarios);
+        if (classe === "final") continue;
+        let status = "Sem destinatário";
+        if (classe === "pronto") {
+          setPreparandoContrato(`Gerando relatório do contrato #${m.empresas?.codigo_contrato} (${m.empresas?.nome})...`);
+          try {
+            await gerarRelatoriosPortal(m.empresas?.codigo_contrato, new AbortController().signal);
+            status = "Pronto para envio"; prontas++;
+          } catch { status = "Erro no envio"; comErro++; }
+        } else semDestinatario++;
+        lote.push({
+          movimentacao_id: m.id, status,
+          destinatarios, cc, data_envio: null, confirmacao: "Aguardando", observacoes: existente?.observacoes ?? "",
+        });
+      }
+      for (let i = 0; i < lote.length; i += 100) {
+        const { error } = await supabase.from("movimentacao_relatorios").upsert(lote.slice(i, i + 100), { onConflict: "movimentacao_id" });
+        if (error) throw error;
+      }
+      return { encontradas: movsDoMes.length, prontas, semDestinatario, comErro, suspensos: suspensosLote };
+    },
+    onSuccess: async resultado => {
+      await queryClient.invalidateQueries({ queryKey: ["movimentacao-relatorios"] });
+      setPrepararResultado(resultado);
+    },
+    onError: (e: Error) => toast({ title: "Não foi possível preparar os relatórios", description: e.message, variant: "destructive" }),
+    onSettled: () => setPreparandoContrato(""),
+  });
+  useEffect(() => { setLoteOpen(false); setPrepararResultado(null); }, [filterMes, filterPeriodo, filterStatus, filterResponsavel, somentePendentes, verSomenteSemEmpresa, searchTerm]);
 
   const mesesOptions = useMemo(() => {
     const options: string[] = [];
@@ -754,24 +943,17 @@ export default function Movimentacoes() {
 
 
 
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4">
 
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Movimentações</h1>
-            <p className="text-sm text-muted-foreground mt-1">{filtered.length} movimentação(ões) encontrada(s)</p>
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Fechamento mensal</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight">Movimentações</h1>
+            <div className="mt-2 flex items-center gap-2">
+              <span className="h-0.5 w-8 rounded-full bg-primary" aria-hidden="true" />
+              <p className="text-sm text-muted-foreground">{filtered.length} movimentação(ões) encontrada(s)</p>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={async () => {
-                await queryClient.invalidateQueries();
-                toast({ title: "Informações atualizadas" });
-              }}
-              className="rounded-lg"
-              title="Atualizar informações"
-            >
-              <RefreshCw className="mr-2 h-4 w-4" />Atualizar
-            </Button>
+          <div className="flex flex-wrap gap-2">
             {canEditDates && (
               <Button
                 variant="outline"
@@ -784,31 +966,69 @@ export default function Movimentacoes() {
                 {gerandoMov ? "Gerando..." : "Gerar Movimentação"}
               </Button>
             )}
+            {canEditDates && (
+              <Button
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => prepararRelatorios.mutate()}
+                disabled={prepararRelatorios.isPending || !movsDoMes.length || carregandoRelatorios || erroRelatorios}
+                title="Gerar os relatórios de vidas (PDF e Excel) das empresas do filtro atual. Nenhum e-mail é enviado."
+              >
+                <FileSpreadsheet className={`mr-2 h-4 w-4 ${prepararRelatorios.isPending ? "animate-pulse" : ""}`} />
+                {prepararRelatorios.isPending ? "Preparando..." : "Preparar Relatórios"}
+              </Button>
+            )}
+            {canEditDates && (
+              <Button
+                variant="outline"
+                className="rounded-lg"
+                onClick={() => setLoteOpen(true)}
+                disabled={!aptosLote.length || carregandoRelatorios || erroRelatorios}
+                title="Enviar os relatórios prontos para envio"
+              >
+                <Send className="mr-2 h-4 w-4" />Enviar Relatórios ({aptosLote.length})
+              </Button>
+            )}
 
             
-            <Button variant="outline" onClick={handleExportExcel} className="rounded-lg">
-              <Download className="mr-2 h-4 w-4" />Exportar Excel
-            </Button>
-            <Button variant="outline" onClick={handleExportFerias} className="rounded-lg">
-              <Plane className="mr-2 h-4 w-4" />Exportar Férias
-            </Button>
-            {canEditDates && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="rounded-lg">
+                  <MoreHorizontal className="mr-2 h-4 w-4" />Mais ações
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={async () => { await queryClient.invalidateQueries(); toast({ title: "Informações atualizadas" }); }}>
+                  <RefreshCw className="mr-2 h-4 w-4" />Atualizar
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportExcel}>
+                  <Download className="mr-2 h-4 w-4" />Exportar Excel
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportFerias}>
+                  <Plane className="mr-2 h-4 w-4" />Exportar Férias
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {canImportarRepositorio && (
             <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetForm(); }}>
               {canEdit && <DialogTrigger asChild>
                 <Button className="rounded-lg"><Plus className="mr-2 h-4 w-4" />Nova Movimentação</Button>
               </DialogTrigger>}
-              <DialogContent className="sm:max-w-lg w-[95vw] max-h-[92dvh] rounded-xl flex flex-col overflow-hidden p-0">
-                <DialogHeader className="px-6 pt-6 pb-3 border-b border-border/50 shrink-0">
+              <DialogContent className="sm:max-w-xl w-[95vw] max-h-[92dvh] rounded-xl flex flex-col overflow-hidden p-0">
+                 <DialogHeader className="px-6 pt-5 pb-4 border-b border-border/40 shrink-0">
                   <DialogTitle>{editingId ? "Editar Movimentação" : "Nova Movimentação"}</DialogTitle>
+                  <HistoricoFechamento key={editingId} movimentacaoId={editingId} />
                 </DialogHeader>
                 <form onSubmit={(e) => { e.preventDefault(); upsert.mutate(form); }} className="flex min-h-0 flex-1 flex-col">
-                  <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-5">
+                  <div className="flex-1 min-h-0 overflow-y-auto scroll-smooth px-6 py-5 space-y-7">
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Empresa *</Label>
+                  {/* Seção 1 — Dados principais */}
+                  <SecaoModal numero={1} titulo="Dados principais" />
+                  <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">Empresa *</Label>
                       <Select value={form.empresa_id} onValueChange={handleEmpresaChange} disabled={!canEdit && !!editingId}>
-                        <SelectTrigger className="rounded-lg"><SelectValue placeholder="Selecione" /></SelectTrigger>
+                         <SelectTrigger className="h-9 rounded-lg font-medium"><SelectValue placeholder="Selecione" /></SelectTrigger>
                         <SelectContent>
                           {empresas.filter((e) => (e as any).status_empresa === "Ativa").map((e) => (
                             <SelectItem key={e.id} value={e.id}>{e.nome}</SelectItem>
@@ -816,46 +1036,55 @@ export default function Movimentacoes() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Mês Referência *</Label>
-                      <Input type="month" value={form.mes_referencia} onChange={(e) => setForm({ ...form, mes_referencia: e.target.value })} required disabled={!canEdit && !!editingId} className="rounded-lg" />
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">Mês Referência *</Label>
+                       <Input type="month" value={form.mes_referencia} onChange={(e) => setForm({ ...form, mes_referencia: e.target.value })} required disabled={!canEdit && !!editingId} className="h-9 rounded-lg" />
                     </div>
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Tipo Movimentação</Label>
-                      <Input value={form.tipo_movimentacao ?? selectedEmpresa?.tipo_movimentacao ?? "—"} disabled className="bg-accent/50 rounded-lg" />
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">Tipo Movimentação</Label>
+                      <Input value={form.tipo_movimentacao ?? selectedEmpresa?.tipo_movimentacao ?? "—"} disabled className="h-9 rounded-lg border-dashed bg-muted/40 text-muted-foreground" />
                     </div>
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Período {isFechada ? "(fixo)" : "(automático)"}</Label>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">Período {isFechada ? "(fixo)" : "(automático)"}</Label>
                       {isFechada ? (
-                        <Input value={form.periodo} disabled className="bg-accent/50 rounded-lg" />
+                        <Input value={form.periodo} disabled className="h-9 rounded-lg border-dashed bg-muted/40 text-muted-foreground" />
                       ) : (
                         <Select value={form.periodo} onValueChange={(v) => setForm({ ...form, periodo: v })} disabled={!canEdit && !!editingId}>
-                          <SelectTrigger className="rounded-lg"><SelectValue /></SelectTrigger>
+                          <SelectTrigger className="h-9 rounded-lg"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             {PERIODOS.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       )}
                     </div>
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Responsável</Label>
-                      <Input value={form.responsavel_movimentacao ?? ""} onChange={(e) => setForm({ ...form, responsavel_movimentacao: e.target.value })} disabled={!canEdit && !!editingId} className="rounded-lg" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Data Envio p/ Empresa</Label>
-                      <Input type="date" value={form.data_envio_empresa ?? ""} onChange={(e) => handleDataEnvioChange(e.target.value || null)} disabled={formEhSecundarioGrupo} className="rounded-lg" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Data Envio Financeiro</Label>
-                      <div className="flex gap-2">
-                        <Input type="date" value={form.data_envio_financeiro ?? ""} onChange={(e) => setForm({ ...form, data_envio_financeiro: e.target.value || null })} disabled={formEhSecundarioGrupo} className="rounded-lg flex-1" />
+                  </div>
 
-                        {form.data_envio_financeiro && editingId && (
+                  {/* Seção 2 — Datas e responsável */}
+                  <SecaoModal numero={2} titulo="Datas e responsável" />
+                  <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                       <Label className="text-xs font-medium text-muted-foreground">Responsável</Label>
+                      <Input value={form.responsavel_movimentacao ?? ""} onChange={(e) => setForm({ ...form, responsavel_movimentacao: e.target.value })} disabled={!canEdit && !!editingId} className="h-9 rounded-lg" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">Data Envio p/ Empresa</Label>
+                      {editingSuspenso ? (
+                        <Input value="Contrato suspenso" disabled className="h-9 rounded-lg text-destructive font-medium" />
+                      ) : (
+                      <Input type="date" value={form.data_envio_empresa ?? ""} onChange={(e) => handleDataEnvioChange(e.target.value || null)} disabled={!canEditDates || formEhSecundarioGrupo} className="h-9 rounded-lg" />
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium text-muted-foreground">Data Envio Financeiro</Label>
+                      <div className="flex gap-2">
+                         <Input type="date" value={form.data_envio_financeiro ?? ""} onChange={(e) => setForm({ ...form, data_envio_financeiro: e.target.value || null })} disabled={!canEditDates || formEhSecundarioGrupo} className="h-9 rounded-lg flex-1" />
+
+                        {canEditDates && form.data_envio_financeiro && editingId && (
                           <Button
                             type="button"
                             variant="outline"
                             size="icon"
-                            className="rounded-lg shrink-0"
+                            className="h-9 w-9 rounded-lg shrink-0"
                             title="Limpar data de envio ao Financeiro"
                             onClick={() => {
                               if (confirm("Isso removerá o alerta enviado ao Financeiro. Deseja continuar?")) {
@@ -868,9 +1097,12 @@ export default function Movimentacoes() {
                         )}
                       </div>
                     </div>
-                  </div>
+                   </div>
+
+                  {/* Seção 3 — Observações */}
+                  <SecaoModal numero={3} titulo="Observações" />
                   <div className="space-y-3">
-                    <Label className="text-sm font-medium">Observações</Label>
+                    <Label className="text-xs font-medium text-muted-foreground">Histórico de observações</Label>
 
                     {form.observacoes?.trim() ? (
                       <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
@@ -914,21 +1146,27 @@ export default function Movimentacoes() {
                       </div>
                     )}
 
-                    <div className="rounded-xl border border-border/60 bg-muted/30 p-1">
-                      <Textarea
-                        value={novaObservacao}
-                        onChange={(e) => setNovaObservacao(e.target.value)}
-                        disabled={formEhSecundarioGrupo}
-                        placeholder={formEhSecundarioGrupo ? "Gerenciado pelo contrato principal do grupo" : "Adicionar nova observação (as anteriores não podem ser alteradas)"}
-                        className="min-h-[90px] resize-y border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 text-sm placeholder:text-muted-foreground/70"
-                      />
+                    <div className="space-y-2">
+                      <Label className="text-xs font-medium text-muted-foreground">Nova observação</Label>
+                      <div className="rounded-xl border border-border/50 bg-muted/20 p-1">
+                        <Textarea
+                          value={novaObservacao}
+                          onChange={(e) => setNovaObservacao(e.target.value)}
+                           disabled={!canEditDates || formEhSecundarioGrupo}
+                           placeholder={!canEditDates ? "Somente leitura" : formEhSecundarioGrupo ? "Gerenciado pelo contrato principal do grupo" : "Adicionar nova observação (as anteriores não podem ser alteradas)"}
+                          className="min-h-[90px] resize-y border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 text-sm placeholder:text-muted-foreground/70"
+                        />
+                      </div>
                     </div>
 
                   </div>
 
 
+                  {/* Seção 4 — Anexos e fechamento */}
+                  <SecaoModal numero={4} titulo="Anexos e fechamento" />
+                  <div className="space-y-3">
                   {grupoForm && grupoPrincipalId && (
-                    <div className={`rounded-lg border px-3 py-2 text-[11px] ${formEhSecundarioGrupo ? "border-warning/40 bg-warning/5 text-warning" : "border-info/40 bg-info/5 text-info"}`}>
+                     <div className={`rounded-lg border px-3 py-2 text-[11px] ${formEhSecundarioGrupo ? "border-warning/40 bg-warning/5 text-warning" : "border-info/40 bg-info/5 text-info"}`}>
                       {formEhSecundarioGrupo
                         ? `Contrato do grupo "${grupoForm.nome_grupo}". Datas, observações e anexos são gerenciados pelo contrato principal${nomeContratoPrincipal ? ` (${nomeContratoPrincipal})` : ""}.`
                         : formEhPrincipalGrupo
@@ -937,17 +1175,39 @@ export default function Movimentacoes() {
                     </div>
                   )}
 
-                  <AnexosMovimentacao
-                    movimentacaoId={editingId}
+                   <AnexosMovimentacao
+                     movimentacaoId={editingId}
                     empresaId={form.empresa_id || null}
+                    mes={form.mes_referencia}
+                    periodo={form.periodo}
                     required={!!form.data_envio_financeiro}
+                    somenteImportarRepositorio={!canEditDates}
+                    onConcluir={() => { if (!upsert.isPending) upsert.mutate(form); }}
                   />
+                  </div>
                   </div>
 
 
-                  <div className="shrink-0 flex justify-end gap-2 border-t border-border/50 bg-background/95 px-6 py-3 backdrop-blur">
-                    <Button type="button" variant="outline" onClick={() => { setDialogOpen(false); resetForm(); }} className="rounded-lg">Cancelar</Button>
-                    <Button type="submit" disabled={upsert.isPending || !form.empresa_id} className="rounded-lg">{upsert.isPending ? "Salvando..." : "Salvar"}</Button>
+                  <div className="shrink-0 flex justify-end gap-2 border-t border-border/40 bg-muted/20 px-6 py-3.5">
+                    <Button type="button" variant="outline" onClick={() => { setDialogOpen(false); resetForm(); }} className="rounded-lg">{canEditDates ? "Cancelar" : "Fechar"}</Button>
+                    {canEditDates && editingId && !editingSuspenso && !form.data_retorno_empresa && !movimentacoes.find((m: any) => m.id === editingId)?.data_envio_financeiro && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="rounded-lg"
+                        title="Fecha o contrato sem o ok da empresa e abre o envio de e-mail ao Financeiro"
+                        disabled={upsert.isPending || !form.empresa_id}
+                        onClick={() => {
+                          const d = new Date();
+                          const hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                          fecharSemOkRef.current = true;
+                          upsert.mutate({ ...form, data_envio_financeiro: form.data_envio_financeiro ?? hoje });
+                        }}
+                      >
+                        Fechar sem ok da empresa
+                      </Button>
+                    )}
+                    {canEditDates && <Button type="submit" disabled={upsert.isPending || !form.empresa_id} className="rounded-lg">{upsert.isPending ? "Salvando..." : "Salvar"}</Button>}
                   </div>
 
                 </form>
@@ -958,21 +1218,13 @@ export default function Movimentacoes() {
         </div>
 
         {/* Filters */}
-        <Card className="rounded-xl shadow-sm">
-          <CardContent className="pt-5 pb-5">
+        <Card className="rounded-xl shadow-sm border-primary/20">
+          <CardContent className="pt-4 pb-5">
+            <div className="mb-3 flex items-center gap-2">
+              <span className="h-4 w-1 rounded-full bg-primary" aria-hidden="true" />
+              <span className="text-xs font-semibold uppercase tracking-wide text-primary">Filtros</span>
+            </div>
             <div className="flex flex-wrap items-end gap-4">
-              <div className="space-y-1.5 flex-1 min-w-[240px]">
-                <Label className="text-xs font-medium text-muted-foreground">Buscar</Label>
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-                  <Input
-                    placeholder="Empresa, contrato ou CNPJ..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-9 rounded-lg h-9"
-                  />
-                </div>
-              </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium text-muted-foreground">Mês</Label>
                 <Select value={filterMes} onValueChange={setFilterMes}>
@@ -1021,6 +1273,14 @@ export default function Movimentacoes() {
               >
                 {verSomenteSemEmpresa ? "Mostrar todas" : "Ver sem empresa"}
               </Button>
+              {(isAdmin || role === "comum" || role === "administradoras") && <Dialog>
+                <DialogTrigger asChild><Button variant="outline" size="sm" className="rounded-lg">Portal de Movimentações</Button></DialogTrigger>
+                <DialogContent className="max-h-[90vh] max-w-6xl overflow-y-auto">
+                  <DialogHeader><DialogTitle>Portal de Movimentações</DialogTitle><DialogDescription>Usuário, senha, e-mail de destino e se a empresa viu o e-mail do Portal.</DialogDescription></DialogHeader>
+                  <AcessosPortal />
+                </DialogContent>
+              </Dialog>}
+              <QuantidadeMovimentacoes empresas={empresas} mesInicial={filterMes} meses={mesesOptions} />
             </div>
           </CardContent>
         </Card>
@@ -1028,7 +1288,7 @@ export default function Movimentacoes() {
         <Card className="rounded-xl shadow-sm">
           <CardContent className="pt-5 pb-5">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-semibold">Resumo Geral por Período</h2>
+              <h2 className="flex items-center gap-2 text-base font-semibold"><span className="h-4 w-1 rounded-full bg-primary" aria-hidden="true" />Resumo Geral por Período</h2>
               <Button variant="outline" size="sm" className="rounded-lg" onClick={() => setDashboardOpen(true)}>
                 <LayoutDashboard className="mr-2 h-4 w-4" /> Ir para Dashboard Geral
               </Button>
@@ -1036,27 +1296,43 @@ export default function Movimentacoes() {
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {PERIODOS.map((p) => {
                 const items = movimentacoes.filter((m) => {
-                  if ((m.empresas as any)?.status_empresa === "Inativa") return false;
-                  const statusImpl = (m.empresas as any)?.status_implantacao;
-                  const primComp = (m.empresas as any)?.primeira_competencia_financeira as string | null | undefined;
-                  if (statusImpl === "aguardando_primeiro_fechamento" && (!primComp || m.mes_referencia < primComp)) return false;
+                  if (!participaMovimentacao(m.empresas, m.mes_referencia)) return false;
                   return m.periodo === p;
                 });
                 const done = items.filter((m) => calcularStatus(m) === "Enviado ao financeiro").length;
                 const late = items.filter((m) => calcularStatus(m) === "Fora do prazo").length;
+                const progresso = resumoEnvioRelatorios(items.map(m => m.id), relatoriosMap);
                 const isActiveP = p === filterPeriodo;
                 return (
-                  <button
+                  <Button
                     key={p}
-                    type="button"
+                    variant="outline"
+                    aria-pressed={isActiveP}
                     onClick={() => setFilterPeriodo(isActiveP ? "all" : p)}
-                    className={`rounded-xl border p-4 text-center space-y-1.5 transition-all duration-200 ${isActiveP ? "border-primary bg-primary/10 shadow-sm ring-1 ring-primary/20" : "hover:bg-accent hover:shadow-sm border-border/60"}`}
+                    className={`natal-periodo flex h-auto flex-col items-stretch justify-start gap-0 whitespace-normal rounded-xl border p-4 text-center space-y-1.5 transition-all duration-200 ${isActiveP ? "border-primary bg-primary/10 shadow-sm ring-1 ring-primary/20" : "bg-surface-2 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-accent hover:shadow-md border-border/60 motion-reduce:hover:translate-y-0"}`}
                   >
+                    <span className="natal-only natal-periodo-ornamento" aria-hidden="true">
+                      <svg className="!h-12 !w-[136px] max-w-full" viewBox="0 0 136 48" focusable="false">
+                        <path className="natal-periodo-fio" d="M4 15Q68 1 132 15M36 11V22M100 11V20" />
+                        <path className="natal-periodo-ramo" d="m12 13-6-7m12 6-4-9m11 8-1-9m8 8 2-9m4 8 6-8m3 7 8-7m-34 13-5 7m12-9-2 8m9-10 2 9m6-10 6 7M124 13l6-7m-12 6 4-9m-11 8 1-9m-8 8-2-9m-4 8-6-8m-3 7-8-7m34 13 5 7m-12-9 2 8m-9-10-2 9m-6-10-6 7" />
+                        <path className="natal-periodo-laco" d="M68 13C49-6 46 18 68 13C90-6 92 18 68 13M65 15l-7 12 9-3 1-8 1 8 9 3-7-12Z" />
+                        <path className="natal-periodo-capinha" d="M32 22h8v4h-8zM96 20h8v4h-8z" />
+                        <circle className="natal-periodo-bola" cx="36" cy="35" r="10" />
+                        <circle className="natal-periodo-bola-dourada" cx="100" cy="33" r="10" />
+                        <path className="natal-periodo-detalhe" d="M27 36q9 7 18 0M91 34q9 7 18 0" />
+                        <path className="natal-periodo-reflexo" d="M30 32q1-4 5-4M94 30q1-4 5-4" />
+                        <path className="natal-periodo-estrela" d="m68 30 2 5 6 2-6 2-2 5-2-5-6-2 6-2Z" />
+                        <circle className="natal-periodo-estrela" cx="13" cy="30" r="1.2" /><circle className="natal-periodo-estrela" cx="123" cy="28" r="1.2" />
+                      </svg>
+                    </span>
                     <div className="font-semibold text-sm">{p}</div>
                     <div className="text-xs text-muted-foreground">{items.length} total</div>
                     {done > 0 && <div className="text-xs text-success font-medium">{done} concluída(s)</div>}
                     {late > 0 && <div className="text-xs text-destructive font-medium">{late} fora do prazo</div>}
-                  </button>
+                    <div className="text-xs text-muted-foreground border-t border-border pt-1.5">
+                      {carregandoRelatorios ? "Relatórios: carregando..." : erroRelatorios ? "Relatórios indisponíveis" : `${progresso.enviados} enviados · ${progresso.pendentes} pendentes`}
+                    </div>
+                  </Button>
                 );
               })}
             </div>
@@ -1073,13 +1349,49 @@ export default function Movimentacoes() {
           </Card>
         )}
 
+        <SuspensosEncaminhadosPainel itens={encSuspensosMeus} comMovimentacao={empresasComMovNoMes} />
+
         {/* Table */}
-        <Card className="rounded-xl shadow-sm overflow-hidden">
+        <Card className="natal-movimentacoes rounded-xl shadow-sm overflow-hidden">
+          <div className="natal-only natal-movimentacoes-enfeite" aria-hidden="true">
+            {["esquerda", "direita"].map((canto) => (
+              <svg key={canto} className={`natal-raminho natal-raminho-${canto}`} viewBox="0 0 150 40" focusable="false">
+                <path className="natal-raminho-nervura" d="M8 29Q55 7 136 23M28 21 14 8M43 17 34 3M60 16 57 2M78 17 83 4M94 18 104 7M111 20 123 11M29 21 27 35M47 17 50 32M67 16 74 30M91 18 101 32M115 20 129 31" />
+                <path className="natal-raminho-folha" d="M28 21Q9 19 14 8Q27 10 28 21M43 17Q28 13 34 3Q46 7 43 17M60 16Q48 7 57 2Q68 8 60 16M78 17Q74 5 83 4Q90 13 78 17M94 18Q94 6 104 7Q109 16 94 18M111 20Q113 9 123 11Q126 20 111 20M29 21Q17 28 27 35Q37 32 29 21M47 17Q38 29 50 32Q57 24 47 17M67 16Q61 30 74 30Q80 21 67 16M91 18Q86 32 101 32Q103 22 91 18M115 20Q117 33 129 31Q130 21 115 20" />
+                <path className="natal-raminho-ruban" d="M57 23Q37 11 41 29Q46 39 57 23Q69 9 74 25Q72 36 57 23M56 25 49 38 59 33 65 38 62 25" />
+                <circle className="natal-raminho-fruto" cx="92" cy="23" r="5" />
+                <circle className="natal-raminho-fruto" cx="102" cy="25" r="4" />
+                <circle className="natal-raminho-fruto" cx="97" cy="16" r="4" />
+                <path className="natal-raminho-reflexo" d="M89 21 91 20M95 14 97 13M100 23 102 23" />
+              </svg>
+            ))}
+            <span className="natal-movimentacoes-fio" />
+            <svg className="natal-movimentacoes-estrelas" viewBox="0 0 100 28" focusable="false">
+              <path d="m50 3 3 8 9 3-9 3-3 8-3-8-9-3 9-3Z" />
+              <path className="natal-estrela-menor" d="m23 8 2 4 5 2-5 2-2 4-2-4-5-2 5-2Zm54 0 2 4 5 2-5 2-2 4-2-4-5-2 5-2Z" />
+              <circle cx="6" cy="14" r="1.5" /><circle cx="94" cy="14" r="1.5" />
+            </svg>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 border-b border-border/60 bg-muted/20 px-4 py-3">
+            <div className="relative w-full min-w-[220px] flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+              <Input
+                aria-label="Buscar empresa"
+                placeholder="Empresa, contrato ou CNPJ..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 rounded-lg h-9"
+              />
+            </div>
+            <span className="text-xs text-muted-foreground" aria-live="polite" aria-atomic="true">
+              {filtered.length} {filtered.length === 1 ? "movimentação" : "movimentações"}
+            </span>
+          </div>
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
+            <div className="[&>div]:max-h-[70vh]">
               <Table>
-                <TableHeader>
-                  <TableRow className="bg-accent/20 hover:bg-accent/20">
+                <TableHeader className="sticky top-0 z-20 bg-card shadow-sm">
+                  <TableRow className="bg-accent/60 hover:bg-accent/60 [&>th]:text-[11px] [&>th]:uppercase [&>th]:tracking-wide [&>th]:text-accent-foreground">
                     <TableHead className="font-semibold">Empresa</TableHead>
                     <TableHead className="font-semibold">Cód. Contrato</TableHead>
                     <TableHead className="font-semibold">Resp. Contrato</TableHead>
@@ -1091,14 +1403,26 @@ export default function Movimentacoes() {
                     <TableHead className="font-semibold">Financeiro</TableHead>
                     <TableHead className="font-semibold">Status Faturamento</TableHead>
                     <TableHead className="font-semibold">Nota Enviada</TableHead>
-                    {canEditDates && <TableHead className="w-24 font-semibold">Ações</TableHead>}
+                    <TableHead className="font-semibold whitespace-nowrap">Relatório</TableHead>
+                    {canImportarRepositorio && <TableHead className="w-24 font-semibold">Ações</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {isLoading ? (
-                     <TableRow><TableCell colSpan={canEditDates ? 12 : 11} className="text-center text-muted-foreground py-12">Carregando...</TableCell></TableRow>
+                     <TableRow><TableCell colSpan={canImportarRepositorio ? 13 : 12} className="text-center text-muted-foreground py-12"><SigaLoading /></TableCell></TableRow>
                    ) : filtered.length === 0 ? (
-                     <TableRow><TableCell colSpan={canEditDates ? 12 : 11} className="text-center text-muted-foreground py-12">Nenhuma movimentação encontrada</TableCell></TableRow>
+                     <TableRow><TableCell colSpan={canImportarRepositorio ? 13 : 12} className="py-14">
+                      <div className="flex flex-col items-center gap-3 text-center">
+                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10"><Search className="h-6 w-6 text-primary" /></div>
+                        <div>
+                          <p className="font-medium text-foreground">Nenhuma movimentação encontrada</p>
+                          <p className="text-sm text-muted-foreground">Tente mudar a busca ou os filtros.</p>
+                        </div>
+                        {(searchTerm || filterResponsavel) && (
+                          <Button variant="outline" size="sm" className="rounded-lg" onClick={() => { setSearchTerm(""); setFilterResponsavel(""); }}>Limpar filtros</Button>
+                        )}
+                      </div>
+                    </TableCell></TableRow>
                   ) : (
                     filtered.map((m) => {
                       const status = calcularStatus(m);
@@ -1110,6 +1434,8 @@ export default function Movimentacoes() {
                       const prioAtiva = temPrio && !m.data_envio_financeiro;
                       const prioIntensa = prioAtiva && isPrioridadeAlertaIntenso(m.empresas as any);
                       const grupoLinha = m.empresa_id ? empresaGrupoMap?.get(m.empresa_id) ?? null : null;
+                      const relatorio = relatoriosMap.get(m.id) ?? RELATORIO_VAZIO;
+                      const leituraVista = descreverLeituraEmail(leiturasMap.get(m.id));
                       return (
                         <TableRow
                           key={m.id}
@@ -1147,18 +1473,45 @@ export default function Movimentacoes() {
 
                           <TableCell className="text-muted-foreground">{m.empresas?.codigo_contrato || "—"}</TableCell>
                           <TableCell className="text-muted-foreground">{respContratoOf(m.empresas) || "—"}</TableCell>
-                          <TableCell><Badge variant="outline" className="rounded-md">{tipo}</Badge></TableCell>
+                          <TableCell><Badge variant="outline" className="rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5"><Gift className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />{tipo}</Badge></TableCell>
                           <TableCell>{m.periodo || formatPeriodoEmpresa(m.empresas as any)}</TableCell>
                           <TableCell>
-                            <Badge className={`${statusColor(status)} rounded-md`}>{status}</Badge>
+                            {contratoSuspenso(m) ? (
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <button
+                                    type="button"
+                                    title={`Contrato suspenso\nDesde: ${formatDateBR((m.empresas as any)?.data_suspensao) || "—"}\nMotivo: ${(m.empresas as any)?.motivo_suspensao || "—"}`}
+                                  >
+                                    <Badge className="bg-destructive text-destructive-foreground rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5"><Snowflake className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />Contrato suspenso</Badge>
+                                  </button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-64 text-sm space-y-1">
+                                  <p className="font-semibold text-destructive">Contrato suspenso</p>
+                                  <p>Desde: {formatDateBR((m.empresas as any)?.data_suspensao) || "—"}</p>
+                                  <p>Motivo: {(m.empresas as any)?.motivo_suspensao || "—"}</p>
+                                </PopoverContent>
+                              </Popover>
+                            ) : (
+                              <Badge className={`${statusColor(status)} rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5`}>
+                                {status === "Aguardando envio" && <Snowflake className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                                {status === "Enviado para empresa" && <Gift className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                                {status === "Enviado ao financeiro" && <TreePine className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                                {status === "Fora do prazo" && <Snowflake className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                                {status}
+                              </Badge>
+                            )}
                           </TableCell>
                           <TableCell className="text-muted-foreground">{respMovOf(m.empresas) || "—"}</TableCell>
-                          {true && <TableCell>{formatDateBR(m.data_envio_empresa)}</TableCell>}
+                          {true && <TableCell>{contratoSuspenso(m) ? <span className="text-destructive text-xs font-medium whitespace-nowrap">Contrato suspenso</span> : formatDateBR(m.data_envio_empresa)}</TableCell>}
                           <TableCell>{formatDateBR(m.data_envio_financeiro)}</TableCell>
                           <TableCell>
-                            {finInfo ? (
+                            {contratoSuspenso(m) && encSuspensosMap.has(m.empresa_id ?? "") && !finInfo ? (
+                              <Badge variant="outline" className="rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5" title={`Encaminhado em ${new Date(encSuspensosMap.get(m.empresa_id ?? "")!.encaminhado_em).toLocaleString("pt-BR")} · ${encSuspensosMap.get(m.empresa_id ?? "")!.encaminhado_por_nome}`}><TreePine className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />Encaminhado ao Financeiro</Badge>
+                            ) : finInfo ? (
                               <div className="flex flex-col items-start gap-0.5">
-                                <Badge className={`${statusFinanceiroColor(finInfo.status)} rounded-md gap-1 text-xs`}>
+                                <Badge className={`${statusFinanceiroColor(finInfo.status)} rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1`}>
+                                  <Sparkles className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                   {finInfo.status === "Em faturamento" && (
                                     <RefreshCw className="h-3 w-3 animate-spin" />
                                   )}
@@ -1176,18 +1529,58 @@ export default function Movimentacoes() {
                           </TableCell>
                           <TableCell>
                             {dataNota ? (
-                              <Badge className="rounded-md bg-primary/15 text-primary border border-primary/30 hover:bg-primary/20">
+                              <Badge className="rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5 bg-primary/15 text-primary border border-primary/30 hover:bg-primary/20">
+                                <Gift className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 {formatDateBR(dataNota)}
                               </Badge>
                             ) : (
                               <span className="text-muted-foreground text-sm">—</span>
                             )}
                           </TableCell>
-                          {canEditDates && (
+                          <TableCell>
+                            {contratoSuspenso(m) ? (
+                              <Badge variant="outline" className="rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5 text-muted-foreground" title="Não aplicável: contrato suspenso"><Snowflake className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />Suspenso</Badge>
+                            ) : <RelatorioStatusBadge
+                              registro={relatorio}
+                              empresaNome={m.empresas?.nome ?? "empresa"}
+                              mesReferencia={m.mes_referencia ?? null}
+                              dataEnvioEmpresa={m.data_envio_empresa ?? null}
+                              desabilitado={carregandoRelatorios || erroRelatorios}
+                              rotulo={carregandoRelatorios ? "Carregando..." : "Indisponível"}
+                            />}
+                            {leituraVista && <p className="mt-1 flex items-center gap-1 text-[11px] leading-tight text-muted-foreground"><Eye className="h-3 w-3 shrink-0" aria-hidden="true" />{leituraVista}</p>}
+                          </TableCell>
+                          {canImportarRepositorio && (
                           <TableCell>
                             <div className="flex gap-1">
                               <Button variant="ghost" size="icon" onClick={() => openEdit(m)} className="rounded-lg hover:bg-primary/10"><Pencil className="h-4 w-4 text-primary" /></Button>
-                              
+                              {canEditDates && (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="rounded-lg hover:bg-primary/10" aria-label={`Ações do relatório de ${m.empresas?.nome ?? "empresa"}`}>
+                                    <MoreHorizontal className="h-4 w-4 text-primary" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onClick={() => { setRelatorioStatusInicial(undefined); setRelatorioFechamento(false); setRelatorioMov(m); }}>
+                                    <Eye className="mr-2 h-4 w-4" /> Visualizar relatório
+                                  </DropdownMenuItem>
+                                  {papelGrupoRelatorio(m.empresa_id, grupoLinha) === "membro" ? (
+                                    <DropdownMenuItem disabled>
+                                      <Send className="mr-2 h-4 w-4" /> Enviado pelo contrato principal do grupo
+                                    </DropdownMenuItem>
+                                  ) : !relatorioFinalizado(relatorio) ? (
+                                    <DropdownMenuItem onClick={() => { if (contratoSuspenso(m)) { setAvisoSuspenso(true); return; } setRelatorioStatusInicial("Enviado"); setRelatorioFechamento(false); setRelatorioMov(m); }}>
+                                      <Send className="mr-2 h-4 w-4" /> Enviar
+                                    </DropdownMenuItem>
+                                  ) : (
+                                    <DropdownMenuItem onClick={() => { if (contratoSuspenso(m)) { setAvisoSuspenso(true); return; } setRelatorioStatusInicial("Enviado"); setRelatorioFechamento(false); setRelatorioMov(m); }}>
+                                      <RotateCcw className="mr-2 h-4 w-4" /> Reenviar
+                                    </DropdownMenuItem>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                              )}
                             </div>
                           </TableCell>
                           )}
@@ -1210,6 +1603,40 @@ export default function Movimentacoes() {
         open={!!anexosMov}
         onOpenChange={(o) => !o && setAnexosMov(null)}
       />
+      {relatorioMov && <RelatorioManualDialog
+        key={`${relatorioMov.id}-${relatorioStatusInicial ?? "ver"}-${relatorioFechamento}`}
+        modoFechamento={relatorioFechamento}
+        movimentacaoId={relatorioMov.id}
+        empresaId={relatorioMov.empresa_id ?? null}
+        nome={relatorioMov.empresas?.nome ?? "Sem empresa"}
+        contrato={relatorioMov.empresas?.codigo_contrato ?? null}
+        contexto={`${formatMesReferencia(relatorioMov.mes_referencia)} · ${relatorioMov.periodo ?? "—"}`}
+        competencia={formatMesReferencia(relatorioMov.mes_referencia)}
+        mesReferencia={relatorioMov.mes_referencia ?? null}
+        periodo={relatorioMov.periodo ?? null}
+        registro={relatoriosMap.get(relatorioMov.id)}
+        statusInicial={relatorioStatusInicial}
+        dataEnvioEmpresa={relatorioMov.data_envio_empresa ?? null}
+        canEdit={canEditDates}
+        onClose={() => { setRelatorioMov(null); setRelatorioFechamento(false); }}
+      />}
+      {loteOpen && canEditDates && <RelatorioLoteDialog
+        items={aptosLote.map(m => ({ id: m.id, empresaId: m.empresa_id ?? null, nome: m.empresas?.nome ?? "Sem empresa", contrato: m.empresas?.codigo_contrato ?? null, periodo: m.periodo, destinatarios: relatoriosMap.get(m.id)?.destinatarios ?? "", cc: relatoriosMap.get(m.id)?.cc ?? "" }))}
+        resumo={loteResumo}
+        avisoSuspensos={mensagemSuspensosIgnorados(suspensosLote, "envio")}
+        contexto={contextoLote}
+        onClose={() => setLoteOpen(false)} />}
+      <Dialog open={avisoSuspenso} onOpenChange={setAvisoSuspenso}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>{TITULO_CONTRATO_SUSPENSO}</DialogTitle>
+            <DialogDescription>{MENSAGEM_CONTRATO_SUSPENSO}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter><Button onClick={() => setAvisoSuspenso(false)}>Fechar</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {prepararResultado && <PrepararRelatoriosDialog resultado={prepararResultado} contexto={contextoLote} onClose={() => setPrepararResultado(null)} />}
+      {preparandoContrato && <p role="status" className="fixed bottom-4 left-4 z-50 max-w-[90vw] border border-border bg-background p-3 text-sm text-foreground shadow-sm">{preparandoContrato}</p>}
 
       <Dialog open={dashboardOpen} onOpenChange={setDashboardOpen}>
         <DialogContent className="max-w-[95vw] w-full h-[90vh] p-0 overflow-hidden flex flex-col">

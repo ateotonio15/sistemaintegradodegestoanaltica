@@ -44,6 +44,7 @@ const isPdf = (a: AnexoInfo) =>
   (a.mime_type ?? "").toLowerCase().includes("pdf") || (a.nome_arquivo ?? "").toLowerCase().endsWith(".pdf");
 const isXls = (a: AnexoInfo) =>
   /spreadsheet|excel|csv/i.test(a.mime_type ?? "") || /\.(xlsx|xlsm|xls|csv)$/i.test(a.nome_arquivo ?? "");
+// O relatório do cliente conta como faturamento anexado, igual à tela: sem o Excel original a movimentação continua "Faturado".
 const contaStatus = (a: AnexoInfo) => !["retroativo", "reajuste"].includes((a.origem ?? "normal").toLowerCase());
 
 /**

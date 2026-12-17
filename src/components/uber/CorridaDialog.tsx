@@ -14,6 +14,11 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useUpsertCorrida, type UberCorrida } from "@/hooks/useUberCorridas";
 import { useAuth } from "@/hooks/useAuth";
+import { useUberPassageiros } from "@/hooks/useUberPassageiros";
+import { useUberFuncoes } from "@/hooks/useUberFuncoes";
+import { UBER_MOTIVOS, aplicarPadraoColaborador, selecionarEmpresaCorrida, montarCorridaVolta, encontrarPassageiroPorNome } from "@/lib/uber-passageiros";
+import { toast } from "sonner";
+import { UBER_FORMAS_PAGAMENTO } from "@/lib/uber-corrida-opcoes";
 
 interface Props {
   open: boolean;
@@ -22,22 +27,6 @@ interface Props {
 }
 
 const TIPOS = ["Ida", "Volta", "Ida e Volta"];
-const MOTIVOS = [
-  "Plantão de Atendimento",
-  "Envio de Material",
-  "Técnica Honda",
-  "Coleta de Preventivo",
-  "Coleta de PSA",
-  "Ação de Saúde",
-  "Palestra",
-  "Coleta de sangue",
-  "Taxa cancelamento",
-  "Implantação",
-  "Treinamento Portal",
-  "Integração",
-  "Gravação da Palestra",
-];
-const FORMAS_PAGAMENTO = ["Pix", "Cartão", "Dinheiro"];
 const ENDERECO_SAMEL = "Samel - Av. Joaquim Nabuco, 1550 - Centro";
 
 const LS_KEY = "uber-enderecos-novos";
@@ -130,6 +119,12 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
   const { user } = useAuth();
   const [form, setForm] = useState<Partial<UberCorrida>>({});
   const [empresaOpen, setEmpresaOpen] = useState(false);
+  const [colabOpen, setColabOpen] = useState(false);
+  const [avisoPadrao, setAvisoPadrao] = useState<string | null>(null);
+  const { data: passageiros = [] } = useUberPassageiros();
+  const { data: funcoes = [] } = useUberFuncoes();
+  const nomeFuncao = useMemo(() => new Map(funcoes.map((f) => [f.id, f.nome])), [funcoes]);
+  const passageirosAtivos = useMemo(() => passageiros.filter((p) => p.ativo), [passageiros]);
 
   const { data: empresas = [] } = useQuery({
     queryKey: ["empresas-uber-select-v2"],
@@ -148,10 +143,11 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
     queryKey: ["meu-perfil-nome-uber", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
+      if (!user) return "";
       const { data } = await supabase
         .from("profiles")
         .select("display_name")
-        .eq("user_id", user!.id)
+        .eq("user_id", user.id)
         .maybeSingle();
       return (data?.display_name || "") as string;
     },
@@ -187,6 +183,7 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
 
   useEffect(() => {
     if (open) {
+      setAvisoPadrao(null);
       setForm(
         corrida ?? {
           data: new Date().toISOString().slice(0, 10),
@@ -196,6 +193,7 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
           valor_reembolso: null as any,
           reembolso: null as any,
           responsavel: meuNome,
+          forma_pagamento: "Cartão",
         }
       );
     }
@@ -203,22 +201,66 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
 
   const set = (k: keyof UberCorrida, v: any) => setForm((p) => ({ ...p, [k]: v }));
 
+  const validarPassageiroSelecionado = () => {
+    const nomeMudou = !corrida || (form.colaborador ?? "").trim() !== (corrida.colaborador ?? "").trim();
+    if (corrida?.uber_trip_id && !form.colaborador?.trim()) return true;
+    if (nomeMudou && !encontrarPassageiroPorNome(passageirosAtivos, form.colaborador)) {
+      toast.error("Passageiro não encontrado. Cadastre-o em Passageiros Uber antes de salvar a corrida.");
+      return false;
+    }
+    return true;
+  };
+
+  const payloadCorrida = () => ({
+    ...form,
+    valor: Number(form.valor ?? 0),
+    valor_reembolso: Number(form.valor_reembolso ?? 0),
+    reembolso: Number(form.reembolso ?? form.valor_reembolso ?? 0),
+  });
+
   const save = async () => {
-    if (!form.data || !form.colaborador) return;
-    await upsert.mutateAsync({
-      ...form,
-      valor: Number(form.valor ?? 0),
-      valor_reembolso: Number(form.valor_reembolso ?? 0),
-      reembolso: Number(form.reembolso ?? form.valor_reembolso ?? 0),
-    });
+    if (!form.data || (!form.colaborador && !corrida?.uber_trip_id)) return;
+    if (!validarPassageiroSelecionado()) return;
+    await upsert.mutateAsync(payloadCorrida());
     onOpenChange(false);
+  };
+
+  const salvarECriarVolta = async () => {
+    if (!form.data || !form.colaborador) return;
+    if (!validarPassageiroSelecionado()) return;
+    await upsert.mutateAsync(payloadCorrida());
+    const volta = montarCorridaVolta({
+      origem: form.origem ?? null,
+      destino: form.destino ?? null,
+      tipo: form.tipo ?? null,
+    });
+    setAvisoPadrao(null);
+    setForm({
+      data: form.data,
+      colaborador: form.colaborador,
+      passageiro_id: form.passageiro_id ?? null,
+      motivo: form.motivo ?? null,
+      empresa: form.empresa ?? null,
+      forma_pagamento: form.forma_pagamento ?? null,
+      responsavel: form.responsavel ?? meuNome,
+      origem: volta.origem,
+      destino: volta.destino,
+      tipo: volta.tipo,
+      horario: null,
+      valor: null as any,
+      tem_reembolso: false,
+      valor_reembolso: null as any,
+      reembolso: null as any,
+      cancelada: false,
+      observacao: null,
+    });
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{corrida ? "Editar corrida" : "Nova corrida"}</DialogTitle>
+          <DialogTitle>{(form as any).id ? "Editar corrida" : "Nova corrida"}</DialogTitle>
         </DialogHeader>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -231,7 +273,57 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
           </div>
           <div className="sm:col-span-2">
             <Label>Colaborador *</Label>
-            <Input value={form.colaborador ?? ""} onChange={(e) => set("colaborador", e.target.value)} />
+            <Popover open={colabOpen} onOpenChange={setColabOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  role="combobox"
+                  className={cn("w-full justify-between font-normal", !form.colaborador && "text-muted-foreground")}
+                >
+                  <span className="truncate">{form.colaborador || "Selecione o passageiro"}</span>
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                <Command>
+                  <CommandInput placeholder="Buscar passageiro por nome, setor ou função..." />
+                  <CommandList>
+                    <CommandEmpty>
+                      Passageiro não encontrado. Cadastre-o em Passageiros Uber.
+                    </CommandEmpty>
+                    <CommandGroup>
+                      {corrida?.uber_trip_id && <CommandItem value="__limpar_colaborador" onSelect={() => { setForm(p => ({ ...p, colaborador: "", passageiro_id: null })); setColabOpen(false); }}>Sem colaborador</CommandItem>}
+                      {passageirosAtivos.map((p) => (
+                        <CommandItem
+                          key={p.id}
+                          value={`${p.nome} ${p.setor} ${p.funcao_id ? nomeFuncao.get(p.funcao_id) ?? "" : ""} ${p.id}`}
+                          onSelect={() => {
+                            setForm((prev) => ({
+                              ...aplicarPadraoColaborador(prev, p),
+                              colaborador: p.nome,
+                              passageiro_id: p.id,
+                            }));
+                            setAvisoPadrao(
+                              p.tem_corrida_padrao
+                                ? `Tipo e motivo preenchidos com o padrão de ${p.nome}`
+                                : null,
+                            );
+                            setColabOpen(false);
+                          }}
+                        >
+                          <Check className={cn("mr-2 h-4 w-4 shrink-0", form.passageiro_id === p.id ? "opacity-100" : "opacity-0")} />
+                          <span className="truncate">{p.nome} <span className="text-muted-foreground">— {p.setor}{p.funcao_id && nomeFuncao.get(p.funcao_id) ? ` · ${nomeFuncao.get(p.funcao_id)}` : ""}</span></span>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+            {avisoPadrao && (
+              <p className="text-xs text-muted-foreground mt-1">{avisoPadrao}</p>
+            )}
           </div>
           <div className="sm:col-span-2">
             <Label>Origem</Label>
@@ -243,19 +335,21 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
           </div>
           <div>
             <Label>Motivo</Label>
-            <Select value={form.motivo ?? ""} onValueChange={(v) => set("motivo", v)}>
+            <Select value={form.motivo ?? ""} onValueChange={(v) => set("motivo", v === "__vazio" ? "" : v)}>
               <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
               <SelectContent>
-                {MOTIVOS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                {corrida?.uber_trip_id && <SelectItem value="__vazio">Não informado</SelectItem>}
+                {UBER_MOTIVOS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
           <div>
             <Label>Tipo</Label>
-            <Select value={form.tipo ?? ""} onValueChange={(v) => set("tipo", v)}>
+            <Select value={form.tipo ?? ""} onValueChange={(v) => set("tipo", v === "__vazio" ? "" : v)}>
               <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
               <SelectContent>
                 {TIPOS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                {corrida?.uber_trip_id && <SelectItem value="__vazio">Não informado</SelectItem>}
               </SelectContent>
             </Select>
           </div>
@@ -279,25 +373,13 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
                   <CommandList>
                     <CommandEmpty>Nenhuma empresa encontrada.</CommandEmpty>
                     <CommandGroup>
+                      {corrida?.uber_trip_id && <CommandItem value="__limpar_empresa" onSelect={() => { set("empresa", ""); setEmpresaOpen(false); }}>Sem empresa</CommandItem>}
                       {empresas.map((e) => (
                         <CommandItem
                           key={e.id}
                           value={e.nome}
                           onSelect={() => {
-                            setForm((p) => {
-                              const next: Partial<UberCorrida> = { ...p, empresa: e.nome };
-                              if (e.endereco) {
-                                if (p.tipo === "Volta") {
-                                  next.origem = e.endereco;
-                                } else if (p.tipo === "Ida e Volta") {
-                                  next.origem = e.endereco;
-                                  next.destino = e.endereco;
-                                } else {
-                                  next.destino = e.endereco;
-                                }
-                              }
-                              return next;
-                            });
+                            setForm((p) => selecionarEmpresaCorrida(p, e.nome));
                             setEmpresaOpen(false);
                           }}
                         >
@@ -313,17 +395,19 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
           </div>
           <div>
             <Label>Forma de pagamento</Label>
-            <Select value={form.forma_pagamento ?? ""} onValueChange={(v) => set("forma_pagamento", v)}>
+            <Select value={form.forma_pagamento ?? ""} onValueChange={(v) => set("forma_pagamento", v === "__vazio" ? "" : v)}>
               <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
               <SelectContent>
-                {FORMAS_PAGAMENTO.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+                {UBER_FORMAS_PAGAMENTO.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+                {corrida?.uber_trip_id && <SelectItem value="__vazio">Não informado</SelectItem>}
               </SelectContent>
             </Select>
           </div>
           <div>
             <Label>Responsável</Label>
-            <Input value={form.responsavel ?? meuNome} readOnly disabled />
+            <Input value={form.importacao_id ? form.responsavel ?? "" : form.responsavel ?? meuNome} readOnly={!form.importacao_id} disabled={!form.importacao_id} onChange={e => set("responsavel", e.target.value)} />
           </div>
+          {corrida?.servico_uber && <div className="sm:col-span-2"><Label htmlFor="servico-uber">Tipo de serviço (Uber)</Label><Input id="servico-uber" value={corrida.servico_uber} readOnly /></div>}
           <div>
             <Label>Valor (R$)</Label>
             <Input
@@ -382,7 +466,10 @@ export function CorridaDialog({ open, onOpenChange, corrida }: Props) {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={save} disabled={upsert.isPending || !form.data || !form.colaborador}>
+          <Button variant="outline" onClick={salvarECriarVolta} disabled={upsert.isPending || !form.data || !form.colaborador}>
+            Salvar e criar volta
+          </Button>
+          <Button onClick={save} disabled={upsert.isPending || !form.data || (!form.colaborador && !corrida?.uber_trip_id)}>
             {upsert.isPending ? "Salvando..." : "Salvar"}
           </Button>
         </DialogFooter>

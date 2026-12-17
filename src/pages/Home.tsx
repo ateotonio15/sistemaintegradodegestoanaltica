@@ -1,3 +1,9 @@
+import { SeloBoasFestas } from "@/components/natal/DecoracaoNatal";
+import { PresenteNatalHome } from "@/components/natal/NatalLogin";
+import { periodoNatalino } from "@/lib/natal";
+import hospitalFoto from "@/assets/hospital_samel.jpg.asset.json";
+import { SigaMotionTrail } from "@/components/SigaMotionTrail";
+import { podeVerSecaoHome, podeVerAtalhoHomeEnfermeira, podeVerSecaoHomeEnfermeira } from "@/lib/home-secoes";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -10,6 +16,8 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { CirurgiaCardBadge } from "@/components/demandas/CirurgiaCardBadge";
+import { AlertaCirurgiaExecutivo } from "@/components/demandas/AlertaCirurgiaExecutivo";
 import {
   Search,
   ArrowLeft,
@@ -19,7 +27,6 @@ import {
   UserCheck,
   Wallet,
   FileSignature,
-  ClockAlert,
   FolderArchive,
   FileText,
   TrendingUp,
@@ -42,9 +49,9 @@ import {
   Sparkles,
   type LucideIcon,
   Star,
-  FileSearch,
   Settings,
   ClipboardList,
+  Send,
 } from "lucide-react";
 
 type InteligenciaItem = {
@@ -59,13 +66,15 @@ type InteligenciaItem = {
 type InteligenciaSection = {
   /** Perfis que enxergam a seção (admin sempre vê). Ausente = todos. */
   allow?: string[];
+  /** Logins que não veem a seção, mesmo com o perfil liberado. */
+  negarUsuarios?: string[];
   title: string;
   description: string;
   icon: LucideIcon;
   items: InteligenciaItem[];
 };
 
-const INTELIGENCIA_SECTIONS: InteligenciaSection[] = [
+export const INTELIGENCIA_SECTIONS: InteligenciaSection[] = [
   {
     title: "Demandas",
     description: "Reclamações e demandas com SLA",
@@ -109,6 +118,8 @@ const INTELIGENCIA_SECTIONS: InteligenciaSection[] = [
     ],
   },
   {
+    allow: ["executivo", "enfermeira"],
+    negarUsuarios: ["izabelle.santos"],
     title: "Uber Corporativo",
     description: "Corridas e centro de custo",
     icon: Car,
@@ -126,6 +137,13 @@ const INTELIGENCIA_SECTIONS: InteligenciaSection[] = [
         description: "KPIs, gastos por empresa e ranking de uso",
         icon: BarChart3,
         to: "/uber/dashboard",
+      },
+      {
+        slug: "uber-passageiros",
+        label: "Passageiros Uber",
+        description: "Cadastro de passageiros, setor, endereço e WhatsApp",
+        icon: Users,
+        to: "/uber/passageiros",
       },
     ],
   },
@@ -184,6 +202,7 @@ const INTELIGENCIA_SECTIONS: InteligenciaSection[] = [
     description: "Guias e pacientes do ambulatório por usuário",
     icon: ClipboardList,
     allow: ["diretora", "diretora_saude", "coordenadora", "executivo", "enfermeira", "tec_enfermagem"],
+    negarUsuarios: ["izabelle.santos"],
     items: [
       {
         slug: "producao-guias",
@@ -198,7 +217,7 @@ const INTELIGENCIA_SECTIONS: InteligenciaSection[] = [
     title: "Agenda Cirúrgica",
     description: "Agendamentos cirúrgicos Samel",
     icon: ClipboardList,
-    allow: ["diretora", "diretora_saude", "coordenadora", "executivo", "enfermeira", "tec_enfermagem"],
+    allow: ["diretora", "diretora_saude", "coordenadora", "executivo", "executivo_externo", "enfermeira", "tec_enfermagem"],
     items: [
       {
         slug: "agenda-cirurgica",
@@ -282,14 +301,6 @@ const EMPRESAS_CHILDREN: LeafShortcut[] = [
     icon: FileSignature,
     show: (c) =>
       c.isAdmin || ["comum", "administradoras", "visualizacao", "diretora"].includes(c.role as string),
-  },
-  {
-    to: "/contratos-recem-implantados",
-    label: "Primeira Vigencia",
-    description: "Acompanhar primeiros fechamentos",
-    icon: ClockAlert,
-    show: (c) =>
-      c.isAdmin || c.isFinanceiro || ["comum", "administradoras", "diretora"].includes(c.role as string),
   },
   {
     to: "/vidas",
@@ -385,6 +396,16 @@ const SHORTCUTS: Shortcut[] = [
     show: (c) => c.isAdmin || c.isFinanceiro,
   },
   {
+    to: "/repositorio-envios",
+    label: "Repositório de Envios",
+    description: "Arquivos enviados às empresas por e-mail",
+    icon: Send,
+    group: "utilitarios",
+    show: (c) =>
+      c.isAdmin || c.isFinanceiro ||
+      ["comum", "administradoras", "diretora", "visualizacao"].includes(c.role as string),
+  },
+  {
     to: "/usuarios",
     label: "Usuários",
     description: "Permissões e perfis do sistema",
@@ -401,6 +422,14 @@ const SHORTCUTS: Shortcut[] = [
     show: (c) => c.isAdmin,
   },
   {
+    to: "/assinaturas",
+    label: "Assinaturas",
+    description: "Assinar cartas em PDF, inclusive em lote",
+    icon: FileSignature,
+    group: "utilitarios",
+    show: (c) => c.isAdmin || c.role === "comum" || c.role === "administradoras",
+  },
+  {
     to: "/cartas",
     label: "Cartas",
     description: "Carta de cancelamento preenchida a partir da nota fiscal",
@@ -411,20 +440,10 @@ const SHORTCUTS: Shortcut[] = [
   {
     to: "/admin/fila-atendimento",
     label: "Fila de Atendimento",
-    description: "Atendimentos recebidos das empresas por setor",
+    description: "Atendimentos recebidos das empresas pelo Cadastro",
     icon: MessageSquareWarning,
     group: "utilitarios",
     show: (c) => !c.isFinanceiro,
-  },
-  {
-    to: "/analise-contrato",
-    label: "Análise de Contrato",
-    description: "Elegibilidade de inclusão via IA (PDF/DOCX)",
-    icon: FileSearch,
-    group: "utilitarios",
-    show: (c) =>
-      c.isAdmin || c.isVendas ||
-      ["comum", "diretora", "administradoras"].includes(c.role as string),
   },
   {
     to: "/dependentes-uea",
@@ -469,13 +488,15 @@ export default function Home() {
 
   const visible = useMemo(() => {
     if (soSaude) return [] as Shortcut[];
-    return SHORTCUTS.filter((s) => s.show(ctx)).map((s) => {
+    return SHORTCUTS.filter((s) => s.show(ctx))
+      .filter((s) => podeVerAtalhoHomeEnfermeira(s, role))
+      .map((s) => {
       if (isGroup(s)) {
         return { ...s, children: s.children.filter((c) => c.show(ctx)) };
       }
       return s;
     });
-  }, [ctx, soSaude]);
+  }, [ctx, soSaude, role]);
 
   const activeGroup = useMemo(
     () => (openGroup ? (visible.find((s) => isGroup(s) && s.groupKey === openGroup) as GroupShortcut | undefined) : null),
@@ -510,7 +531,7 @@ export default function Home() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("display_name")
+        .select("display_name, username")
         .eq("user_id", user!.id)
         .maybeSingle();
       if (error) throw error;
@@ -539,8 +560,8 @@ export default function Home() {
   const renderCard = (s: LeafShortcut | (GroupShortcut & { group?: string }), opts?: { asGroup?: boolean }) => {
     const Icon = s.icon;
     const inner = (
-      <Card className="p-4 flex items-center gap-4 rounded-2xl border border-border/70 bg-card hover:border-primary/40 hover:shadow-[0_10px_30px_-12px_hsl(var(--primary)/0.25)] transition-all duration-200 h-[88px]">
-        <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+      <Card className="p-4 flex items-center gap-4 rounded-2xl border border-border/70 siga-home-card h-[88px]">
+        <div className="h-11 w-11 rounded-xl siga-home-icon flex items-center justify-center shrink-0">
           <Icon className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
@@ -571,29 +592,39 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex flex-col items-center px-4 py-10 md:py-16">
-      <div className="w-full max-w-5xl flex flex-col items-center gap-8">
-        <div className="text-center space-y-2">
-          <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-foreground">
+    <div className="siga-home min-h-[calc(100vh-4rem)] flex flex-col items-center px-4 pb-10 md:pb-16">
+      <section className="siga-home-hero w-full">
+        <img src={hospitalFoto.url} alt="" aria-hidden="true" className="siga-home-hero-photo" />
+        <SigaMotionTrail />
+        <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center gap-7 px-4 py-12 md:py-16">
+        <div className="siga-motion-heading text-center space-y-2">
+          <h1 className="siga-home-title text-3xl md:text-4xl font-semibold tracking-tight">
             Bem-vindo{greetingDisplay ? (
-              <>, <span className="text-primary">{greetingDisplay}</span></>
+              <>, <span className="siga-home-name">{greetingDisplay}</span></>
             ) : ""}!
           </h1>
-          <p className="text-sm md:text-base text-muted-foreground font-medium">
+          {periodoNatalino() && <div className="flex flex-col items-center gap-2"><SeloBoasFestas /><PresenteNatalHome nome={greetingDisplay} /></div>}
+          <p className="siga-home-subtitle text-sm md:text-base font-medium">
             O que você deseja gerenciar hoje no SIGA?
           </p>
         </div>
 
+        <AlertaCirurgiaExecutivo />
+
         {/* Search */}
-        <div className="relative w-full max-w-2xl group">
+        <div className="siga-motion-search relative w-full max-w-2xl group">
           <Search className="absolute left-5 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground group-focus-within:text-primary transition-colors" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar módulo, função ou atalho..."
-            className="h-14 pl-14 pr-6 rounded-2xl border-border/70 bg-card shadow-sm focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all"
+            className="siga-home-search h-14 pl-14 pr-6 rounded-2xl transition-all"
           />
         </div>
+        </div>
+        <div id="convite-elfo-linha" className="convite-elfo-linha" />
+      </section>
+      <div className="siga-motion-content w-full max-w-5xl flex flex-col items-center gap-8 pt-8">
 
         {/* Group header */}
         {activeGroup && !query && (
@@ -609,7 +640,7 @@ export default function Home() {
 
         {/* Tabs */}
         {!query && !activeGroup && !soSaude && (
-          <div className="inline-flex items-center gap-1 p-1 bg-muted/60 rounded-xl">
+          <div className="inline-flex items-center gap-1 p-1 bg-muted/60 rounded-xl border border-border/50">
             {(["funcoes", "utilitarios"] as const).map((t) => {
               const active = tab === t;
               return (
@@ -619,7 +650,7 @@ export default function Home() {
                   className={cn(
                     "px-6 md:px-8 py-2 text-sm rounded-lg transition-all",
                     active
-                      ? "bg-card text-primary font-semibold shadow-sm border border-border/60"
+                      ? "siga-home-tab-active font-semibold"
                       : "text-muted-foreground hover:text-foreground font-medium",
                   )}
                 >
@@ -647,7 +678,7 @@ export default function Home() {
 
 
         {/* Inteligência de Relacionamento — oculto para Cadastro (Comum) e Financeiro */}
-        {!query && !activeGroup && !isFinanceiro && role !== "comum" && (
+        {!query && !activeGroup && !isFinanceiro && role !== "comum" && role !== "administradoras" && (
           <div className="w-full flex flex-col gap-5 pt-6">
             <div className="flex items-center gap-3">
               <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-primary text-primary-foreground shadow-sm">
@@ -656,7 +687,7 @@ export default function Home() {
               <h2 className="text-base font-bold tracking-tight text-foreground">
                 Inteligência de Relacionamento
               </h2>
-              <div className="flex-1 h-px bg-border/60" />
+              <div className="siga-home-divider flex-1 h-px" />
               {openInteligencia && (
                 <Button
                   variant="ghost"
@@ -685,7 +716,7 @@ export default function Home() {
                       {activeSection.items.filter((item) => {
                         if (soSaude) return (item.to || "").startsWith("/saude");
                         if (!isExecutivoExterno) return true;
-                        return ["/demandas", "/plantoes", "/mailing-brindes"].includes(item.to || "");
+                        return ["/demandas", "/plantoes", "/mailing-brindes", "/agenda-cirurgica"].includes(item.to || "");
                       }).map((item) => {
                         const Icon = item.icon;
                         return (
@@ -694,14 +725,16 @@ export default function Home() {
                             to={item.to || `/inteligencia/${item.slug}`}
                             className="group h-full block"
                           >
-                            <Card className="p-4 flex items-center gap-3 rounded-xl border-border/60 bg-card hover:bg-accent/40 hover:border-primary/40 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md h-[88px]">
-                              <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 ring-1 ring-primary/15 group-hover:bg-primary/15 transition-colors">
+                            <Card className="p-4 flex items-center gap-3 rounded-xl border-border/60 siga-home-card h-[88px]">
+                              <div className="h-11 w-11 rounded-xl siga-home-icon flex items-center justify-center shrink-0">
                                 <Icon className="h-5 w-5" />
                               </div>
                               <div className="min-w-0">
                                 <div className="text-sm font-semibold text-foreground truncate">
                                   {item.label}
                                 </div>
+                                {item.to === "/demandas" && <CirurgiaCardBadge demandas />}
+                                {item.to === "/agenda-cirurgica" && <CirurgiaCardBadge />}
                                 <div className="text-xs text-muted-foreground line-clamp-2">
                                   {item.description}
                                 </div>
@@ -718,31 +751,32 @@ export default function Home() {
               return (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {INTELIGENCIA_SECTIONS.filter((section) => {
-                    if (section.allow && !isAdmin && !section.allow.includes(role as string)) return false;
+                    if (!podeVerSecaoHome(section, { isAdmin, role, username: profile?.username })) return false;
+                    if (!podeVerSecaoHomeEnfermeira(section.title, role)) return false;
                     if (soSaude) return section.title === "Saúde nas Empresas";
                     if (!isExecutivoExterno) return true;
-                    return ["Demandas", "Plantões", "Mailing de Brindes"].includes(section.title);
+                    return ["Demandas", "Plantões", "Mailing de Brindes", "Agenda Cirúrgica"].includes(section.title);
                   }).map((section) => {
                     const Icon = section.icon;
                     const visibleItems = isExecutivoExterno
-                      ? section.items.filter((i) => ["/demandas", "/plantoes", "/mailing-brindes"].includes(i.to || ""))
+                      ? section.items.filter((i) => ["/demandas", "/plantoes", "/mailing-brindes", "/agenda-cirurgica"].includes(i.to || ""))
                       : section.items;
                     const isGroup = visibleItems.length > 1;
                     const onlyItem = visibleItems[0];
                     if (!onlyItem) return null;
 
                     const cardInner = (
-                      <Card className="p-4 flex items-center gap-3 rounded-xl border-border/60 bg-card hover:bg-accent/40 hover:border-primary/40 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md h-[88px]">
-                        <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 ring-1 ring-primary/15 group-hover:bg-primary/15 transition-colors">
+                      <Card className="p-4 flex items-center gap-3 rounded-xl border-border/60 siga-home-card h-[88px]">
+                        <div className="h-11 w-11 rounded-xl siga-home-icon flex items-center justify-center shrink-0">
                           <Icon className="h-5 w-5" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <div className="text-sm font-semibold text-foreground truncate">
                               {isGroup ? section.title : onlyItem.label}
                             </div>
-                            {isGroup && (
-                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">
+                            {section.title === "Demandas" ? <CirurgiaCardBadge demandas /> : section.title === "Agenda Cirúrgica" ? <CirurgiaCardBadge /> : isGroup && (
+                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground">
                                 {visibleItems.length}
                               </span>
                             )}

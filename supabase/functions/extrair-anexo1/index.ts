@@ -84,7 +84,8 @@ Deno.serve(async (req) => {
     const somenteVendas = roleSet.has("vendas") && !roleSet.has("admin")
       && !roleSet.has("comum") && !roleSet.has("diretora") && !roleSet.has("financeiro");
     if (ownErr || !owned
-        || (somenteVendas && (owned as any).implantacoes_contratos?.created_by !== userId)) {
+        || (somenteVendas && ((owned as any).implantacoes_contratos?.created_by !== userId
+            || !storage_path.startsWith(`${(owned as any).implantacao_id}/`)))) {
       return new Response(JSON.stringify({ error: "Permissão negada" }), {
         status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

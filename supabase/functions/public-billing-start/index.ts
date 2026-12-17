@@ -264,7 +264,6 @@ Deno.serve(async (req) => {
       contrato: empresa.codigo_contrato,
       mes_referencia: mov.mes_referencia,
       periodo: mov.periodo,
-      usuario: nomeUsuario,
       atualizadas: total,
     });
 

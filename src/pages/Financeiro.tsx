@@ -1,4 +1,5 @@
 import { anexoCompartilhavelNoGrupo } from "@/lib/financeiro-utils";
+import { SigaLoading } from "@/components/SigaLoading";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
@@ -46,6 +47,7 @@ import { FormatarFaturamentoCard } from "@/components/financeiro/FormatarFaturam
 import { StatusChart } from "@/components/financeiro/StatusChart";
 import { PeriodSummary } from "@/components/financeiro/PeriodSummary";
 import { FinanceiroTable, type FinanceiroRow } from "@/components/financeiro/FinanceiroTable";
+import { CLASSE_SEM_ANIMACOES, devePausarAnimacoesFinanceiro } from "@/lib/financeiro-desempenho";
 import { useEmpresaGrupoMap, useGruposFinanceirosAtivos } from "@/hooks/useGrupoFinanceiro";
 import { EditarMovimentacaoDialog } from "@/components/financeiro/EditarMovimentacaoDialog";
 import { CobrancaDialog } from "@/components/financeiro/CobrancaDialog";
@@ -58,13 +60,16 @@ import {
   type FinanceiroMovimentacao,
   PERIODOS_FIN,
   calcularStatusFinanceiro,
-  calcularPrazoFinanceiro,
+  contarContratosPorStatus,
+  contarPagadoresPorStatus,
   type StatusFinanceiro,
   getCurrentMesReferencia,
   formatMesReferencia,
   getMesesOptions,
   labelStatusFinanceiro,
   anexoAlteraStatus,
+  anexoEntraAnalise,
+  selecionarAnexosAnalise,
 } from "@/lib/financeiro-utils";
 
 const STATUS_OPTIONS: StatusFinanceiro[] = [
@@ -80,6 +85,14 @@ const STATUS_OPTIONS: StatusFinanceiro[] = [
 
 
 export default function Financeiro() {
+  // Pausa animações contínuas do tema natalino apenas enquanto o Financeiro está aberto.
+  useEffect(() => {
+    if (!devePausarAnimacoesFinanceiro()) return;
+    const raiz = document.documentElement;
+    raiz.classList.add(CLASSE_SEM_ANIMACOES);
+    return () => raiz.classList.remove(CLASSE_SEM_ANIMACOES);
+  }, []);
+
   const { user, loading, isAdmin, isFinanceiro, isComum, isViewOnly } = useAuth();
   const canManageFinanceiro = isAdmin || isFinanceiro;
   const canViewFinanceiro = canManageFinanceiro || isComum || isViewOnly;
@@ -111,6 +124,8 @@ export default function Financeiro() {
   const [analiseNotasOrfas, setAnaliseNotasOrfas] = useState<Record<string, import("@/lib/excel-analysis-utils").NotaOrfa[]>>({});
   // Cache de análise no nível do contrato (chave = financeiro_movimentacoes.id).
   // O resultado bruto é compartilhado entre a linha-mãe e todas as linhas de pagadores/substipulantes.
+  const anexosSigPorLinha = useRef<Map<string, string>>(new Map());
+  const analisesEmAndamento = useRef<Set<string>>(new Set());
   const motherAnalysisCache = useRef<Map<string, {
     key: string;
     resultados: import("@/lib/excel-analysis-utils").AnaliseResultado[];
@@ -231,9 +246,16 @@ export default function Financeiro() {
       if (empresaIds.length === 0) return {};
       const { data, error } = await supabase
         .from("empresas")
-        .select("id, nome, codigo_contrato, cnpj, tipo_movimentacao, periodo_movimentacao, data_corte, status_empresa, data_rescisao, contrato_suspenso, pagamento_via_deposito, vidas, nao_faturado_financeiro, exige_po_pc, periodo_especifico_cobranca, periodo_cobranca_inicio, prioridade_maxima_id, responsavel_contrato, nao_reajustado, aguarda_faturamento_excel")
+        .select("id, nome, codigo_contrato, cnpj, tipo_movimentacao, periodo_movimentacao, data_corte, status_empresa, data_rescisao, contrato_suspenso, pagamento_via_deposito, vidas, nao_faturado_financeiro, exige_po_pc, periodo_especifico_cobranca, periodo_cobranca_inicio, prioridade_maxima_id, responsavel_contrato, responsavel_user_id, nao_reajustado, aguarda_faturamento_excel")
         .in("id", empresaIds);
       if (error) throw error;
+      // Mesma regra da aba Empresas: nome do usuário vinculado, senão o texto do contrato.
+      const userIds = Array.from(new Set((data as any[]).map((e) => e.responsavel_user_id).filter(Boolean)));
+      const nomesUsuarios: Record<string, string> = {};
+      if (userIds.length > 0) {
+        const { data: profs } = await supabase.from("profiles").select("user_id, display_name").in("user_id", userIds);
+        (profs || []).forEach((p: any) => { if (p.display_name) nomesUsuarios[p.user_id] = p.display_name; });
+      }
       const map: Record<string, {
         nome: string;
         codigo: string | null;
@@ -273,7 +295,8 @@ export default function Financeiro() {
           periodo_cobranca_inicio: e.periodo_cobranca_inicio ?? null,
           prioridade_maxima: !!e.prioridade_maxima_id,
           nao_reajustado: !!e.nao_reajustado,
-          responsavel_contrato: e.responsavel_contrato ?? null,
+          responsavel_contrato:
+            (e.responsavel_user_id && nomesUsuarios[e.responsavel_user_id]) || e.responsavel_contrato || null,
         };
       });
 
@@ -472,7 +495,7 @@ export default function Financeiro() {
       if (movIds.length === 0) return {};
       const { data, error } = await supabase
         .from("anexos_financeiro")
-        .select("financeiro_movimentacao_id, mime_type, nome_arquivo, storage_path, uploaded_by, created_at, origem, grupo_id, compartilhado_grupo, contrato_origem_id")
+        .select("id, relatorio_fonte_id, financeiro_movimentacao_id, mime_type, nome_arquivo, storage_path, uploaded_by, created_at, origem, grupo_id, compartilhado_grupo, contrato_origem_id")
         .in("financeiro_movimentacao_id", movIds)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -744,6 +767,16 @@ export default function Financeiro() {
     toast.warning(`${cobrancasAbertas.length} cobrança(s) aberta(s) neste mês`);
   }, [cobrancasAbertas.length, mes]);
 
+  const { data: suspensosEncaminhados = new Set<string>() } = useQuery({
+    queryKey: ["suspensos-encaminhados-financeiro"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("movimentacao_suspensos_encaminhamentos" as any).select("empresa_id, mes_referencia").eq("status", "encaminhado");
+      if (error) throw error;
+      return new Set(((data ?? []) as any[]).map((r) => `${r.empresa_id}|${r.mes_referencia}`));
+    },
+    enabled: !!user,
+  });
+
   // Linhas enriquecidas
   const allRows: FinanceiroRow[] = useMemo(() => {
     // Empresas/competências com linha de "Primeira mensalidade": os anexos de
@@ -757,6 +790,8 @@ export default function Financeiro() {
       .filter((f) => {
         const emp = empresasMap[f.empresa_id];
         if (emp?.nao_faturado_financeiro) return false;
+        // Contrato suspenso encaminhado pela aba Movimentações segue para o Financeiro
+        if (emp && !emp.ativa && suspensosEncaminhados.has(`${f.empresa_id}|${f.mes_referencia}`)) return true;
         // Oculta empresas desativadas (rescindidas/suspensas/inativas) pelo cadastro
         return emp ? emp.ativa : true;
       })
@@ -799,7 +834,7 @@ export default function Financeiro() {
       // um CNPJ que pertence a este contrato. Isso cobre o caso em que o PDF/Excel
       // foi anexado na TECWAY, mas analisado corretamente pela linha da TW.
       const anexosParaStatus = anexosAll.filter((a: any) => {
-        if (a.origem === "retroativo") return false;
+        if (!anexoAlteraStatus(a)) return false;
         const cnpjsDoArquivo = new Set<string>();
         const addCnpjsDetectados = (movId?: string | null) => {
           if (!movId || !a.nome_arquivo) return;
@@ -845,9 +880,9 @@ export default function Financeiro() {
       return {
         ...f,
         empresa_nome: emp?.nome || "—",
-        // Responsável: usa o valor gravado na linha e, quando ausente,
-        // cai para o responsável atual do contrato cadastrado na empresa.
-        responsavel: (f as any).responsavel || emp?.responsavel_contrato || null,
+        // Responsável: sempre o responsável atual da empresa (igual à aba Empresas);
+        // o valor gravado na linha só é usado quando a empresa não tem responsável.
+        responsavel: emp?.responsavel_contrato || (f as any).responsavel || null,
         empresa_codigo: emp?.codigo ?? null,
         empresa_cnpj: emp?.cnpj ?? null,
         empresa_vidas: emp?.vidas ?? 0,
@@ -886,7 +921,7 @@ export default function Financeiro() {
       };
     });
 
-  }, [financeiroRaw, empresasMap, operacionaisMap, anexosCadastroCountMap, anexosImplantacaoCountMap, anexosMap, pdfUploaderByMov, uploaderMap, cnpjsPorContrato, cnpjsPorAnexoOrigem, retroativasInfo, arquivosReajusteInfo, aportesPorEmpresa]);
+  }, [financeiroRaw, empresasMap, operacionaisMap, anexosCadastroCountMap, anexosImplantacaoCountMap, anexosMap, pdfUploaderByMov, uploaderMap, cnpjsPorContrato, cnpjsPorAnexoOrigem, retroativasInfo, arquivosReajusteInfo, aportesPorEmpresa, suspensosEncaminhados]);
 
   // Tipos únicos para o filtro
   const tiposUnicos = useMemo(() => {
@@ -1374,43 +1409,22 @@ export default function Financeiro() {
     const contratosSet = new Set(
       kpiRows.map((r) => r.empresa_codigo?.trim() || `__sem__${r.empresa_id}`),
     );
-    const foraDoPrazo = kpiRows.filter((r) => {
-      const p = calcularPrazoFinanceiro({
-        aguardando_nota_em: (r as any).aguardando_nota_em,
-        data_envio_nota: r.data_envio_nota,
-        dia_emissao: (r as any).dia_emissao,
-      });
-      return p.categoria === "Fora do prazo";
-    }).length;
+    // Todos os indicadores de status contam PAGADORES (mesma expansão do Total pagadores):
+    // sem pagadores cadastrados → 1; com pagadores → nº de pagadores + CNPJ mãe (se não repetido).
+    // Cada empresa conta uma única vez por status, mesmo com várias linhas.
+    const contar = (statuses: StatusFinanceiro[]) =>
+      contarPagadoresPorStatus(kpiRows, pagadoresCadastradosMap, mes, statuses);
     return {
       totalEmpresas: contratosSet.size,
       totalPagadores,
-      notasEnviadas: kpiRows.filter((r) => r.status === "Enviada" || r.status === "Nota emitida").length,
-      aguardandoNota: (() => {
-        // Contabiliza 1 linha por pagador cadastrado (mesma expansão do Painel TV):
-        // - Sem pagadores cadastrados → 1 (a própria empresa)
-        // - Com pagadores → nº de pagadores + 1 (a empresa/CNPJ mãe), evitando duplicar
-        //   quando o CNPJ mãe já está entre os pagadores.
-        let total = 0;
-        kpiRows
-          .filter((r) => r.status === "Aguardando nota")
-          .forEach((r) => {
-            const lista = (pagadoresCadastradosMap[r.empresa_id] || []).filter(
-              (p: any) => p.ativo && vigenteNaCompetencia(p, (r as any).mes_referencia ?? mes),
-            );
-            if (lista.length === 0) {
-              total += 1;
-            } else {
-              const cnpjsPag = new Set(lista.map((p: any) => onlyDigits(p.cnpj)).filter(Boolean));
-              const cnpjMae = onlyDigits(r.empresa_cnpj);
-              const incluiMae = !!cnpjMae && !cnpjsPag.has(cnpjMae);
-              total += lista.length + (incluiMae ? 1 : 0);
-            }
-          });
-        return total;
-      })(),
-      pendentes: kpiRows.filter((r) => r.status === "Pendente").length,
-      foraDoPrazo,
+      notasEnviadas: contar(["Enviada"]),
+      notaEmitida: contar(["Nota emitida"]),
+      aguardandoNota: contar(["Aguardando nota"]),
+      aguardandoValidacao: contar(["Aguardando validação"]),
+      aguardandoFaturamento: contar(["Aguardando faturamento"]),
+      pendentes: contar(["Pendente"]),
+      emFaturamento: contar(["Em faturamento"]),
+      faturado: contar(["Faturado"]),
     };
   }, [kpiRows, pagadoresCadastradosMap, mes]);
 
@@ -1696,7 +1710,7 @@ export default function Financeiro() {
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center text-foreground">
-        Carregando...
+        <SigaLoading />
       </div>
     );
   }
@@ -1718,6 +1732,7 @@ export default function Financeiro() {
       setExpandedRowId(null);
       return;
     }
+    anexosSigPorLinha.current.delete(key);
     setExpandedRowId(key);
     await runAnalise(row);
   };
@@ -1730,22 +1745,32 @@ export default function Financeiro() {
   // movimentação mudarem (upload/exclusão logo após a linha ter sido aberta).
   // Antes, se o usuário abria a linha antes do upload concluir, a análise
   // ficava travada em "Nenhum Excel anexado" até clicar em Reanalisar.
+  const linhaAbertaDisponivel = !!expandedRowId && sortedRows.some((r) => (r.rowKey ?? r.id) === expandedRowId);
   useEffect(() => {
     if (!expandedRowId) return;
     const row = sortedRows.find((r) => (r.rowKey ?? r.id) === expandedRowId);
     if (!row) return;
     const anexosDaLinha = (anexosMap[row.id] || []) as any[];
     const sig = anexosDaLinha
+      .filter(anexoEntraAnalise)
       .map((a) => a.storage_path || `${a.nome_arquivo}`)
       .sort()
       .join("|");
-    const cached = motherAnalysisCache.current.get(row.id);
-    const cachedSig = (cached?.key || "").split("::")[0];
-    if (sig !== cachedSig) {
+    // Compara com os anexos vistos na última vez para esta linha. Ao abrir a
+    // linha, a análise já foi disparada pelo clique — aqui só refazemos quando
+    // a lista de anexos realmente muda depois disso.
+    const anterior = anexosSigPorLinha.current.get(expandedRowId);
+    anexosSigPorLinha.current.set(expandedRowId, sig);
+    if (anterior === undefined) {
+      // Linha restaurada já aberta (ex.: ao recarregar a página): analisa uma vez.
+      if (anexosDaLinha.length > 0 && !analisesEmAndamento.current.has(expandedRowId) && !motherAnalysisCache.current.has(row.id)) {
+        runAnalise(row);
+      }
+    } else if (anterior !== sig) {
       runAnalise(row, { force: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandedRowId, anexosMap]);
+  }, [expandedRowId, anexosMap, linhaAbertaDisponivel]);
 
   const handleGerarHistorico = (row: FinanceiroRow, indice?: number) => {
     setHistoricoIndice(indice);
@@ -1781,7 +1806,7 @@ export default function Financeiro() {
   };
 
   // Versão do parser Excel/PDF — bumpar invalida todos os caches em memória.
-  const ANALISE_PARSER_VERSION = "35";
+  const ANALISE_PARSER_VERSION = "38";
 
   // Computa a análise no NÍVEL DO CONTRATO (financeiro_movimentacoes.id).
   // Faz download/parse dos anexos uma única vez por movimentação e devolve
@@ -1798,6 +1823,7 @@ export default function Financeiro() {
     temXls: boolean;
   } | null> => {
     let anexos = (anexosMap[row.id] || []) as Array<{
+      origem?: string | null;
       mime_type: string | null;
       nome_arquivo: string | null;
       storage_path: string | null;
@@ -1842,7 +1868,7 @@ export default function Financeiro() {
       anexos = ((fresh[row.id] || []) as typeof anexos).filter(filtrarPorCnpj);
     }
 
-    const xlsAnexos = anexos.filter((a) => isXlsAnexo(a) && a.storage_path);
+    const xlsAnexos = selecionarAnexosAnalise(anexos as any[]).filter((a: any) => isXlsAnexo(a) && a.storage_path);
     const pdfAnexos = anexos.filter((a) => isPdfAnexo(a) && a.storage_path);
     const tipoAnalise = ((row as any).tipo_analise as string) || "normal";
 
@@ -1982,13 +2008,21 @@ export default function Financeiro() {
     // análise da TEC TOY / TA NA PORTA apenas por estarem no mesmo grupo.
     const blocoCompartilhado = new Map<import("@/lib/excel-analysis-utils").AnalisePorCnpj, boolean>();
 
-    for (const a of xlsAnexos) {
+    // Baixa todas as planilhas ao mesmo tempo; a leitura segue na ordem dos anexos.
+    const downloadsXls = xlsAnexos.map((a) =>
+      supabase.storage
+        .from("anexos-financeiro")
+        .download(a.storage_path!)
+        .then(async ({ data, error }) => {
+          if (error) throw error;
+          return data.arrayBuffer();
+        }),
+    );
+    downloadsXls.forEach((d) => d.catch(() => undefined));
+    for (let ix = 0; ix < xlsAnexos.length; ix++) {
+      const a = xlsAnexos[ix];
       try {
-        const { data, error } = await supabase.storage
-          .from("anexos-financeiro")
-          .download(a.storage_path!);
-        if (error) throw error;
-        const buf = await data.arrayBuffer();
+        const buf = await downloadsXls[ix];
         const hash = await sha256Hex(buf);
         const blocos = await analisarExcelFinanceiroPorCnpj(buf);
         blocos.forEach((b) => {
@@ -2362,6 +2396,7 @@ export default function Financeiro() {
     const cachedRow = analiseResultados[rowKey];
 
     setAnaliseLoading((prev) => ({ ...prev, [rowKey]: true }));
+    analisesEmAndamento.current.add(rowKey);
     try {
       const mother = await computeMotherAnalysis(row, opts);
       if (!mother) return;
@@ -2388,6 +2423,7 @@ export default function Financeiro() {
       setAnaliseNotasOrfas((prev) => ({ ...prev, [rowKey]: [] }));
 
     } finally {
+      analisesEmAndamento.current.delete(rowKey);
       setAnaliseLoading((prev) => (prev[rowKey] ? { ...prev, [rowKey]: false } : prev));
     }
   };
@@ -2669,12 +2705,16 @@ export default function Financeiro() {
     <>
       <div className="space-y-6 p-4 md:p-6">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">Faturamento</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {filteredRows.length} registro(s) encontrado(s) · {formatMesReferencia(mes)}
-            </p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Financeiro</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">Faturamento</h1>
+            <div className="mt-2 flex items-center gap-2">
+              <span className="h-0.5 w-8 rounded-full bg-primary" aria-hidden="true" />
+              <p className="text-sm text-muted-foreground">
+                {filteredRows.length} registro(s) encontrado(s) · {formatMesReferencia(mes)}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -2777,7 +2817,7 @@ export default function Financeiro() {
 
         {/* Período + Reajuste/Cobrança + Formatador de faturamento */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 space-y-4">
+          <div className="lg:col-span-2 min-w-0 space-y-4">
             <PeriodSummary
               countByPeriodo={countByPeriodo}
               selected={filtroPeriodo}
@@ -2786,7 +2826,7 @@ export default function Financeiro() {
             <ReajusteCobrancaRetroativa competencia={mes} />
           </div>
           {canManageFinanceiro && (
-            <div className="lg:col-span-1">
+            <div className="lg:col-span-1 min-w-0">
               <FormatarFaturamentoCard />
             </div>
           )}

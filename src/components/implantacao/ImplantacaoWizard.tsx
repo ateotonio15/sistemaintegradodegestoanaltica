@@ -22,7 +22,10 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
-import { validarRelatorioVidas, type ValidacaoResultado } from "@/lib/relatorio-vidas-validator";
+import { ParticipantesVidas } from "./ParticipantesVidas";
+import { ResumoLayoutVidas, ResumoCadsusVidas, PendenciasLayoutVidas, DetalhesLayoutVidas } from "./ResumoLayoutVidas";
+import { aplicarEscolha, aplicarResposta, conferenciaLocal, pendenciasCadsus, precisaNovaTentativa, resumoCadsus, type ConferenciaCadsus, type RespostaCadsus } from "@/lib/cadsus-conferencia";
+import { validarRelatorioVidas, type BeneficiarioLido, type ValidacaoResultado } from "@/lib/relatorio-vidas-validator";
 import { AnexoPreviewDialog } from "./AnexoPreviewDialog";
 
 interface Props {
@@ -487,7 +490,7 @@ export function ImplantacaoWizard({ id, open, onClose, readOnly }: Props) {
             {step === 3 && <Step3Contrato data={data} update={update} readOnly={readOnly} isAdmin={isAdmin} />}
             {step === 4 && <Step4Comissao data={data} update={update} readOnly={readOnly} />}
             {step === 5 && <Step5Vidas data={data} update={update} readOnly={readOnly} relAnexo={ultimoRelVidas} />}
-            {step === 6 && <Step6Revisao data={data} anexos={anexos} />}
+            {step === 6 && <Step6Revisao data={data} anexos={anexos} onVerConferencia={() => setStep(5)} />}
           </div>
 
           {step !== 1 && (
@@ -1132,12 +1135,15 @@ function Step4Comissao({ data, update, readOnly }: any) {
 }
 
 // ============= STEP 5 =============
-function Step5Vidas({ data, update, readOnly, relAnexo }: any) {
+export function Step5Vidas({ data, update, readOnly, relAnexo }: any) {
   const [verificando, setVerificando] = useState(false);
   const [progresso, setProgresso] = useState(0);
   const validacao: ValidacaoResultado | null = data.relatorio_validacao || null;
+  const LOTE_CADSUS = 10;
+  const [conferindo, setConferindo] = useState<{ feito: number; total: number } | null>(null);
 
   const handleVerificar = async () => {
+    if (readOnly || verificando || conferindo) return;
     if (!relAnexo) { toast.error("Anexe o Relatório de Vidas na Etapa 1."); return; }
     const nome = (relAnexo.nome_arquivo || "").toLowerCase();
     const ext = nome.split(".").pop() || "";
@@ -1165,6 +1171,7 @@ function Step5Vidas({ data, update, readOnly, relAnexo }: any) {
         vidas_titulares: result.titulares,
         vidas_dependentes: result.dependentes,
       });
+      await handleConferirCadsus(false, result);
       if (result.valido) toast.success(`Layout válido! ${result.total_vidas} vidas.`);
       else toast.error(`${result.erros} erro(s) encontrado(s). Corrija antes de avançar.`);
     } catch (e: any) {
@@ -1175,112 +1182,100 @@ function Step5Vidas({ data, update, readOnly, relAnexo }: any) {
     }
   };
 
+  // Conferência CADSUS: CPF e data são validados aqui; só os válidos seguem, em fila, para o servidor.
+  const handleConferirCadsus = async (somenteFalhas = false, resultado: ValidacaoResultado | null = validacao) => {
+    if (readOnly || !resultado?.beneficiarios) return;
+    const agora = new Date().toISOString();
+    const novos = new Map<number, ConferenciaCadsus>();
+    const alvos: BeneficiarioLido[] = [];
+    for (const b of resultado.beneficiarios) {
+      if (somenteFalhas) { if (precisaNovaTentativa(b)) alvos.push(b); continue; } // os já concluídos não são consultados de novo
+      const local = conferenciaLocal(b, agora);
+      if (local) novos.set(b.linha, local);
+      else if (local === null) alvos.push(b);
+    }
+    const gravar = () => {
+      const beneficiarios = resultado.beneficiarios!.map((b) => (novos.has(b.linha) ? { ...b, cadsus: novos.get(b.linha) } : b));
+      update({ relatorio_validacao: { ...resultado, beneficiarios, cadsus_resumo: resumoCadsus(beneficiarios) } });
+    };
+    if (alvos.length === 0) { gravar(); return; }
+    setConferindo({ feito: 0, total: alvos.length });
+    try {
+      for (let i = 0; i < alvos.length; i += LOTE_CADSUS) {
+        const lote = alvos.slice(i, i + LOTE_CADSUS);
+        const falha = (b: BeneficiarioLido) => novos.set(b.linha, aplicarResposta(b, { linha: b.linha, status: "indisponivel", origem: "erro_tecnico" }, agora));
+        try {
+          const { data: resp, error } = await supabase.functions.invoke("conferir-cadsus", {
+            body: { acao: "conferir", implantacao_id: data?.id ?? null, itens: lote.map((b) => ({ linha: b.linha, nome: b.nome, cpf: b.cpf, data_nasc: b.data_nasc || null, cns: b.cns || null })) },
+          });
+          if (error || !Array.isArray(resp?.resultados)) throw error || new Error("sem resposta");
+          const porLinha = new Map<number, RespostaCadsus>(resp.resultados.map((r: RespostaCadsus) => [r.linha, r]));
+          for (const b of lote) { const r = porLinha.get(b.linha); if (r) novos.set(b.linha, aplicarResposta(b, r, agora)); else falha(b); }
+        } catch {
+          lote.forEach(falha); // falha técnica nunca vira erro cadastral
+        }
+        setConferindo({ feito: Math.min(i + LOTE_CADSUS, alvos.length), total: alvos.length });
+        await new Promise((r) => setTimeout(r, 0)); // cede a vez à tela entre os lotes
+      }
+      gravar();
+    } finally { setConferindo(null); }
+    const indisp = alvos.filter((b) => novos.get(b.linha)?.status === "indisponivel").length;
+    if (indisp > 0) toast.warning(`Conferência CADSUS: ${alvos.length - indisp} concluída(s), ${indisp} consulta(s) indisponível(is). Isso não bloqueia a implantação.`);
+    else toast.success("Conferência CADSUS concluída.");
+  };
+  // CNS divergente: nada é trocado sem a escolha de quem confere; a escolha fica no histórico.
+  const handleEscolherCns = async (b: BeneficiarioLido, escolha: "layout" | "cadsus") => {
+    if (readOnly || !validacao?.beneficiarios || !b.cadsus) return;
+    const { data: resp, error } = await supabase.functions.invoke("conferir-cadsus", {
+      body: { acao: "escolha", implantacao_id: data?.id ?? null, escolha, item: { linha: b.linha, nome: b.nome, cpf: b.cpf, data_nasc: b.data_nasc || null, cns: b.cadsus.cns_layout } },
+    });
+    if (error || !resp?.ok) { toast.error("Não foi possível registrar a escolha do CNS. Tente novamente."); return; }
+    const beneficiarios = validacao.beneficiarios.map((x) => (x.linha === b.linha && x.cadsus ? { ...x, cadsus: aplicarEscolha(x.cadsus, escolha) } : x));
+    update({ relatorio_validacao: { ...validacao, beneficiarios, cadsus_resumo: resumoCadsus(beneficiarios) } });
+    toast.success(escolha === "cadsus" ? "CNS do CADSUS adotado." : "CNS do layout mantido.");
+  };
+  const benef: BeneficiarioLido[] = validacao?.beneficiarios || [];
+  const falhasCadsus = benef.filter(precisaNovaTentativa).length;
+  const pendenciasTodas = [...(validacao?.pendencias || []), ...pendenciasCadsus(benef)].sort((x, y) => x.linha - y.linha);
+
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardContent className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-semibold flex items-center gap-2"><ShieldCheck className="h-4 w-4" /> Verificação de Layout</h4>
-              <p className="text-xs text-muted-foreground">
-                {relAnexo ? `Arquivo: ${relAnexo.nome_arquivo}` : "Anexe o Relatório de Vidas na Etapa 1."}
-              </p>
-            </div>
-            {!readOnly && (
-              <Button onClick={handleVerificar} disabled={!relAnexo || verificando} className="gap-2">
-                {verificando ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-                Verificar Layout
-              </Button>
-            )}
+    <div className="space-y-5">
+      <section className="space-y-3 border-b pb-4" aria-label="Verificação de Layout">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-48">
+            <h4 className="font-semibold flex items-center gap-2"><ShieldCheck className="h-4 w-4" /> Verificação de Layout</h4>
+            <p className="mt-1 break-words text-xs text-muted-foreground">
+              {relAnexo ? `Arquivo: ${relAnexo.nome_arquivo}` : "Anexe o Relatório de Vidas na Etapa 1."}
+            </p>
           </div>
-          {verificando && (
-            <div className="space-y-1">
-              <Progress value={progresso} />
-              <p className="text-xs text-muted-foreground">Processando linhas... {progresso.toFixed(0)}%</p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {validacao && (
-        <>
-          <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3 text-xs text-yellow-700 dark:text-yellow-400 space-y-1">
-            <div>Linhas sem <strong>TIPO OPERACAO = I</strong> foram ignoradas automaticamente.</div>
-            <div>Linhas sem <strong>GRAU PARENTESCO</strong> foram identificadas automaticamente como <strong>TITULAR</strong>.</div>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-            <KpiBox label="Linhas Lidas" value={validacao.linhas_lidas ?? validacao.total_linhas} color="text-muted-foreground" />
-            <KpiBox label="Válidas (I)" value={validacao.linhas_validas ?? validacao.total_linhas} color="text-primary" />
-            <KpiBox label="Ignoradas (vazias)" value={validacao.linhas_ignoradas_vazias ?? 0} color="text-muted-foreground" />
-            <KpiBox label="Ignoradas (outro tipo)" value={validacao.linhas_ignoradas_outro_tipo ?? 0} color="text-muted-foreground" />
-            <KpiBox label="Reaproveitadas" value={validacao.linhas_reaproveitadas ?? 0} color="text-green-500" />
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            <KpiBox label="Titulares" value={validacao.titulares} color="text-blue-500" />
-            <KpiBox label="Dep. Filhos" value={validacao.filhos ?? 0} color="text-purple-500" />
-            <KpiBox label="Dep. Cônjuges" value={validacao.conjuges ?? 0} color="text-pink-500" />
-            <KpiBox label="Outros Dep." value={validacao.outros_dependentes ?? 0} color="text-muted-foreground" />
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-2 gap-2">
-            <KpiBox label="Erros" value={validacao.erros} color="text-destructive" />
-            <KpiBox label="Alertas" value={validacao.alertas} color="text-orange-500" />
-          </div>
-
-          {validacao.colunas_ausentes.length > 0 && (
-            <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-3 text-sm">
-              <strong className="flex items-center gap-2"><XCircle className="h-4 w-4 text-destructive" /> Colunas obrigatórias ausentes:</strong>
-              <p className="mt-1">{validacao.colunas_ausentes.join(", ")}</p>
-            </div>
-          )}
-
-          <Card>
-            <CardContent className="p-4">
-              <h5 className="font-semibold mb-2 text-sm">Conferência por Coluna</h5>
-              <ScrollArea className="h-48">
-                <div className="space-y-1">
-                  {validacao.colunas.map((c) => (
-                    <div key={c.coluna} className="flex items-center justify-between text-xs py-1 border-b last:border-0">
-                      <span className="flex items-center gap-2">
-                        {c.severidade === "ok" && <CheckCircle2 className="h-3 w-3 text-green-500" />}
-                        {c.severidade === "alerta" && <AlertTriangle className="h-3 w-3 text-orange-500" />}
-                        {c.severidade === "erro" && <XCircle className="h-3 w-3 text-destructive" />}
-                        {c.coluna}
-                        {!c.presente && <Badge variant="destructive" className="text-[9px]">ausente</Badge>}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {c.presente ? `${c.preenchidas} ok / ${c.vazias} vazias / ${c.invalidas} inválidas` : "—"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </ScrollArea>
-            </CardContent>
-          </Card>
-
-          {validacao.pendencias.length > 0 && (
-            <Card>
-              <CardContent className="p-4">
-                <h5 className="font-semibold mb-2 text-sm">Pendências por Linha ({validacao.pendencias.length}{validacao.pendencias.length === 500 ? "+" : ""})</h5>
-                <ScrollArea className="h-48">
-                  <div className="space-y-1">
-                    {validacao.pendencias.map((p, i) => (
-                      <div key={i} className="text-xs flex items-center gap-2 py-0.5">
-                        {p.severidade === "erro" ? (
-                          <XCircle className="h-3 w-3 text-destructive flex-shrink-0" />
-                        ) : (
-                          <AlertTriangle className="h-3 w-3 text-orange-500 flex-shrink-0" />
-                        )}
-                        <span>Linha {p.linha} — <strong>{p.coluna}</strong>: {p.motivo}</span>
-                      </div>
-                    ))}
-                  </div>
-                </ScrollArea>
-              </CardContent>
-            </Card>
-          )}
-        </>
-      )}
-
+          {!readOnly && <div className="flex flex-wrap gap-2">
+            <Button onClick={handleVerificar} disabled={!relAnexo || verificando || !!conferindo} className="gap-2">
+              {verificando ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Verificar Layout
+            </Button>
+            {benef.length > 0 && <Button variant="outline" onClick={() => handleConferirCadsus(false)} disabled={verificando || !!conferindo} className="gap-2">
+              {conferindo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Conferir no CADSUS
+            </Button>}
+          </div>}
+        </div>
+        {conferindo && <div className="space-y-1" role="status" aria-label="Conferindo no CADSUS">
+          <Progress value={(conferindo.feito / conferindo.total) * 100} />
+          <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Conferindo no CADSUS</span> · {conferindo.feito} / {conferindo.total} · {Math.round((conferindo.feito / conferindo.total) * 100)}%</p>
+        </div>}
+        {verificando && !conferindo && <div className="space-y-1">
+          <Progress value={progresso} />
+          <p className="text-xs text-muted-foreground">Processando linhas... {progresso.toFixed(0)}%</p>
+        </div>}
+      </section>
+      {validacao && <>
+        <ResumoLayoutVidas key={`resumo-${validacao.verificado_em}`} validacao={validacao} />
+        <ResumoCadsusVidas validacao={validacao}
+          tentativa={falhasCadsus > 0 && !readOnly ? <Button size="sm" variant="outline" disabled={verificando || !!conferindo} onClick={() => handleConferirCadsus(true)}>Tentar novamente {falhasCadsus}</Button> : null} />
+        <PendenciasLayoutVidas key={`pendencias-${validacao.verificado_em}`} validacao={validacao} pendencias={pendenciasTodas} />
+        <ParticipantesVidas validacao={validacao} onEscolherCns={readOnly ? undefined : handleEscolherCns} />
+        <DetalhesLayoutVidas key={`detalhes-${validacao.verificado_em}`} validacao={validacao} />
+      </>}
+      <section className="space-y-3 border-t pt-4" aria-label="Distribuição das Vidas">
+        <h4 className="text-sm font-semibold">Distribuição das Vidas</h4>
       <div className="space-y-2">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label="Vidas total" type="number" v={data.total_vidas} onChange={(v: string) => update({ total_vidas: v === "" ? null : Number(v) })} readOnly={readOnly} />
@@ -1305,21 +1300,13 @@ function Step5Vidas({ data, update, readOnly, relAnexo }: any) {
           rows={3}
         />
       </div>
-    </div>
-  );
-}
-
-function KpiBox({ label, value, color }: { label: string; value: number; color: string }) {
-  return (
-    <div className="bg-muted/50 rounded-lg p-3 text-center">
-      <div className={cn("text-2xl font-bold", color)}>{value}</div>
-      <div className="text-xs text-muted-foreground">{label}</div>
+      </section>
     </div>
   );
 }
 
 // ============= STEP 6 =============
-function Step6Revisao({ data, anexos }: any) {
+function Step6Revisao({ data, anexos, onVerConferencia }: any) {
   const Row = ({ k, v }: { k: string; v: any }) => (
     <div className="flex justify-between text-sm py-1 border-b last:border-0">
       <span className="text-muted-foreground">{k}</span>
@@ -1363,6 +1350,20 @@ function Step6Revisao({ data, anexos }: any) {
         <Row k="Titulares" v={data.vidas_titulares} />
         <Row k="Dependentes" v={data.vidas_dependentes} />
         <Row k="Layout Validado" v={data.relatorio_validacao?.valido ? "Sim" : "Não"} />
+        {data.relatorio_validacao?.beneficiarios?.length > 0 && (() => {
+          const r = resumoCadsus(data.relatorio_validacao.beneficiarios);
+          if (r.analisados === 0) return null;
+          const pend = r.cpf_invalidos + r.datas_invalidas + r.divergencias + r.nao_localizados;
+          return (
+            <div className="flex items-center justify-between text-sm py-1">
+              <span className="text-muted-foreground">Conferência CADSUS</span>
+              <span className="flex items-center gap-2">
+                <span>{r.localizados}/{r.analisados} localizados{pend > 0 ? ` · ${pend} com pendência` : ""}</span>
+                {onVerConferencia && <Button size="sm" variant="link" className="h-auto p-0" onClick={onVerConferencia}>Ver conferência</Button>}
+              </span>
+            </div>
+          );
+        })()}
         <Row k="Documentos" v={`${anexos.length} anexo(s)`} />
       </CardContent></Card>
     </div>

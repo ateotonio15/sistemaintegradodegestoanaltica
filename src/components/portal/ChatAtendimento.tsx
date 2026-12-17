@@ -26,6 +26,8 @@ import ReactMarkdown from "react-markdown";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { Ticks, statusFromMsg } from "@/components/atendimentos/Ticks";
+import { setorFilaAtendimento } from "@/lib/atendimento-setor";
+import { agruparRespostasNaoLidas } from "@/lib/atendimento-notificacoes";
 
 type ChatMsg =
   | { key: string; role: "user"; text: string; at?: string; lida_em?: string | null }
@@ -34,16 +36,10 @@ type ChatMsg =
 
 const setorLabel: Record<string, string> = {
   cadastro: "Cadastro",
-  relacionamento: "Relacionamento",
-  financeiro: "Financeiro",
 };
 
 const setorClasses: Record<string, string> = {
   cadastro: "bg-primary/10 text-primary border-primary/20",
-  relacionamento:
-    "bg-[hsl(var(--info)/0.12)] text-[hsl(var(--info))] border-[hsl(var(--info)/0.25)]",
-  financeiro:
-    "bg-[hsl(var(--warning)/0.14)] text-[hsl(var(--warning))] border-[hsl(var(--warning)/0.3)]",
 };
 
 const statusMeta: Record<string, { label: string; className: string }> = {
@@ -73,12 +69,11 @@ interface AtendimentoHist {
   criado_em: string;
 }
 
-interface MsgHist {
+interface RespostaNaoLida {
   id: string;
   atendimento_id: string;
   autor_tipo: "staff" | "empresa";
-  mensagem: string;
-  criado_em: string;
+  lida_em: string | null;
 }
 
 function fmtDataHora(iso: string) {
@@ -114,37 +109,112 @@ export function ChatAtendimento() {
     },
   });
 
+  const { data: respostasNaoLidas = [] } = useQuery({
+    queryKey: ["portal-respostas-nao-lidas", empresaId],
+    enabled: !!empresaId,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("atendimentos_mensagens")
+        .select("id, atendimento_id, autor_tipo, lida_em, atendimentos!inner(empresa_id)")
+        .eq("autor_tipo", "staff")
+        .is("lida_em", null)
+        .eq("atendimentos.empresa_id", empresaId!);
+      if (error) throw error;
+      return (data ?? []) as RespostaNaoLida[];
+    },
+  });
+
+  const respostasPorConversa = useMemo(
+    () => agruparRespostasNaoLidas(respostasNaoLidas),
+    [respostasNaoLidas],
+  );
+  const totalRespostasNaoLidas = Object.values(respostasPorConversa)
+    .reduce((total, quantidade) => total + quantidade, 0);
+  const historicoIdsRef = useRef<Set<string>>(new Set());
+  const modoRef = useRef<DialogMode>(null);
+
+  useEffect(() => {
+    historicoIdsRef.current = new Set((historico ?? []).map((a) => a.id));
+    modoRef.current = mode;
+  }, [historico, mode]);
+
+  // Avisa assim que o Cadastro responder, mesmo com a conversa fechada.
+  useEffect(() => {
+    if (!empresaId || !user?.id) return;
+    const channel = supabase
+      .channel(`portal-respostas-${empresaId}-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "atendimentos_mensagens", filter: "autor_tipo=eq.staff" },
+        (payload) => {
+          const row = payload.new as { atendimento_id: string };
+          if (!historicoIdsRef.current.has(row.atendimento_id)) return;
+          qc.invalidateQueries({ queryKey: ["portal-respostas-nao-lidas", empresaId] });
+          const aberta = modoRef.current?.kind === "existing"
+            && modoRef.current.atendimentoId === row.atendimento_id;
+          if (!aberta) {
+            toast.info("Nova resposta do Cadastro", {
+              description: "Sua conversa no Atendimento foi respondida.",
+              action: {
+                label: "Ver resposta",
+                onClick: () => setMode({ kind: "existing", atendimentoId: row.atendimento_id }),
+              },
+            });
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "atendimentos_mensagens", filter: "autor_tipo=eq.staff" },
+        (payload) => {
+          const row = payload.new as { atendimento_id: string };
+          if (historicoIdsRef.current.has(row.atendimento_id)) {
+            qc.invalidateQueries({ queryKey: ["portal-respostas-nao-lidas", empresaId] });
+          }
+        },
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [empresaId, user?.id, qc]);
+
   const abertos = (historico ?? []).filter((a) => a.status !== "resolvido").length;
 
   return (
-    <Card className="flex h-[560px] flex-col overflow-hidden border-border/60 shadow-sm">
-      <CardHeader className="flex flex-row items-center gap-3 border-b bg-gradient-to-r from-primary/5 via-transparent to-transparent py-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Headphones className="h-4 w-4" />
-        </div>
+    <Card className="overflow-hidden rounded-xl border-border bg-card shadow-none">
+      <CardHeader className="flex flex-row items-center gap-2 space-y-0 border-b border-border px-4 py-3 md:px-6 md:py-4">
+        <Headphones className="h-4 w-4 shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
-          <CardTitle className="text-base leading-tight">Atendimento</CardTitle>
-          <p className="text-xs text-muted-foreground">
-            {abertos > 0
-              ? `${abertos} conversa${abertos > 1 ? "s" : ""} em aberto`
-              : "Fale com nossa equipe"}
+          <CardTitle className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground md:text-sm">
+            Atendimento
+            {totalRespostasNaoLidas > 0 && (
+              <Badge variant="destructive" className="text-[10px]">
+                {totalRespostasNaoLidas}
+              </Badge>
+            )}
+          </CardTitle>
+          <p className="mt-1 text-[11px] font-normal normal-case tracking-normal text-muted-foreground md:text-xs">
+            {totalRespostasNaoLidas > 0
+              ? `${totalRespostasNaoLidas} resposta${totalRespostasNaoLidas > 1 ? "s" : ""} nova${totalRespostasNaoLidas > 1 ? "s" : ""}`
+              : abertos > 0
+                ? `${abertos} conversa${abertos > 1 ? "s" : ""} em aberto`
+                : "Fale com nossa equipe"}
           </p>
         </div>
-        <Button size="sm" onClick={() => setMode({ kind: "new" })} className="gap-1.5">
-          <Plus className="h-4 w-4" />
+        <Button size="sm" onClick={() => setMode({ kind: "new" })} className="h-8 shrink-0 gap-1.5 px-3 text-xs">
+          <Plus className="h-3.5 w-3.5" />
           Nova conversa
         </Button>
       </CardHeader>
 
-      <CardContent className="flex flex-1 flex-col gap-0 p-0">
-        <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-          <div className="mb-2 flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <History className="h-3.5 w-3.5" />
+      <CardContent className="p-0">
+        <div className="max-h-[420px] space-y-3 overflow-y-auto px-4 py-4 md:px-6">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <History className="h-3.5 w-3.5 text-primary" />
             Conversas anteriores
           </div>
 
           {(historico?.length ?? 0) === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/70 bg-muted/30 px-6 py-10 text-center">
+            <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border/70 bg-muted/20 px-6 py-10 text-center">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <MessageSquare className="h-5 w-5" />
               </div>
@@ -152,8 +222,7 @@ export function ChatAtendimento() {
                 Nenhuma conversa por aqui ainda
               </p>
               <p className="text-xs text-muted-foreground max-w-xs">
-                Inicie uma nova conversa e nossa IA encaminha sua solicitação para o setor
-                responsável.
+                Inicie uma nova conversa e sua solicitação será encaminhada ao Cadastro.
               </p>
               <Button size="sm" className="mt-2 gap-1.5" onClick={() => setMode({ kind: "new" })}>
                 <Plus className="h-4 w-4" />
@@ -194,6 +263,13 @@ export function ChatAtendimento() {
                             <Circle className="h-1.5 w-1.5 fill-current" />
                             {st.label}
                           </Badge>
+                          {(respostasPorConversa[a.id] ?? 0) > 0 && (
+                            <Badge variant="destructive" className="text-[10px] font-medium">
+                              {respostasPorConversa[a.id] > 1
+                                ? `${respostasPorConversa[a.id]} novas respostas`
+                                : "Nova resposta"}
+                            </Badge>
+                          )}
                         </div>
                         <p className="line-clamp-1 text-xs text-muted-foreground">
                           {a.resumo || a.mensagem_original}
@@ -222,6 +298,7 @@ export function ChatAtendimento() {
         historico={historico ?? []}
         userId={user?.id ?? null}
         empresaId={empresaId}
+        onRespostasLidas={() => qc.invalidateQueries({ queryKey: ["portal-respostas-nao-lidas", empresaId] })}
       />
     </Card>
   );
@@ -237,12 +314,14 @@ function ConversaDialog({
   historico,
   userId,
   empresaId,
+  onRespostasLidas,
 }: {
   mode: DialogMode;
   onClose: () => void;
   historico: AtendimentoHist[];
   userId: string | null;
   empresaId: string | null;
+  onRespostasLidas: () => void;
 }) {
   const open = !!mode;
   const isNew = mode?.kind === "new";
@@ -257,7 +336,6 @@ function ConversaDialog({
   const [loading, setLoading] = useState(false);
   const [currentAtdId, setCurrentAtdId] = useState<string | null>(null);
   const [currentSetor, setCurrentSetor] = useState<string | null>(null);
-  const [setorEscolhido, setSetorEscolhido] = useState<string | null>(null);
   const [pendingImages, setPendingImages] = useState<{ url: string; name: string }[]>([]);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -276,12 +354,11 @@ function ConversaDialog({
           key: "greet",
           role: "assistant",
           text:
-            "Olá! Descreva sua solicitação e eu encaminho para o setor certo (Cadastro, Relacionamento ou Financeiro).",
+            "Olá! Descreva sua solicitação e ela será encaminhada ao Cadastro.",
         },
       ]);
       setCurrentAtdId(null);
       setCurrentSetor(null);
-      setSetorEscolhido(null);
     } else if (atendimento) {
       setCurrentAtdId(atendimento.id);
       setCurrentSetor(atendimento.setor_destino);
@@ -378,8 +455,9 @@ function ConversaDialog({
           unread.includes(m.key) ? ({ ...m, lida_em: nowIso } as ChatMsg) : m,
         ),
       );
+      onRespostasLidas();
     })();
-  }, [open, currentAtdId, messages]);
+  }, [open, currentAtdId, messages, onRespostasLidas]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -452,13 +530,12 @@ function ConversaDialog({
             mensagem: mensagemClass,
             empresa_id: empresaId,
             mensagem_completa: body,
-            setor: setorEscolhido ?? undefined,
           },
         });
         if (error) throw error;
         if ((data as any)?.error) throw new Error((data as any).error);
         const atdId = (data as any).atendimento_id as string | undefined;
-        const setor = (data as any).setor_destino as string | undefined;
+        const setor = setorFilaAtendimento((data as any)?.setor_destino);
         setMessages((m) => [
           ...m,
           {
@@ -635,7 +712,7 @@ function ConversaDialog({
               </div>
               <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-sm bg-card border border-border/60 px-4 py-2 text-sm text-muted-foreground shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                {currentAtdId ? "Enviando..." : "Analisando sua solicitação..."}
+                {currentAtdId ? "Enviando..." : "Registrando sua solicitação..."}
               </div>
             </div>
           )}
@@ -649,38 +726,6 @@ function ConversaDialog({
           </div>
         ) : (
         <div className="bg-background p-3">
-          {isNew && !currentAtdId && (
-            <div className="mb-2 flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-[11px] font-medium text-muted-foreground">
-                Setor destino:
-              </span>
-              {[
-                { v: null as string | null, label: "Automático" },
-                { v: "cadastro", label: "Cadastro" },
-                { v: "relacionamento", label: "Relacionamento" },
-                { v: "financeiro", label: "Financeiro" },
-              ].map((o) => {
-                const ativo = setorEscolhido === o.v;
-                return (
-                  <button
-                    key={o.label}
-                    type="button"
-                    onClick={() => setSetorEscolhido(o.v)}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                      ativo
-                        ? o.v
-                          ? setorClasses[o.v]
-                          : "bg-primary/10 text-primary border-primary/20"
-                        : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted",
-                    )}
-                  >
-                    {o.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
           {pendingImages.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
               {pendingImages.map((img, i) => (
@@ -746,6 +791,7 @@ function ConversaDialog({
               disabled={loading || (!input.trim() && pendingImages.length === 0)}
               size="icon"
               className="h-9 w-9 shrink-0"
+              aria-label="Enviar mensagem"
             >
               {loading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
