@@ -47,7 +47,8 @@ export async function enviarRelatoriosPortal({ movimentacaoId, empresaId, contra
     portal_jobs: arquivos.map(({ job_id, nr_contrato, tipo }) => ({ job_id, nr_contrato, tipo })),
     grupo_jobs: grupoArquivos.map(({ job_id, nr_contrato, tipo }) => ({ job_id, nr_contrato, tipo })),
     ...(resumo_png_base64 ? { resumo_png_base64 } : {}),
-    ...(cenario ? { cenario, justificativa: justificativa || undefined, motivo_alteracao: motivoAlteracao || undefined, assunto_editado: assuntoEditado?.trim() || undefined, corpo_editado: corpoEditado?.trim() || undefined, fechamento_editado: fechamentoEditado ?? undefined, modelo_id: modeloId || undefined } : {}),
+    ...(cenario ? { cenario, justificativa: justificativa || undefined, motivo_alteracao: motivoAlteracao || undefined, modelo_id: modeloId || undefined } : {}),
+    ...(cenario || lote ? { assunto_editado: cenario ? assuntoEditado?.trim() || undefined : assuntoEditado?.trim(), corpo_editado: cenario ? corpoEditado?.trim() || undefined : corpoEditado?.trim(), fechamento_editado: fechamentoEditado } : {}),
   } });
   if (error) {
     const response = (error as { context?: Response }).context;

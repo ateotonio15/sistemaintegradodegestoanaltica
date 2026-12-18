@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CalendarDays, CheckCircle2, Eye, Info, Mail, Send } from "lucide-react";
 import { RelatorioLoteEmailPreview } from "./RelatorioLoteEmailPreview";
+import type { EdicaoEmailLote } from "../../../supabase/functions/_shared/relatorio-lote-edicao";
 import { gerarRelatoriosPortal } from "@/services/portalEmpresaRelatorios";
 import { enviarRelatoriosPortal } from "@/services/enviarRelatoriosPortal";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -17,7 +18,8 @@ export function RelatorioLoteDialog({ items, resumo, contexto, onClose, avisoSus
   onClose: () => void;
   avisoSuspensos?: string | null;
 }) {
-  const [lote] = useState(() => items.map(i => Object.freeze({ ...i })));
+  const [lote, setLote] = useState(() => items.map(i => Object.freeze({ ...i })));
+  const [edicoes, setEdicoes] = useState<Record<string, EdicaoEmailLote>>({});
   const [selecionados, setSelecionados] = useState(() => new Set(items.map(i => i.id)));
   const [previa, setPrevia] = useState<(typeof items)[number] | null>(null);
   const loteSelecionado = lote.filter(i => selecionados.has(i.id));
@@ -36,7 +38,7 @@ export function RelatorioLoteDialog({ items, resumo, contexto, onClose, avisoSus
           if (error || registro?.status !== "Pronto para envio" || registro.confirmacao !== "Aguardando" || registro.destinatarios !== item.destinatarios || (registro.cc ?? "") !== item.cc) throw new Error("Registro alterado. Prepare os relatórios novamente.");
           const controller = new AbortController();
           const arquivos = await gerarRelatoriosPortal(item.contrato, controller.signal);
-          await enviarRelatoriosPortal({ movimentacaoId: item.id, empresaId: item.empresaId, onProgresso: msg => setProgresso(`Empresa: ${item.nome} | Contrato: #${item.contrato} — ${msg}`), contrato: item.contrato, destinatarios: item.destinatarios.split(/[,;\s]+/).filter(Boolean), cc: item.cc.split(/[,;\s]+/).filter(Boolean), arquivos, lote: true });
+          await enviarRelatoriosPortal({ ...edicoes[item.id], movimentacaoId: item.id, empresaId: item.empresaId, onProgresso: msg => setProgresso(`Empresa: ${item.nome} | Contrato: #${item.contrato} — ${msg}`), contrato: item.contrato, destinatarios: item.destinatarios.split(/[,;\s]+/).filter(Boolean), cc: item.cc.split(/[,;\s]+/).filter(Boolean), arquivos, lote: true });
           enviados++;
           setResultados(r => [...r, { id: item.id, mensagem: "E-mail enviado", erro: false }]);
         } catch (e) {
@@ -90,6 +92,11 @@ export function RelatorioLoteDialog({ items, resumo, contexto, onClose, avisoSus
         <DialogFooter className="gap-3 sm:items-center sm:justify-between sm:space-x-0"><p className="flex items-center gap-2 text-sm font-medium" aria-live="polite"><CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{loteSelecionado.length} relatórios selecionados para envio.</p><div className="flex gap-2"><Button className="flex-1 sm:flex-none" type="button" variant="outline" disabled={save.isPending} onClick={onClose}>{resultados.length ? "Fechar" : "Cancelar"}</Button><Button className="flex-1 gap-2 sm:flex-none" type="submit" disabled={save.isPending || !loteSelecionado.length || resultados.length > 0}><Send className="h-4 w-4" aria-hidden="true" />{save.isPending ? "Enviando..." : "Confirmar envio"}</Button></div></DialogFooter>
       </form>
     </DialogContent>
-    {previa && <RelatorioLoteEmailPreview item={previa} onClose={() => setPrevia(null)} />}
+    {previa && <RelatorioLoteEmailPreview item={previa} edicao={edicoes[previa.id]} onAplicar={(enderecos, edicao) => {
+      const atualizado = Object.freeze({ ...previa, ...enderecos });
+      setLote(atual => atual.map(i => i.id === previa.id ? atualizado : i));
+      setEdicoes(atual => ({ ...atual, [previa.id]: edicao }));
+      setPrevia(atualizado);
+    }} onClose={() => setPrevia(null)} />}
   </Dialog>;
 }

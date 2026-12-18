@@ -25,3 +25,7 @@ it("falha de SMTP não é tratada como envio concluído", async () => {
   mocks.invoke.mockResolvedValue({ data: { error: "Servidor de e-mail indisponível", falha_envio: true }, error: null });
   await expect(enviarRelatoriosPortal({ movimentacaoId: "mov-adata", contrato: "2490", destinatarios: ["rh@example.com"], arquivos })).rejects.toThrow("indisponível");
 });
+it("encaminha edição do lote sem exigir cenário nem mudar seus destinatários", async () => {
+  await enviarRelatoriosPortal({ movimentacaoId: "mov-adata", contrato: "2490", destinatarios: ["rh@samel.com.br"], cc: ["cadastro@samel.com.br"], arquivos, lote: true, assuntoEditado: "Conferência", corpoEditado: "Mensagem ajustada para este envio", fechamentoEditado: "" });
+  expect(mocks.invoke).toHaveBeenCalledWith("enviar-relatorio-email", { body: expect.objectContaining({ assunto_editado: "Conferência", corpo_editado: "Mensagem ajustada para este envio", fechamento_editado: "", lote: true, destinatarios: ["rh@samel.com.br"], cc: ["cadastro@samel.com.br"] }) });
+});

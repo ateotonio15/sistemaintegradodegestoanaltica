@@ -1,4 +1,7 @@
 # Roadmap — Primeiro pacote financeiro
+## Edição do e-mail em lote — 18/12
+- [x] Editor por empresa: texto só para o envio, destinatários/Cc salvos no relatório com confirmação explícita, sem mudar contatos, status ou seleção.
+- [x] 35 testes aprovados; edição, cancelamento, destinatário inválido, registro alterado e envio simulado conferidos. Computador/celular com salvamento interceptado, sem gravação nem envio reais; envio atualizado disponibilizado.
 ## Prévia no envio em lote — 18/12
 - [x] Botão por empresa com assunto e corpo do mesmo texto fixo do servidor, destinatários/Cc e indicação dos anexos, sem gerar nem enviar arquivos.
 - [x] Prévia real, retorno e seleção conferidos no computador/celular sem envio; cinco testes aprovados, incluindo falha/repetição de consulta; verificação sem erros.

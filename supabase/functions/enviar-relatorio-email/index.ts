@@ -13,6 +13,7 @@ import { BUCKET_ENVIOS, bytesPorCaminho, montarItensEnvio, type AnexoEnviado, ty
 import { anexarRelatoriosFechamento, salvarAnexoFechamento } from "../_shared/fechamento-anexos.ts";
 import { validarTextoEditado } from "../_shared/texto-editado-seguro.ts";
 import { montarLinhaRastreio, urlPixelRastreio } from "../_shared/email-rastreamento.ts";
+import { resolverEmailLote } from "../_shared/relatorio-lote-edicao.ts";
 
 const Body = z.object({
   movimentacao_id: z.string().uuid(),
@@ -72,8 +73,8 @@ Deno.serve(async (req) => {
 
     const parsed = Body.safeParse(await req.json());
     if (!parsed.success) return json({ error: "Dados inválidos", detalhes: parsed.error.flatten().fieldErrors }, 400);
-    // Edição do texto só existe junto de um modelo ativo; sem cenário, o texto é sempre o padrão.
-    if (!parsed.data.cenario && (parsed.data.assunto_editado || parsed.data.corpo_editado || parsed.data.fechamento_editado !== undefined)) return json({ error: "Edição do e-mail indisponível neste envio." }, 400);
+    // Lotes usam o texto fixo, com ajustes explícitos somente para este envio.
+    if (!parsed.data.cenario && !parsed.data.lote && (parsed.data.assunto_editado || parsed.data.corpo_editado || parsed.data.fechamento_editado !== undefined)) return json({ error: "Edição do e-mail indisponível neste envio." }, 400);
     const { movimentacao_id, destinatarios, cc, portal_jobs, lote, resumo_png_base64 } = parsed.data;
     const grupo_jobs = parsed.data.grupo_jobs ?? [];
     const resumoPng = decodificarPng(resumo_png_base64);
@@ -199,7 +200,11 @@ Deno.serve(async (req) => {
       if (r.faltando.length && !editado) return json({ error: "Existem informações obrigatórias não preenchidas.", faltando: r.faltando }, 400);
       modeloInfo = { id: modelo.id, nome: modelo.nome, versao: modelo.versao, editado };
     } else {
-      ({ assunto, texto } = montarEmailCenario(cenario, { codigo, nome, corte, justificativa: parsed.data.justificativa }));
+      const base = montarEmailCenario(cenario, { codigo, nome, corte, justificativa: parsed.data.justificativa });
+      const email = resolverEmailLote(base, { assuntoEditado: parsed.data.assunto_editado, corpoEditado: parsed.data.corpo_editado, fechamentoEditado: parsed.data.fechamento_editado });
+      if (email.erro) return json({ error: email.erro }, 400);
+      ({ assunto, texto, fechamento } = email);
+      modeloInfo.editado = email.editado;
     }
     // Assinatura: a da pessoa que enviou (quando cadastrada); senão, a padrão da Samel.
     let assinatura: Uint8Array | null = null;
