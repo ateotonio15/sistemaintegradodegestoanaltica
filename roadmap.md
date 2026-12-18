@@ -1,4 +1,7 @@
 # Roadmap — Primeiro pacote financeiro
+## Prévia no envio em lote — 18/12
+- [x] Botão por empresa com assunto e corpo do mesmo texto fixo do servidor, destinatários/Cc e indicação dos anexos, sem gerar nem enviar arquivos.
+- [x] Prévia real, retorno e seleção conferidos no computador/celular sem envio; cinco testes aprovados, incluindo falha/repetição de consulta; verificação sem erros.
 ## Seleção no envio de relatórios — 18/12
 - [x] Seleção individual e todas/nenhuma na confirmação, preservando o lote apto e as verificações de envio.
 - [x] Três testes aprovados: envio só das marcadas, bloqueio vazio e seleção travada. Seleção individual/todas/nenhuma conferida no computador e celular com 20 empresas aptas, sem enviar e-mails reais.
