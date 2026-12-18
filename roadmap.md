@@ -1,4 +1,7 @@
 # Roadmap — Primeiro pacote financeiro
+## Seleção no envio de relatórios — 18/12
+- [x] Seleção individual e todas/nenhuma na confirmação, preservando o lote apto e as verificações de envio.
+- [x] Três testes aprovados: envio só das marcadas, bloqueio vazio e seleção travada. Seleção individual/todas/nenhuma conferida no computador e celular com 20 empresas aptas, sem enviar e-mails reais.
 ## Nova corretora — 17/12
 - [x] Cadastro compartilhado por código e nome, com 91 sugestões preservadas, separado dos acessos ao Portal.
 - [x] Botão “Nova corretora” no campo “Corretora”, código/nome obrigatórios, código repetido bloqueado no cliente e banco, seleção após salvar.
