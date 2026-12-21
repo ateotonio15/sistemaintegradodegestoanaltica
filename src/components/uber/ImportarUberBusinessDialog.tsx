@@ -165,6 +165,7 @@ export function ImportarUberBusinessDialog({ open, onOpenChange }: { open: boole
             {(erro || referencias.isError || historico.isError) && <p role="alert" className="text-destructive">{erro || "Não foi possível carregar os dados para conferência. Feche e tente novamente."}</p>}
             {resultado && <p role="status" className="font-medium">{resultado.importadas} importadas · {resultado.servicos_atualizados} serviços preenchidos · {resultado.ignoradas} IDs já existentes ignorados.</p>}
             {rows.length > 0 && <>
+              {arquivos.some(a => !a.viagens) && <p role="status" className="text-sm text-amber-600 dark:text-amber-400">Sem nenhuma corrida, só o cabeçalho: {arquivos.filter(a => !a.viagens).map(a => a.nome).join(", ")}. Gere esse relatório novamente no Uber.</p>}
               <div className="flex flex-wrap gap-x-6 gap-y-2 border-y py-3 text-sm" role="status">
                 <span><strong>{linhasLidas}</strong> linhas lidas</span><span><strong>{rows.length}</strong> viagens</span><span><strong>{jaExistem}</strong> já existem</span><span><strong>{rows.length - jaExistem}</strong> novas</span>
                 <span><strong>{rows.filter(r => r.atualizarServico).length}</strong> serviços ausentes</span>
