@@ -99,3 +99,19 @@ describe("lista fixa de responsáveis Uber", () => {
     expect(l.colaborador).toBe(""); expect(l.passageiro_id).toBeNull(); expect(l.responsavel).toBe("Jaina Oliveira");
   });
 });
+
+describe("Uber Business — arquivo sem corridas", () => {
+  const soCabecalho = csv.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const inicio = soCabecalho.findIndex(l => l.replace(/^"/, "").startsWith("Data da solicitação"));
+  const vazio = soCabecalho.slice(0, inicio + 1).join("\n") + "\n";
+  it("lê zero corridas de um relatório só com cabeçalho e avisa em vez de ficar em branco", async () => {
+    const { avisoSemCorridasUber } = await import("@/lib/uber-business-csv");
+    const r = lerUberCsv(vazio, "MARCIA.csv");
+    expect(r.viagens).toHaveLength(0);
+    expect(avisoSemCorridasUber([{ nome: "MARCIA.csv", viagens: 0 }], r.payments)).toContain("MARCIA.csv: o arquivo não tem nenhuma corrida");
+  });
+  it("não avisa quando algum arquivo tem corridas", async () => {
+    const { avisoSemCorridasUber } = await import("@/lib/uber-business-csv");
+    expect(avisoSemCorridasUber([{ nome: "a.csv", viagens: 0 }, { nome: "b.csv", viagens: 3 }])).toBe("");
+  });
+});

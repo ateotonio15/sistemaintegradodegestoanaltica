@@ -63,6 +63,14 @@ export function lerUberCsv(texto: string, arquivo: string) {
   });
   return { viagens, linhasLidas: rows.length, payments };
 }
+/** A report with only the header (or only payment lines) has nothing to import; say so instead of showing an empty screen. */
+export function avisoSemCorridasUber(arquivos: { nome: string; viagens: number }[], payments = 0) {
+  if (!arquivos.length || arquivos.some(a => a.viagens > 0)) return "";
+  const nomes = arquivos.map(a => a.nome).join(", ");
+  return payments > 0
+    ? `${nomes}: o arquivo só tem lançamentos de pagamento, nenhuma corrida para importar.`
+    : `${nomes}: o arquivo não tem nenhuma corrida, só o cabeçalho. Gere o relatório novamente no Uber, conferindo o período e a pessoa escolhidos.`;
+}
 export function agruparUber(viagens: ViagemUber[]) {
   const grupos = new Map<string, ViagemUber>();
   for (const v of viagens) {

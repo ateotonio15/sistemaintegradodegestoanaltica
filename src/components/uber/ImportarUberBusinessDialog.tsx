@@ -14,7 +14,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useUberPassageiros } from "@/hooks/useUberPassageiros";
 import { UBER_MOTIVOS } from "@/lib/uber-passageiros";
 import { UBER_FORMAS_PAGAMENTO } from "@/lib/uber-corrida-opcoes";
-import { agruparUber, conferirUber, lerUberCsv, pendenciasUber, RESPONSAVEIS_UBER, type LinhaUber, type ViagemUber } from "@/lib/uber-business-csv";
+import { agruparUber, conferirUber, lerUberCsv, avisoSemCorridasUber, pendenciasUber, RESPONSAVEIS_UBER, type LinhaUber, type ViagemUber } from "@/lib/uber-business-csv";
 import { backupUber, lerTodasCorridasUber } from "@/lib/uber-business-service";
 import { SeletorImportacaoUber } from "./SeletorImportacaoUber";
 import { toast } from "sonner";
@@ -106,6 +106,8 @@ export function ImportarUberBusinessDialog({ open, onOpenChange }: { open: boole
         if (n > 10000) throw new Error("Limite de 10.000 linhas por conferência. Divida os arquivos.");
         todas.push(...r.viagens); metas.push({ nome: file.name, viagens: agruparUber(r.viagens).length });
       }
+      const vazio = avisoSemCorridasUber(metas, p);
+      if (vazio) throw new Error(vazio);
       const ref = await referencias.refetch();
       if (!ref.data || ref.error) throw ref.error ?? new Error("Não foi possível conferir as corridas existentes.");
       if (versao !== ciclo.current) return;
