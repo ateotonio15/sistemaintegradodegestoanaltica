@@ -1,4 +1,8 @@
 # Roadmap — Primeiro pacote financeiro
+## Posições pessoais nas cartas — 21/12
+- [x] Proteger modelos por criador e preservar os existentes.
+- [x] Escolha com prévia e aplicação explícita na carta ou no lote.
+- [x] 14 testes aprovados; consulta e gravação autenticadas com proprietário conferido e tentativa de outro proprietário recusada. Prévia, voltar e aplicação no lote/carta conferidos no computador/celular com PDFs e modelo temporários removidos; nenhum PDF real assinado.
 ## Edição do e-mail em lote — 18/12
 - [x] Editor por empresa: texto só para o envio, destinatários/Cc salvos no relatório com confirmação explícita, sem mudar contatos, status ou seleção.
 - [x] 35 testes aprovados; edição, cancelamento, destinatário inválido, registro alterado e envio simulado conferidos. Computador/celular com salvamento interceptado, sem gravação nem envio reais; envio atualizado disponibilizado.

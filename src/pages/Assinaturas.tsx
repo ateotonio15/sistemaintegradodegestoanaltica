@@ -22,7 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { assinarPdf, nomeAssinado, RUBRICA_LARGURA } from "@/lib/assinatura-cartas";
 import { emParalelo, statusLote, ROTULO_STATUS_LOTE, posicoesParecidas, type StatusLote } from "@/lib/assinatura-lote";
-import { criarModelo, localizarAssinatura, ROTULO_CONFIANCA, type Localizacao, type ModeloPosicao, type PaginaTexto } from "@/lib/assinatura-localizar";
+import { aplicarModeloPosicao, criarModelo, localizarAssinatura, ROTULO_CONFIANCA, type Localizacao, type ModeloPosicao, type PaginaTexto } from "@/lib/assinatura-localizar";
 import { lerTextoPdf } from "@/lib/assinatura-pdf-texto";
 import { fundoTransparente } from "@/lib/assinatura-fundo";
 import { Sparkles } from "lucide-react";
@@ -229,7 +229,7 @@ const COR_CONF: Record<string, string> = {
 };
 const ROTULO_STATUS: Record<StatusCarta, string> = { pronta: "Pronta para assinar", revisao: "Precisa revisão", ajustada: "Ajuste salvo", erro_leitura: "Erro ao localizar" };
 
-function MiniPrevia({ carta, assinaturaUrl }: { carta: CartaAnalise; assinaturaUrl: string | null }) {
+function MiniPrevia({ carta, assinaturaUrl, destacarPosicao = false }: { carta: CartaAnalise; assinaturaUrl: string | null; destacarPosicao?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [prop, setProp] = useState(1.414);
   const loc = carta.rascunho ?? carta.loc;
@@ -259,6 +259,7 @@ function MiniPrevia({ carta, assinaturaUrl }: { carta: CartaAnalise; assinaturaU
   return (
     <div ref={caixa} className="relative w-full bg-white rounded overflow-hidden" style={{ aspectRatio: `1 / ${prop}` }}>
       <canvas ref={ref} className="w-full h-full" />
+      {destacarPosicao && <div aria-label="Posição da assinatura no modelo" className="absolute pointer-events-none border-2 border-dashed border-primary bg-primary/10 text-primary text-[9px] text-center" style={{ left: `${loc.x * 100}%`, top: `${loc.y * 100}%`, width: `${loc.largura * 100}%`, minHeight: "24px", transform: "translate(-50%, -50%)" }}>{!assinaturaUrl && "Assinatura"}</div>}
       {assinaturaUrl && carta.status !== "erro_leitura" && (
         <img src={assinaturaUrl} alt="" className="absolute pointer-events-none"
           style={{ left: `${loc.x * 100}%`, top: `${loc.y * 100}%`, width: `${loc.largura * 100}%`, transform: "translate(-50%, -50%)" }} />
@@ -352,7 +353,6 @@ function PreviaPosicao({ carta, assinaturaUrl, rubricaUrl, onAjustar }: {
 
 function AbaProcessar({ assinantes, onConcluido, reprocesso, onReprocessoFim }: { assinantes: Assinante[]; onConcluido: () => void; reprocesso: Reprocesso | null; onReprocessoFim: () => void }) {
   const { user } = useAuth();
-  const qc = useQueryClient();
   const ativos = assinantes.filter((a) => a.ativo && a.assinatura_path);
   const [assinanteId, setAssinanteId] = useState("");
   const [cartas, setCartas] = useState<CartaAnalise[]>([]);
@@ -362,6 +362,8 @@ function AbaProcessar({ assinantes, onConcluido, reprocesso, onReprocessoFim }: 
   const [progresso, setProgresso] = useState(0);
   const [resultado, setResultado] = useState<ArquivoProc[] | null>(null);
   const [nomeModelo, setNomeModelo] = useState("");
+  const [modeloEscolhido, setModeloEscolhido] = useState("");
+  const [previaModelo, setPreviaModelo] = useState(false);
   const [nomeLote, setNomeLote] = useState("");
   const assinante = ativos.find((a) => a.id === assinanteId) ?? null;
   const perfilNome = useQuery({
@@ -386,10 +388,21 @@ function AbaProcessar({ assinantes, onConcluido, reprocesso, onReprocessoFim }: 
   const assinaturaUrl = useImagem(assinante?.assinatura_path);
   const rubricaUrl = useImagem(assinante?.rubrica_path);
   const modelos = useQuery({
-    queryKey: ["assinatura-modelos"],
+    queryKey: ["assinatura-modelos", user?.id],
+    enabled: !!user?.id,
     queryFn: async () => {
-      const { data, error } = await supabase.from("assinatura_modelos").select("*").order("nome");
-      if (error) throw error; return (data ?? []) as unknown as ModeloPosicao[];
+      const lista: ModeloPosicao[] = [];
+      let ultimo = "";
+      while (true) {
+        let consulta = supabase.from("assinatura_modelos").select("*").eq("criado_por", user!.id).order("id").limit(500);
+        if (ultimo) consulta = consulta.gt("id", ultimo);
+        const { data, error } = await consulta;
+        if (error) throw error;
+        if (!data?.length) break;
+        lista.push(...data as unknown as ModeloPosicao[]);
+        ultimo = data[data.length - 1].id;
+      }
+      return lista.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     },
   });
 
@@ -438,22 +451,30 @@ function AbaProcessar({ assinantes, onConcluido, reprocesso, onReprocessoFim }: 
   const salvarModelo = async () => {
     if (!atual || !nomeModelo.trim() || !atual.paginas.length) return;
     const m = criarModelo(nomeModelo.trim(), atual.paginas, atual.rascunho ?? atual.loc);
-    const { error } = await supabase.from("assinatura_modelos").upsert({ ...m, atualizado_em: new Date().toISOString() } as any, { onConflict: "impressao" });
+    if (!user) return;
+    const { error } = await supabase.from("assinatura_modelos").upsert({ ...m, criado_por: user.id, atualizado_em: new Date().toISOString() } as any, { onConflict: "criado_por,impressao,nome" });
     if (error) return toast.error("Não foi possível salvar o modelo.", { description: error.message });
-    toast.success(`Posição salva no modelo "${m.nome}". Cartas parecidas usarão esta posição.`);
-    const lista = await qc.fetchQuery({ queryKey: ["assinatura-modelos"], queryFn: async () => {
-      const { data } = await supabase.from("assinatura_modelos").select("*").order("nome"); return (data ?? []) as unknown as ModeloPosicao[];
-    }, staleTime: 0 });
-    // Reaplica o modelo nas outras cartas do lote que ainda não foram ajustadas.
-    setCartas((cs) => cs.map((c, i) => {
-      if (i === sel || c.status === "ajustada" || !c.paginas.length) return c;
-      const loc = comLargura(localizarAssinatura(c.paginas, lista));
-      return { ...c, loc, status: loc.confianca === "baixa" ? "revisao" : "pronta" };
-    }));
+    toast.success(`Posição salva no modelo "${m.nome}". Visualize para aplicar nas demais cartas.`);
+    const recarga = await modelos.refetch();
+    const lista = recarga.data ?? [];
+    setModeloEscolhido(lista.find((salvo) => salvo.impressao === m.impressao && salvo.nome === m.nome)?.id ?? "");
     setNomeModelo("");
   };
 
   const locAtual = atual ? (atual.rascunho ?? atual.loc) : null;
+  const modeloSelecionado = modelos.data?.find((m) => m.id === modeloEscolhido);
+  const cartaModelo = atual && modeloSelecionado ? { ...atual, rascunho: undefined, loc: aplicarModeloPosicao(atual.paginas, modeloSelecionado), status: "pronta" as const } : null;
+  const aplicarModelo = (todas: boolean) => {
+    if (!modeloSelecionado) return;
+    setCartas((cs) => cs.map((c, i) => {
+      if ((!todas && i !== sel) || !c.paginas.length || c.status === "erro_leitura") return c;
+      const loc = aplicarModeloPosicao(c.paginas, modeloSelecionado);
+      return { ...c, loc, rascunho: undefined, status: "ajustada" };
+    }));
+    setResultado(null);
+    setPreviaModelo(false);
+    toast.success(todas ? "Modelo aplicado às cartas legíveis do lote. Confira as prévias antes de assinar." : "Modelo aplicado à carta selecionada.");
+  };
   const parecidas = locAtual && (atual?.status === "ajustada" || atual?.rascunho)
     ? cartas.filter((c, i) => i !== sel && c.status === "ajustada" && posicoesParecidas(c.loc, locAtual)).length : 0;
   const aptas = cartas.filter((c) => c.status === "pronta" || c.status === "ajustada");
@@ -607,6 +628,17 @@ function AbaProcessar({ assinantes, onConcluido, reprocesso, onReprocessoFim }: 
         <CardContent className="space-y-4">
           {atual ? (
             <>
+              <div className="max-w-[520px] rounded-xl border bg-muted/20 p-3 space-y-2">
+                <Label htmlFor="modelo-posicao">Minhas posições salvas</Label>
+                <p className="text-xs text-muted-foreground">Somente seus modelos aparecem aqui. Visualize antes de aplicar.</p>
+                <Select value={modeloEscolhido} onValueChange={setModeloEscolhido} disabled={modelos.isLoading || processando}>
+                  <SelectTrigger id="modelo-posicao"><SelectValue placeholder="Selecione um modelo de posição" /></SelectTrigger>
+                  <SelectContent>{modelos.data?.map((m) => <SelectItem key={m.id} value={m.id!}>{m.nome}</SelectItem>)}</SelectContent>
+                </Select>
+                {modelos.isError ? <p role="alert" className="text-xs text-destructive">Não foi possível carregar suas posições. <button onClick={() => modelos.refetch()} className="underline">Tentar novamente</button></p> : !modelos.isLoading && !modelos.data?.length && <p className="text-xs text-muted-foreground">Você ainda não tem posições salvas.</p>}
+                <Button size="sm" variant="outline" disabled={!cartaModelo || !atual.paginas.length || processando} onClick={() => setPreviaModelo(true)}><Eye className="mr-2 h-4 w-4" />Visualizar posição</Button>
+                {atual.loc.origem === "modelo" && <p className="text-xs text-primary">Modelo aplicado: {modelos.data?.find((m) => m.id === atual.loc.modeloId)?.nome ?? "modelo salvo"}.</p>}
+              </div>
               <PreviaPosicao carta={atual} assinaturaUrl={assinaturaUrl} rubricaUrl={rubricaUrl} onAjustar={ajustar} />
               <div className="flex gap-2 max-w-[520px]">
                 <Button onClick={salvarAjuste} disabled={!atual.rascunho}>Salvar ajuste</Button>
@@ -628,6 +660,21 @@ function AbaProcessar({ assinantes, onConcluido, reprocesso, onReprocessoFim }: 
           ) : <p className="text-sm text-muted-foreground py-10 text-center">Selecione as cartas para ver a prévia.</p>}
         </CardContent>
       </Card>
+      <Dialog open={previaModelo && !!cartaModelo} onOpenChange={setPreviaModelo}>
+        <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Prévia da posição — {modeloSelecionado?.nome}</DialogTitle></DialogHeader>
+          {cartaModelo && <>
+            <p className="text-sm text-muted-foreground">{atual.arquivo.name} · Página {cartaModelo.loc.pagina}. A prévia não altera as cartas.</p>
+            <div className="mx-auto w-full max-w-[300px]"><MiniPrevia carta={cartaModelo} assinaturaUrl={assinaturaUrl} destacarPosicao /></div>
+            <p className="text-xs text-muted-foreground">Ao aplicar no lote, a posição será calculada em cada carta pela referência do modelo. Cartas com erro de leitura não serão alteradas. Confira todas antes de assinar.</p>
+            <DialogFooter className="flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setPreviaModelo(false)}>Voltar</Button>
+              <Button variant="outline" onClick={() => aplicarModelo(false)} disabled={processando}>Aplicar nesta carta</Button>
+              <Button onClick={() => aplicarModelo(true)} disabled={processando}>Aplicar em todas as cartas</Button>
+            </DialogFooter>
+          </>}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

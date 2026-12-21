@@ -1135,6 +1135,13 @@
       "when": 1797527138151,
       "tag": "0161_catalogo_corretoras",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1797865569763,
+      "tag": "0162_assinatura_modelos_por_usuario",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,7 @@ export interface PaginaTexto { linhas: LinhaTexto[] }
 
 export interface ModeloPosicao {
   id?: string;
+  criado_por?: string;
   nome: string;
   impressao: string;
   referencia: string | null;
@@ -76,11 +77,8 @@ function acimaDe(l: LinhaTexto, largura: number, mSup: number, mInf: number, dx 
   return { x, y };
 }
 
-export function localizarAssinatura(paginas: PaginaTexto[], modelos: ModeloPosicao[] = []): Localizacao {
-  const total = Math.max(1, paginas.length);
-  const imp = impressaoDigital(paginas);
-  const modelo = modelos.find((m) => m.impressao === imp);
-  if (modelo) {
+export function aplicarModeloPosicao(paginas: PaginaTexto[], modelo: ModeloPosicao): Localizacao {
+    const total = Math.max(1, paginas.length);
     const mSup = Number(modelo.margem_superior), mInf = Number(modelo.margem_inferior), larg = Number(modelo.largura);
     const linha = modelo.referencia ? acharLinha(paginas, modelo.referencia, true) : null;
     if (linha) {
@@ -89,7 +87,13 @@ export function localizarAssinatura(paginas: PaginaTexto[], modelos: ModeloPosic
     }
     const pag = modelo.pagina === "ultima" ? total : limitar(Number(modelo.pagina) || total, 1, total);
     return { pagina: pag, x: Number(modelo.pos_x), y: Number(modelo.pos_y), largura: larg, referencia: modelo.referencia, confianca: modelo.referencia ? "media" : "alta", origem: "modelo", margem_superior: mSup, margem_inferior: mInf, modeloId: modelo.id };
-  }
+}
+
+export function localizarAssinatura(paginas: PaginaTexto[], modelos: ModeloPosicao[] = []): Localizacao {
+  const total = Math.max(1, paginas.length);
+  const imp = impressaoDigital(paginas);
+  const modelo = modelos.find((m) => m.impressao === imp);
+  if (modelo) return aplicarModeloPosicao(paginas, modelo);
   for (const ref of REFERENCIAS) {
     const linha = acharLinha(paginas, ref.termo, true);
     if (linha) {

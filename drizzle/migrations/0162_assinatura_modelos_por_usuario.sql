@@ -1,0 +1,4 @@
+DROP POLICY assinatura_modelos_acesso ON public.assinatura_modelos;
+CREATE POLICY assinatura_modelos_proprios ON public.assinatura_modelos FOR ALL TO authenticated USING (criado_por = (select auth.uid()) AND (public.has_role((select auth.uid()),'admin') OR public.has_role((select auth.uid()),'comum'))) WITH CHECK (criado_por = (select auth.uid()) AND (public.has_role((select auth.uid()),'admin') OR public.has_role((select auth.uid()),'comum')));
+DROP INDEX public.assinatura_modelos_impressao_idx;
+CREATE UNIQUE INDEX assinatura_modelos_usuario_impressao_nome_idx ON public.assinatura_modelos(criado_por, impressao, nome);
