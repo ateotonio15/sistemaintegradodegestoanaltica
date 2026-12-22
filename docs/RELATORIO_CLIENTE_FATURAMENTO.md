@@ -12,7 +12,7 @@
 - Transformador puro: `src/lib/relatorio-cliente.ts`, entrada bytes XLSX, saída bytes + nome, competência, totais original/tratado e quantidade de mensalidades.
 - Valores são conciliados em centavos antes de armazenar o resultado. Divergência bloqueia com “Inclusão, abatimento ou exclusão não se anulam: diferença de R$ X”.
 - Saída: `RELATORIO BENEFICIARIOS` e `RESUMO`, beneficiários e resumo tratados conforme as regras solicitadas, sem modificar os bytes originais.
-- Cabeçalhos por nome normalizado; aceita Família/Matrícula, Módulo/Plano, Contrato/Contr, cd_pagador/CNPJ e variantes solicitadas.
+- Cabeçalhos por nome normalizado; aceita Família/Matrícula, Módulo/Plano, Contrato/Contr e Cod Pagador/cd_pagador/CNPJ (sem diferenciar maiúsculas, acentos ou espaços extras). A mesma identificação do CNPJ é usada no Financeiro, na Central e na formatação/adição de exclusões; o formato dos relatórios permanece inalterado.
 - Nome: `FATURAMENTO <duas primeiras palavras do pagador mais frequente> - <MÊS><ANO>.xlsx`; competência mais recente do relatório tratado.
 
 ## Persistência

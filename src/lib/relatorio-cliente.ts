@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { COLUNAS_CNPJ_PAGADOR, ehColunaCnpjPagador } from './excel-coluna-pagador';
 
 export const ORIGEM_RELATORIO_CLIENTE = 'Relatório do cliente (gerado)';
 export const normalizar = (v: unknown): string => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\s]+/g, ' ').trim();
@@ -107,7 +108,8 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
   const pagador = coluna(t.headers, ['Pagador', 'Nome Pagador', 'Nome do Pagador']);
   const contrato = coluna(t.headers, ['Contrato', 'Contr', 'cd_contrato', 'Código Contrato']);
   const comp = coluna(t.headers, ['Competência']);
-  const cnpj = coluna(t.headers, ['cd_pagador', 'CNPJ']);
+  const cnpj = t.headers.findIndex(ehColunaCnpjPagador);
+  if (cnpj < 0) throw new Error(`Coluna obrigatória ausente: ${COLUNAS_CNPJ_PAGADOR.join(' / ')}`);
   const cpf = coluna(t.headers, ['CPF', 'cd_beneficiario', 'Código Beneficiário'], false);
   const cart = coluna(t.headers, ['Carteirinha'], false);
   const juntarRetroativas = (lista: unknown[][]) => {

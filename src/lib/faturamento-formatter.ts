@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { ehColunaCnpjPagador } from "./excel-coluna-pagador";
 
 export type ModoFaturamento = "prorata" | "nao_prorata";
 
@@ -198,7 +199,7 @@ export async function formatarFaturamentoExcel(
   const iBenef = colIdx("Beneficiário");
   const iTipo = colIdx("Tipo Cobrança");
   const iValor = colIdx("Valor");
-  const iCNPJ = colIdx("CNPJ");
+  const iCNPJ = headers.findIndex(ehColunaCnpjPagador);
   const iPag = colIdx("Pagador");
   const iPlano = colIdx("Plano");
   const iFx = colIdx("Fx Etária");
@@ -395,7 +396,7 @@ export async function formatarFaturamentoExcel(
   });
 
   // CNPJ column as text format
-  const iCNPJOut = finalHeaders.findIndex((h) => headerKey(h) === "cnpj");
+  const iCNPJOut = finalHeaders.findIndex(ehColunaCnpjPagador);
   if (iCNPJOut >= 0) {
     wsOut.getColumn(iCNPJOut + 1).numFmt = "@";
   }

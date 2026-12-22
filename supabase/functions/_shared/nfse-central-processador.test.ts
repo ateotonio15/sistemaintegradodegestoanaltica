@@ -2,11 +2,28 @@
 // Executa os parsers reais do SIGA (pacote gerado) sem navegador nem tela aberta.
 import { assertEquals, assert } from "jsr:@std/assert@1";
 import { z } from "npm:zod@3";
+import ExcelJS from "npm:exceljs@4.4.0";
 import { processarRecebimento, chaveEntrada, type Adaptador, type Recebimento } from "./nfse-central-processador.ts";
 import { resolverDestino } from "./nfse-central-regras.ts";
 import { CHAVE_FICTICIA, PRESTADOR_FICTICIO, CNPJ_FICTICIO, pdfFicticio, pdfIlegivel, pdfSoInclusaoFicticio, planilhaFicticia, pdfAdesaoFicticio, planilhaAdesaoFicticia, relatorioClienteFicticio } from "./nfse-central-fixtures.ts";
 
 const MOV = { id: "mov-1", empresa_id: "emp-1" };
+
+Deno.test("Central lê aliases do CNPJ no pacote do servidor, com relatório ou original", async () => {
+  for (const alias of ["Cod Pagador", "cd_pagador", "CNPJ", "  CÓD   pAgAdOr  "]) {
+    for (const relatorio of [true, false]) {
+      const w = new ExcelJS.Workbook();
+      const ws = w.addWorksheet(relatorio ? "RELATORIO BENEFICIARIOS" : "Detalhes");
+      ws.addRow(["Beneficiário", alias, relatorio ? "Módulo" : "Plano", "Tipo Cobrança", "Pagador", "Valor"]);
+      for (let i = 0; i < 10; i++) ws.addRow([`Pessoa ${i}`, CNPJ_FICTICIO, "Enfermaria", "Mensalidade", "EMPRESA FICTICIA LTDA", 100]);
+      const xls = new Uint8Array(await w.xlsx.writeBuffer() as ArrayBuffer).buffer as ArrayBuffer;
+      const f = fake({ pdf: pdfFicticio(), xls, origens: [relatorio ? "Relatório do cliente (gerado)" : "normal"] });
+      assertEquals((await processarRecebimento(rec({ homologacao: true }), f.ad)).estado, "aprovado_aguardando_liberacao");
+      assertEquals(valores(f.salvos.at(-1)!), [100000, 100000, 0]);
+      assertEquals(f.vinculos.length, 0);
+    }
+  }
+});
 
 Deno.test("adesão explícita compara total sem recalcular 7 x preço arredondado", async () => {
   const f = fake({ pdf: pdfAdesaoFicticio(), xls: await planilhaAdesaoFicticia() });

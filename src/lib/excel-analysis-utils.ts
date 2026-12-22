@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { COLUNAS_CNPJ_PAGADOR, ehColunaCnpjPagador } from "./excel-coluna-pagador";
 import { compactarXlsx } from "./xlsx-compactar";
 import { getForceGroupByNamePatterns } from "@/lib/regras-empresariais";
 import { somarTotalFaturamento } from "@/lib/faturamento-totais";
@@ -215,7 +216,7 @@ const COL_TIPO_COBRANCA = [
   "tipo movimento",
 ];
 const COL_VALOR = ["valor", "mensalidade", "valor mensalidade", "vlr", "preco", "valor total"];
-const COL_CNPJ = ["cnpj", "cnpj pagador", "cnpj do pagador", "cnpj empresa"];
+const COL_CNPJ = [...COLUNAS_CNPJ_PAGADOR, "cnpj pagador", "cnpj do pagador", "cnpj empresa"];
 const COL_PAGADOR = ["subestipulante", "sub estipulante", "sub-estipulante", "pagador", "nome pagador", "nome do pagador", "razao social", "razão social", "empresa", "contratante", "nome empresa", "nome da empresa"];
 const COL_FAIXA_ETARIA = ["fx etaria", "fx etária", "faixa etaria", "faixa etária", "grupo faixa etaria", "grupo faixa etária"];
 const COL_DATA_ADESAO = ["dt adesao", "data adesao", "data de adesao", "adesao", "inclusao em", "data inclusao"];
@@ -317,6 +318,7 @@ function findColumnIndex(header: unknown[], aliases: string[]): number {
   for (let i = 0; i < header.length; i++) {
     const h = norm(header[i]);
     if (!h) continue;
+    if (aliases === COL_CNPJ && ehColunaCnpjPagador(h)) return i;
     for (const alias of aliases) {
       const aliasNorm = norm(alias);
       const hMatch = normMatch(h);
@@ -2159,7 +2161,7 @@ function analisarResumoRetroativoPorCompetencia(wb: ExcelJS.Workbook): AnalisePo
     const achados = new Set<string>();
     wb.worksheets.filter((w) => w !== ws).forEach((w) => {
       const hdr = (w.getRow(1).values as unknown[]).slice(1).map((c) => norm(cellToText(c)));
-      const ci = hdr.findIndex((h) => h === "cnpj");
+      const ci = hdr.findIndex(ehColunaCnpjPagador);
       if (ci < 0) return;
       w.eachRow({ includeEmpty: false }, (row, n) => {
         if (n === 1) return;
@@ -3619,7 +3621,7 @@ export function analisarRelatorioCliente(wb: ExcelJS.Workbook): AnalisePorCnpj[]
   const h = linhas[hi].map((c) => norm(c));
   const col = (...n: string[]) => h.findIndex((c) => n.includes(c));
   const iTipo = col("tipo cobranca"), iValor = col("valor"), iMod = col("modulo", "plano");
-  const iCnpj = col("cd_pagador", "cnpj"), iPag = col("pagador");
+  const iCnpj = h.findIndex(ehColunaCnpjPagador), iPag = col("pagador");
   const num = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0);
   const r2 = (n: number) => Math.round(n * 100) / 100;
   // Códigos de pagador sem sufixo fiscal (ex.: 35191350000000) não

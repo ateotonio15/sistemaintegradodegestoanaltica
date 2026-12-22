@@ -1,3 +1,9 @@
+# Compatibilidade da coluna do pagador
+- [x] Aceitar Cod Pagador, cd_pagador e CNPJ na geração manual/integração, Financeiro individual/lote, Central, formatação e adição de exclusões, preservando o formato dos relatórios.
+- [x] 89 testes de Excel e 49 testes do processador da Central aprovados; pacotes do servidor atualizados e conferidos.
+- [x] Três funções afetadas disponibilizadas; sem gravação de relatórios reais ou mudança de registros já concluídos.
+- Testes adicionais encontraram duas falhas de retroativos (MITSUBA/NAVEGAM), reproduzidas também com o código anterior; cálculos mantidos fora do escopo desta mudança de cabeçalho.
+
 # Roadmap — Primeiro pacote financeiro
 ## Posições pessoais nas cartas — 21/12
 - [x] Proteger modelos por criador e preservar os existentes.

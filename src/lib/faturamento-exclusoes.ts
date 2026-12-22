@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { ehColunaCnpjPagador } from "./excel-coluna-pagador";
 
 /**
  * Normaliza cabeçalhos para comparação (case/acentos/espaços/underline/hífen).
@@ -64,7 +65,7 @@ function pickFromExcl(
   linhaExc: unknown[],
   normExcMap: Map<string, number>,
 ): unknown {
-  const brutoKey = normHeader(brutoHeader);
+  const brutoKey = ehColunaCnpjPagador(brutoHeader) ? "cnpj" : normHeader(brutoHeader);
   const candidatos = BRUTO_FROM_EXCL[brutoKey] ?? [brutoKey];
   for (const c of candidatos) {
     const idx = normExcMap.get(normHeader(c));
@@ -208,7 +209,7 @@ export function detectarCnpjsDePeriodo(brutoBuf: ArrayBuffer): CnpjPeriodoSuspei
   const aoa = sheetToAOA(wb.Sheets[name]);
   if (!aoa.length) return [];
   const headers = (aoa[0] as unknown[]).map((h) => String(h ?? ""));
-  const idxCnpj = headers.findIndex((h) => normHeader(h) === "cnpj");
+  const idxCnpj = headers.findIndex(ehColunaCnpjPagador);
   const idxComp = headers.findIndex((h) => /^compet/.test(normHeader(h)));
   const idxPag = headers.findIndex((h) => normHeader(h) === "pagador");
   if (idxCnpj < 0 || idxComp < 0) return [];
@@ -300,7 +301,7 @@ export async function adicionarExclusoesAoBruto(
   const idxComp = headersBruto.findIndex((h) => /^compet/.test(normHeader(h)));
   const idxFx = findBrutoIdx("fx etaria");
   const idxPagador = findBrutoIdx("pagador");
-  const idxCnpj = findBrutoIdx("cnpj");
+  const idxCnpj = headersBruto.findIndex(ehColunaCnpjPagador);
   const idxPlano = findBrutoIdx("plano");
 
   // Normaliza a coluna Plano no bruto (in-place na AOA)

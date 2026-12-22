@@ -4,6 +4,13 @@
 // src/lib/excel-analysis-utils.ts
 import ExcelJS from "npm:exceljs@4.4.0";
 
+// src/lib/excel-coluna-pagador.ts
+var COLUNAS_CNPJ_PAGADOR = ["Cod Pagador", "cd_pagador", "CNPJ"];
+function ehColunaCnpjPagador(valor) {
+  const chave = String(valor ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[_\s]+/g, "");
+  return chave === "codpagador" || chave === "cdpagador" || chave === "cnpj";
+}
+
 // ../persist/node_modules/fflate/esm/browser.js
 var u8 = Uint8Array;
 var u16 = Uint16Array;
@@ -1648,7 +1655,7 @@ var COL_TIPO_COBRANCA = [
   "tipo movimento"
 ];
 var COL_VALOR = ["valor", "mensalidade", "valor mensalidade", "vlr", "preco", "valor total"];
-var COL_CNPJ = ["cnpj", "cnpj pagador", "cnpj do pagador", "cnpj empresa"];
+var COL_CNPJ = [...COLUNAS_CNPJ_PAGADOR, "cnpj pagador", "cnpj do pagador", "cnpj empresa"];
 var COL_PAGADOR = ["subestipulante", "sub estipulante", "sub-estipulante", "pagador", "nome pagador", "nome do pagador", "razao social", "raz\xE3o social", "empresa", "contratante", "nome empresa", "nome da empresa"];
 var COL_FAIXA_ETARIA = ["fx etaria", "fx et\xE1ria", "faixa etaria", "faixa et\xE1ria", "grupo faixa etaria", "grupo faixa et\xE1ria"];
 function normMatch(s) {
@@ -1706,6 +1713,7 @@ function findColumnIndex(header, aliases) {
   for (let i = 0; i < header.length; i++) {
     const h = norm(header[i]);
     if (!h) continue;
+    if (aliases === COL_CNPJ && ehColunaCnpjPagador(h)) return i;
     for (const alias of aliases) {
       const aliasNorm = norm(alias);
       const hMatch = normMatch(h);
@@ -2785,7 +2793,7 @@ function analisarResumoRetroativoPorCompetencia(wb) {
     const achados = /* @__PURE__ */ new Set();
     wb.worksheets.filter((w) => w !== ws).forEach((w) => {
       const hdr = w.getRow(1).values.slice(1).map((c2) => norm(cellToText(c2)));
-      const ci = hdr.findIndex((h) => h === "cnpj");
+      const ci = hdr.findIndex(ehColunaCnpjPagador);
       if (ci < 0) return;
       w.eachRow({ includeEmpty: false }, (row, n) => {
         if (n === 1) return;
@@ -3909,7 +3917,7 @@ function analisarRelatorioCliente(wb) {
   const h = linhas[hi].map((c2) => norm(c2));
   const col = (...n) => h.findIndex((c2) => n.includes(c2));
   const iTipo = col("tipo cobranca"), iValor = col("valor"), iMod = col("modulo", "plano");
-  const iCnpj = col("cd_pagador", "cnpj"), iPag = col("pagador");
+  const iCnpj = h.findIndex(ehColunaCnpjPagador), iPag = col("pagador");
   const num = (v) => typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0;
   const r2 = (n) => Math.round(n * 100) / 100;
   const semCnpj = (c2) => !c2 || c2.length !== 14 || /0{6,}$/.test(c2);

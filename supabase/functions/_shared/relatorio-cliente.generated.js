@@ -2,6 +2,15 @@
 
 // src/lib/relatorio-cliente.ts
 import ExcelJS from "npm:exceljs@4.4.0";
+
+// src/lib/excel-coluna-pagador.ts
+var COLUNAS_CNPJ_PAGADOR = ["Cod Pagador", "cd_pagador", "CNPJ"];
+function ehColunaCnpjPagador(valor) {
+  const chave = String(valor ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[_\s]+/g, "");
+  return chave === "codpagador" || chave === "cdpagador" || chave === "cnpj";
+}
+
+// src/lib/relatorio-cliente.ts
 var ORIGEM_RELATORIO_CLIENTE = "Relat\xF3rio do cliente (gerado)";
 var normalizar = (v) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[_\s]+/g, " ").trim();
 var ehNaoProRata = (tipo) => normalizar(tipo) === "nao-prorata";
@@ -116,7 +125,8 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
   const pagador = coluna(t.headers, ["Pagador", "Nome Pagador", "Nome do Pagador"]);
   const contrato = coluna(t.headers, ["Contrato", "Contr", "cd_contrato", "C\xF3digo Contrato"]);
   const comp = coluna(t.headers, ["Compet\xEAncia"]);
-  const cnpj = coluna(t.headers, ["cd_pagador", "CNPJ"]);
+  const cnpj = t.headers.findIndex(ehColunaCnpjPagador);
+  if (cnpj < 0) throw new Error(`Coluna obrigat\xF3ria ausente: ${COLUNAS_CNPJ_PAGADOR.join(" / ")}`);
   const cpf = coluna(t.headers, ["CPF", "cd_beneficiario", "C\xF3digo Benefici\xE1rio"], false);
   const cart = coluna(t.headers, ["Carteirinha"], false);
   const juntarRetroativas = (lista) => {
