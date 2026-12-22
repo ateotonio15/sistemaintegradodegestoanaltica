@@ -1,3 +1,8 @@
+# Desempenho do relatório do cliente — 22/12
+- [x] Medir o anexo real MENSALIDADE_793410_detalhes.xlsx do contrato 1550 sem gravar: 3.300 mensalidades, total R$ 877.114,63 conciliado e 17–23 s na versão anterior.
+- [x] Aplicar a mesma formatação por coluna durante a montagem, sem estilizar novamente todas as células; preservar valores, totais, validações e aparência, inclusive fora das linhas do relatório.
+- [x] Pacote final em 0,763 s no Deno, cerca de 18 MB menos memória final na comparação equivalente, 72.948 células idênticas e teste de 5.000 linhas em 1,52 s; 95 testes aprovados e duas funções disponibilizadas, sem salvar anexos de teste.
+
 # Compatibilidade da coluna do pagador
 - [x] Aceitar Cod Pagador, cd_pagador e CNPJ na geração manual/integração, Financeiro individual/lote, Central, formatação e adição de exclusões, preservando o formato dos relatórios.
 - [x] 89 testes de Excel e 49 testes do processador da Central aprovados; pacotes do servidor atualizados e conferidos.

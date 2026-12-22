@@ -75,19 +75,37 @@ function competencia(v: unknown): string {
   if (!c || Number(c.slice(5)) < 1 || Number(c.slice(5)) > 12) throw new Error(`Competência inválida: ${t}`);
   return c;
 }
-function formatar(ws: ExcelJS.Worksheet, valueCols: number[], qtd: number, last: number) {
+const FONTE_RELATORIO = { name: 'Arial', size: 8 } as const;
+const BORDA_RELATORIO = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } } as const;
+
+// Define os estilos antes das linhas: as células já nascem formatadas, sem um
+// segundo percurso custoso por todo o relatório depois que ele está montado.
+function prepararFormatacao(ws: ExcelJS.Worksheet, colunas: number, valueCols: number[], qtd: number, textCols: number[] = []) {
   ws.views = [{ showGridLines: false }];
-  for (let r = 1; r <= last; r++) {
-    const row = ws.getRow(r); row.height = 15;
-    for (let c = 1; c <= ws.columnCount; c++) {
-      const cell = row.getCell(c); cell.font = { name: 'Arial', size: 8, bold: r === 1 || cell.font?.bold };
-      cell.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
-      if (r === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBFBFBF' } };
-      else if (valueCols.includes(c - 1)) cell.numFmt = '#,##0.00';
-      else if (c - 1 === qtd) cell.numFmt = '0';
-    }
+  ws.properties.defaultRowHeight = 15;
+  for (let c = 1; c <= colunas; c++) {
+    const indice = c - 1;
+    const numFmt = textCols.includes(indice) ? '@' : valueCols.includes(indice) ? '#,##0.00' : indice === qtd ? '0' : undefined;
+    ws.getColumn(c).style = { font: FONTE_RELATORIO, border: BORDA_RELATORIO, ...(numFmt ? { numFmt } : {}) };
   }
-  ws.columns.forEach(c => { let width = 8; c.eachCell({ includeEmpty: false }, cell => { width = Math.max(width, texto(cell.value instanceof Date ? cell.value.toISOString().slice(0,10) : cell.value).length + 2); }); c.width = width; });
+}
+
+function formatar(ws: ExcelJS.Worksheet, textCols: number[] = []) {
+  const cabecalho = ws.getRow(1);
+  cabecalho.eachCell({ includeEmpty: true }, cell => {
+    cell.font = { ...FONTE_RELATORIO, bold: true };
+    cell.border = BORDA_RELATORIO;
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBFBFBF' } };
+    if (!textCols.includes(Number(cell.col) - 1)) delete cell.style.numFmt;
+  });
+  ws.columns.forEach(c => {
+    // As células já herdaram o estilo. Mantenha fora do relatório somente o
+    // formato textual da coluna do CNPJ, como na implementação anterior.
+    c.style = textCols.includes(c.number - 1) ? { numFmt: '@' } : {};
+    let width = 8;
+    c.eachCell({ includeEmpty: false }, cell => { width = Math.max(width, texto(cell.value instanceof Date ? cell.value.toISOString().slice(0,10) : cell.value).length + 2); });
+    c.width = width;
+  });
 }
 
 const MESES = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -172,10 +190,11 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
   const oldQtd = coluna(t.headers, ['QTD'],false);
   const indices = t.headers.map((_,i)=>i).filter(i => !(removeRescisao && i === rescisao) && i !== oldQtd);
   const headers = indices.map(i => t.headers[i]); const vi = indices.indexOf(valor); headers.splice(vi+1,0,'QTD');
+  const cnpjSaida = indices.indexOf(cnpj) + (indices.indexOf(cnpj) > vi ? 1 : 0);
+  prepararFormatacao(out, headers.length, [vi], vi + 1, [cnpjSaida]);
   out.addRow(headers);
   rows.forEach(r => { const a = indices.map(i => i === valor ? Number(r[i])/100 : r[i]); a.splice(vi+1,0,1); out.addRow(a as ExcelJS.CellValue[]); });
-  out.getColumn(indices.indexOf(cnpj)+1+(indices.indexOf(cnpj)>vi ? 1:0)).numFmt = '@';
-  formatar(out,[vi],vi+1,out.rowCount);
+  formatar(out, [cnpjSaida]);
   const rh = [...s.headers]; const agrup = coluna(rh,['Agrupamento']), grupo = coluna(rh,['Grupo']);
   let qi = coluna(rh,['Qtd. Vidas','QTD']), vt = coluna(rh,['Valor Total','Valor']);
   let vm = coluna(rh,['Valor Mensalidade'],false);
@@ -205,8 +224,10 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
   const tipos = new Map(rows.map(r => [normalizar(texto(r[tipo])),texto(r[tipo])]));
   tipos.forEach((label,key) => { if(['mensalidade','inclusao','abatimento','exclusao'].includes(key) || presentes.has(key)) return; const r: unknown[] = Array(rh.length).fill(''); r[agrup]='Por Tipo de Cobrança'; r[grupo]=label; calcular(r,'por tipo de cobranca',key); if(Number(r[qi])>0) sr.push(r); });
   const geral: unknown[] = Array(rh.length).fill(''); geral[agrup]='Total Geral'; geral[qi]=mens.length; geral[vt]=total/100;
-  const rs = wb.addWorksheet('RESUMO'); rs.addRow(rh); sr.forEach(r=>rs.addRow(r as ExcelJS.CellValue[])); rs.addRow(geral as ExcelJS.CellValue[]).font={bold:true};
-  formatar(rs,[vt,vm],qi,rs.rowCount);
+  const rs = wb.addWorksheet('RESUMO');
+  prepararFormatacao(rs, rh.length, [vt, vm], qi);
+  rs.addRow(rh); sr.forEach(r=>rs.addRow(r as ExcelJS.CellValue[])); rs.addRow(geral as ExcelJS.CellValue[]).font={...FONTE_RELATORIO,bold:true};
+  formatar(rs);
   const footer = rs.getRow(rs.rowCount+3); footer.getCell(1).value=`Contrato: ${numeroContrato}`; footer.font={name:'Arial',size:8,bold:true}; footer.height=15;
   const nome = nomeArquivo(principal, mes);
   return { bytes:new Uint8Array(await wb.xlsx.writeBuffer()), nome,totalOriginal:original/100,totalRelatorio:total/100,quantidadeMensalidade:mens.length,competencia:mes };
@@ -259,12 +280,14 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
     const oldQtd = coluna(t.headers, ['QTD'],false);
     const indices = t.headers.map((_,i)=>i).filter(i => !(removeRescisao && i === rescisao) && i !== oldQtd);
     const headers = indices.map(i => t.headers[i]); const vi = indices.indexOf(valor); headers.splice(vi+1,0,'QTD');
+    const cnpjSaida = indices.indexOf(cnpj) + (indices.indexOf(cnpj) > vi ? 1 : 0);
+    prepararFormatacao(out, headers.length, [vi], vi + 1, [cnpjSaida]);
     out.addRow(headers);
     linhas.forEach(r => { const a = indices.map(i => i === valor ? Number(r[i])/100 : r[i]); a.splice(vi+1,0,1); out.addRow(a as ExcelJS.CellValue[]); });
-    out.getColumn(indices.indexOf(cnpj)+1+(indices.indexOf(cnpj)>vi ? 1:0)).numFmt = '@';
-    formatar(out,[vi],vi+1,out.rowCount);
+    formatar(out, [cnpjSaida]);
     const mens = linhas.filter(r => ehTipo(r,'mensalidade'));
     const rs = wb.addWorksheet('RESUMO');
+    prepararFormatacao(rs, 5, [3, 4], 2);
     rs.addRow(['Agrupamento','Grupo','Qtd. Vidas','Valor Mensalidade','Valor Total']);
     const modulos = new Map<string,string>(); mens.forEach(r => { const k = normalizar(texto(r[modulo])); if(!modulos.has(k)) modulos.set(k, texto(r[modulo])); });
     modulos.forEach((label,k) => {
@@ -277,8 +300,8 @@ export async function gerarRelatorioCliente(bytes: Uint8Array, modo: ModoRelator
     if (taxa) ['Taxa de Adesão','Bonificação'].forEach(l => { if (linhas.some(r => normalizar(texto(r[tipo])) === normalizar(l))) tipos.set(normalizar(l), l); });
     linhas.forEach(r => { const k = normalizar(texto(r[tipo])); if(k!=='mensalidade' && !tipos.has(k)) tipos.set(k, texto(r[tipo])); });
     tipos.forEach((label,k) => { const f = linhas.filter(r => normalizar(texto(r[tipo])) === k); rs.addRow(['Por Tipo de Cobrança',label,k === 'cobranca retroativa' ? retroativas.quantidadeOriginal : f.length,'',f.reduce((a,r)=>a+Number(r[valor]),0)/100]); });
-    rs.addRow(['Total Geral','',mens.length,'',total/100]).font={bold:true};
-    formatar(rs,[3,4],2,rs.rowCount);
+    rs.addRow(['Total Geral','',mens.length,'',total/100]).font={...FONTE_RELATORIO,bold:true};
+    formatar(rs);
     const footer = rs.getRow(rs.rowCount+3); footer.getCell(1).value=`Contrato: ${numeroContrato}`; footer.font={name:'Arial',size:8,bold:true}; footer.height=15;
     return { bytes:new Uint8Array(await wb.xlsx.writeBuffer()), nome:nomeArquivo(principal,mes),totalOriginal:original/100,totalRelatorio:total/100,quantidadeMensalidade:mens.length,competencia:mes };
   }

@@ -86,21 +86,27 @@ function competencia(v) {
   if (!c || Number(c.slice(5)) < 1 || Number(c.slice(5)) > 12) throw new Error(`Compet\xEAncia inv\xE1lida: ${t}`);
   return c;
 }
-function formatar(ws, valueCols, qtd, last) {
+var FONTE_RELATORIO = { name: "Arial", size: 8 };
+var BORDA_RELATORIO = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } };
+function prepararFormatacao(ws, colunas, valueCols, qtd, textCols = []) {
   ws.views = [{ showGridLines: false }];
-  for (let r = 1; r <= last; r++) {
-    const row = ws.getRow(r);
-    row.height = 15;
-    for (let c = 1; c <= ws.columnCount; c++) {
-      const cell = row.getCell(c);
-      cell.font = { name: "Arial", size: 8, bold: r === 1 || cell.font?.bold };
-      cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } };
-      if (r === 1) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFBFBFBF" } };
-      else if (valueCols.includes(c - 1)) cell.numFmt = "#,##0.00";
-      else if (c - 1 === qtd) cell.numFmt = "0";
-    }
+  ws.properties.defaultRowHeight = 15;
+  for (let c = 1; c <= colunas; c++) {
+    const indice = c - 1;
+    const numFmt = textCols.includes(indice) ? "@" : valueCols.includes(indice) ? "#,##0.00" : indice === qtd ? "0" : void 0;
+    ws.getColumn(c).style = { font: FONTE_RELATORIO, border: BORDA_RELATORIO, ...numFmt ? { numFmt } : {} };
   }
+}
+function formatar(ws, textCols = []) {
+  const cabecalho = ws.getRow(1);
+  cabecalho.eachCell({ includeEmpty: true }, (cell) => {
+    cell.font = { ...FONTE_RELATORIO, bold: true };
+    cell.border = BORDA_RELATORIO;
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFBFBFBF" } };
+    if (!textCols.includes(Number(cell.col) - 1)) delete cell.style.numFmt;
+  });
   ws.columns.forEach((c) => {
+    c.style = textCols.includes(c.number - 1) ? { numFmt: "@" } : {};
     let width = 8;
     c.eachCell({ includeEmpty: false }, (cell) => {
       width = Math.max(width, texto(cell.value instanceof Date ? cell.value.toISOString().slice(0, 10) : cell.value).length + 2);
@@ -202,14 +208,15 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
   const headers = indices.map((i) => t.headers[i]);
   const vi = indices.indexOf(valor);
   headers.splice(vi + 1, 0, "QTD");
+  const cnpjSaida = indices.indexOf(cnpj) + (indices.indexOf(cnpj) > vi ? 1 : 0);
+  prepararFormatacao(out, headers.length, [vi], vi + 1, [cnpjSaida]);
   out.addRow(headers);
   rows.forEach((r) => {
     const a = indices.map((i) => i === valor ? Number(r[i]) / 100 : r[i]);
     a.splice(vi + 1, 0, 1);
     out.addRow(a);
   });
-  out.getColumn(indices.indexOf(cnpj) + 1 + (indices.indexOf(cnpj) > vi ? 1 : 0)).numFmt = "@";
-  formatar(out, [vi], vi + 1, out.rowCount);
+  formatar(out, [cnpjSaida]);
   const rh = [...s.headers];
   const agrup = coluna(rh, ["Agrupamento"]), grupo = coluna(rh, ["Grupo"]);
   let qi = coluna(rh, ["Qtd. Vidas", "QTD"]), vt = coluna(rh, ["Valor Total", "Valor"]);
@@ -266,10 +273,11 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
   geral[qi] = mens.length;
   geral[vt] = total / 100;
   const rs = wb.addWorksheet("RESUMO");
+  prepararFormatacao(rs, rh.length, [vt, vm], qi);
   rs.addRow(rh);
   sr.forEach((r) => rs.addRow(r));
-  rs.addRow(geral).font = { bold: true };
-  formatar(rs, [vt, vm], qi, rs.rowCount);
+  rs.addRow(geral).font = { ...FONTE_RELATORIO, bold: true };
+  formatar(rs);
   const footer = rs.getRow(rs.rowCount + 3);
   footer.getCell(1).value = `Contrato: ${numeroContrato}`;
   footer.font = { name: "Arial", size: 8, bold: true };
@@ -341,16 +349,18 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
     const headers2 = indices2.map((i) => t.headers[i]);
     const vi2 = indices2.indexOf(valor);
     headers2.splice(vi2 + 1, 0, "QTD");
+    const cnpjSaida2 = indices2.indexOf(cnpj) + (indices2.indexOf(cnpj) > vi2 ? 1 : 0);
+    prepararFormatacao(out2, headers2.length, [vi2], vi2 + 1, [cnpjSaida2]);
     out2.addRow(headers2);
     linhas.forEach((r) => {
       const a = indices2.map((i) => i === valor ? Number(r[i]) / 100 : r[i]);
       a.splice(vi2 + 1, 0, 1);
       out2.addRow(a);
     });
-    out2.getColumn(indices2.indexOf(cnpj) + 1 + (indices2.indexOf(cnpj) > vi2 ? 1 : 0)).numFmt = "@";
-    formatar(out2, [vi2], vi2 + 1, out2.rowCount);
+    formatar(out2, [cnpjSaida2]);
     const mens2 = linhas.filter((r) => ehTipo(r, "mensalidade"));
     const rs2 = wb2.addWorksheet("RESUMO");
+    prepararFormatacao(rs2, 5, [3, 4], 2);
     rs2.addRow(["Agrupamento", "Grupo", "Qtd. Vidas", "Valor Mensalidade", "Valor Total"]);
     const modulos = /* @__PURE__ */ new Map();
     mens2.forEach((r) => {
@@ -377,8 +387,8 @@ async function gerarRelatorioCliente(bytes, modo = "nao-prorata") {
       const f = linhas.filter((r) => normalizar(texto(r[tipo])) === k);
       rs2.addRow(["Por Tipo de Cobran\xE7a", label, k === "cobranca retroativa" ? retroativas2.quantidadeOriginal : f.length, "", f.reduce((a, r) => a + Number(r[valor]), 0) / 100]);
     });
-    rs2.addRow(["Total Geral", "", mens2.length, "", total2 / 100]).font = { bold: true };
-    formatar(rs2, [3, 4], 2, rs2.rowCount);
+    rs2.addRow(["Total Geral", "", mens2.length, "", total2 / 100]).font = { ...FONTE_RELATORIO, bold: true };
+    formatar(rs2);
     const footer2 = rs2.getRow(rs2.rowCount + 3);
     footer2.getCell(1).value = `Contrato: ${numeroContrato2}`;
     footer2.font = { name: "Arial", size: 8, bold: true };
