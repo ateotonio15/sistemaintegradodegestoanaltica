@@ -1,3 +1,7 @@
+# Consulta de dados da empresa pela integração — 23/12
+- [x] Criar GET `robo-dados-empresa` com HMAC, somente SELECT, campos estritamente permitidos, CNPJ numérico, duplicidades e erro 404 para contrato ausente.
+- [x] Oito testes aprovados; disponibilização e chamadas reais confirmaram 2513, 2548, 2184, 404, duas páginas por cursor, limite inválido 400 e 401 sem assinatura, sem alterar telas, dados ou outras funções.
+
 # Prévia pessoal de Ano Novo — 23/12
 - [x] Botão de prévia somente para Junior, independente das datas reais e dos demais usuários.
 - [x] 27 testes aprovados; ligar/desligar, página inicial, navegação e celular conferidos na conta autorizada; entrada sem sessão mantém Natal. Liberação de 26/12 e isolamento de outra conta cobertos por testes, sem gravações.
