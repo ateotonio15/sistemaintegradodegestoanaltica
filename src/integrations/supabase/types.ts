@@ -5491,6 +5491,7 @@ export type Database = {
           empresa_id: string
           id: string
           mes_referencia: string
+          motivo_fechamento_sem_ok: string | null
           observacoes: string | null
           periodo: string
           responsavel_movimentacao: string | null
@@ -5508,6 +5509,7 @@ export type Database = {
           empresa_id: string
           id?: string
           mes_referencia: string
+          motivo_fechamento_sem_ok?: string | null
           observacoes?: string | null
           periodo: string
           responsavel_movimentacao?: string | null
@@ -5524,6 +5526,7 @@ export type Database = {
           empresa_id?: string
           id?: string
           mes_referencia?: string
+          motivo_fechamento_sem_ok?: string | null
           observacoes?: string | null
           periodo?: string
           responsavel_movimentacao?: string | null

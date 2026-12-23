@@ -1,3 +1,8 @@
+# Motivo do fechamento sem OK — 23/12
+- [x] Persistir o motivo obrigatório junto da data Financeiro após o envio, inclusive nos contratos do grupo já fechados por essa ação; função atualizada disponibilizada.
+- [x] Exibir motivo e marca "Sem OK", filtrar esses contratos, incluir os campos no Excel e recuperar 19 justificativas históricas comprovadas sem mudar datas ou status.
+- [x] 21 testes aprovados; filtro com quatro contratos de dezembro, motivo e celular conferidos na tela sem enviar e-mails nem alterar fechamentos reais.
+
 # Consulta de dados da empresa pela integração — 23/12
 - [x] Criar GET `robo-dados-empresa` com HMAC, somente SELECT, campos estritamente permitidos, CNPJ numérico, duplicidades e erro 404 para contrato ausente.
 - [x] Oito testes aprovados; disponibilização e chamadas reais confirmaram 2513, 2548, 2184, 404, duas páginas por cursor, limite inválido 400 e 401 sem assinatura, sem alterar telas, dados ou outras funções.

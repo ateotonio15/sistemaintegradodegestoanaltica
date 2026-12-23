@@ -14,6 +14,7 @@ import { anexarRelatoriosFechamento, salvarAnexoFechamento } from "../_shared/fe
 import { validarTextoEditado } from "../_shared/texto-editado-seguro.ts";
 import { montarLinhaRastreio, urlPixelRastreio } from "../_shared/email-rastreamento.ts";
 import { resolverEmailLote } from "../_shared/relatorio-lote-edicao.ts";
+import { montarAtualizacaoFechamentoSemOk } from "../_shared/fechamento-sem-ok.ts";
 
 const Body = z.object({
   movimentacao_id: z.string().uuid(),
@@ -328,10 +329,10 @@ Deno.serve(async (req) => {
             motivo_alteracao: cenario !== cenarioSugerido ? (parsed.data.motivo_alteracao?.trim() || parsed.data.justificativa?.trim() || null) : null,
             assunto, corpo: textoCompleto,
           });
-          // Envio direto ao Financeiro: usa a data já existente "Enviado Financ." (só se vazia).
+          // Envio direto ao Financeiro: data e motivo ficam ligados ao fechamento (só se a data estiver vazia).
           if (cenario === "financeiro") {
-            const hoje = hojeManaus();
-            const { error: fechamentoError } = await admin.from("movimentacoes").update({ data_envio_financeiro: hoje })
+            const atualizacao = montarAtualizacaoFechamentoSemOk(hojeManaus(), parsed.data.justificativa);
+            const { error: fechamentoError } = await admin.from("movimentacoes").update(atualizacao)
               .in("id", movimentacoesEnviadas).is("data_envio_financeiro", null);
             if (fechamentoError) throw fechamentoError;
           }

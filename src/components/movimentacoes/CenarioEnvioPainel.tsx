@@ -95,8 +95,9 @@ export function CenarioEnvioPainel({ movimentacaoId, sugerido, valor, onChange, 
         <SelectContent>{modelos.data?.map(m => <SelectItem key={m.id} value={m.id}>{m.nome} (v{m.versao}) — {CENARIOS_ENVIO[m.cenario as CenarioEnvio]?.rotulo ?? m.cenario}</SelectItem>)}</SelectContent>
       </Select>
     </div>}
-    {valor.cenario === "financeiro" && <div className="space-y-1"><Label htmlFor="cenario-justificativa">Justificativa do envio direto ao Financeiro *</Label>
+    {valor.cenario === "financeiro" && <div className="space-y-1"><Label htmlFor="cenario-justificativa">{modoFechamento ? "Motivo do fechamento sem OK da empresa *" : "Justificativa do envio direto ao Financeiro *"}</Label>
       <Textarea id="cenario-justificativa" disabled={disabled} value={valor.justificativa} placeholder="Ex.: Empresa não retornou a validação dentro do prazo." onChange={e => onChange({ ...valor, justificativa: e.target.value })} />
+      {modoFechamento && <p className="text-xs text-muted-foreground">Este motivo ficará registrado na movimentação e poderá ser consultado pelo filtro “Fechados sem OK”.</p>}
       <p className="text-xs text-muted-foreground">Este envio será realizado sem confirmação da empresa. Será enviado para os e-mails acima e também para o Financeiro: {emailsFin.data?.length ? <strong>{emailsFin.data.join(", ")}</strong> : <span>nenhum e-mail do Financeiro cadastrado ainda (use uma vez "Enviar fechamento ao Financeiro" nas Administradoras)</span>}.</p></div>}
     {alterado && !modoFechamento && valor.cenario !== "financeiro" && <div className="space-y-1"><Label htmlFor="cenario-motivo">Motivo da alteração *</Label>
       <Textarea id="cenario-motivo" disabled={disabled} value={valor.motivoAlteracao} onChange={e => onChange({ ...valor, motivoAlteracao: e.target.value })} /></div>}

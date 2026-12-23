@@ -40,7 +40,7 @@ import {
   labelStatusFinanceiro,
   type StatusFinanceiro,
 } from "@/lib/financeiro-utils";
-import { decidirFechamentoMovimentacao } from "@/lib/fechamento-movimentacao";
+import { decidirFechamentoMovimentacao, foiFechadoSemOk } from "@/lib/fechamento-movimentacao";
 
 import { PrioridadeBadge } from "@/components/prioridade/PrioridadeBadge";
 import { AnexosMovimentacao } from "@/components/movimentacoes/AnexosMovimentacao";
@@ -101,6 +101,7 @@ const emptyForm = {
   data_envio_empresa: null as string | null,
   data_retorno_empresa: null as string | null,
   data_envio_financeiro: null as string | null,
+  motivo_fechamento_sem_ok: null as string | null,
   responsavel_movimentacao: "",
   observacoes: "",
   tipo_movimentacao: null as string | null,
@@ -132,6 +133,7 @@ export default function Movimentacoes() {
   const [filterResponsavel, setFilterResponsavel] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [somentePendentes, setSomentePendentes] = useState(false);
+  const [somenteSemOk, setSomenteSemOk] = useState(false);
   const [verSomenteSemEmpresa, setVerSomenteSemEmpresa] = useState(false);
   const [anexosMov, setAnexosMov] = useState<{ id: string; nome: string | null; mes: string | null; periodo: string | null } | null>(null);
   const [relatorioMov, setRelatorioMov] = useState<Movimentacao | null>(null);
@@ -652,6 +654,7 @@ export default function Movimentacoes() {
       data_envio_empresa: m.data_envio_empresa,
       data_retorno_empresa: m.data_retorno_empresa,
       data_envio_financeiro: m.data_envio_financeiro,
+      motivo_fechamento_sem_ok: m.motivo_fechamento_sem_ok ?? null,
       responsavel_movimentacao: m.responsavel_movimentacao ?? "",
       observacoes: m.observacoes ?? "",
       tipo_movimentacao: m.tipo_movimentacao ?? m.empresas?.tipo_movimentacao ?? null,
@@ -668,6 +671,7 @@ export default function Movimentacoes() {
       const status = calcularStatus(m);
       if (filterPeriodo !== "all" && m.periodo !== filterPeriodo) return false;
       if (filterStatus !== "all" && status !== filterStatus) return false;
+      if (somenteSemOk && !foiFechadoSemOk(m)) return false;
       if (filterResponsavel && !(respContratoOf(m.empresas) || m.responsavel_movimentacao || "").toLowerCase().includes(filterResponsavel.toLowerCase())) return false;
       if (somentePendentes && status === "Enviado ao financeiro") return false;
       if (term) {
@@ -682,7 +686,7 @@ export default function Movimentacoes() {
       (a.empresas?.nome ?? "").localeCompare(b.empresas?.nome ?? "", "pt-BR", { sensitivity: "base" })
     );
     return rows;
-  }, [movimentacoes, filterPeriodo, filterStatus, filterResponsavel, somentePendentes, verSomenteSemEmpresa, searchTerm, respContratoOf]);
+  }, [movimentacoes, filterPeriodo, filterStatus, filterResponsavel, somentePendentes, somenteSemOk, verSomenteSemEmpresa, searchTerm, respContratoOf]);
 
   // Contratos de grupo que não são o principal vão no e-mail do principal: ficam fora do preparo e do lote.
   const ehMembroGrupo = (empresaId: string | null | undefined) => papelGrupoRelatorio(empresaId, empresaId ? empresaGrupoMap?.get(empresaId) : null) === "membro";
@@ -783,6 +787,8 @@ export default function Movimentacoes() {
         "PERÍODO DE MOVIMENTAÇÃO": formatPeriodoEmpresa(m.empresas as any),
         "Envio Empresa": m.data_envio_empresa ?? "",
         "Financeiro": m.data_envio_financeiro ?? "",
+        "Fechamento sem OK": foiFechadoSemOk(m) ? "Sim" : "Não",
+        "Motivo do fechamento sem OK": foiFechadoSemOk(m) ? m.motivo_fechamento_sem_ok ?? "" : "",
         "Nota Enviada": dataNota,
         "Status": status,
         "Implantação": m.empresas?.data_implantacao ?? "",
@@ -1162,6 +1168,12 @@ export default function Movimentacoes() {
                   {/* Seção 4 — Anexos e fechamento */}
                   <SecaoModal numero={4} titulo="Anexos e fechamento" />
                   <div className="space-y-3">
+                  {form.motivo_fechamento_sem_ok && (
+                    <div className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2.5">
+                      <p className="text-xs font-semibold text-warning">Fechado sem OK da empresa</p>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-sm text-foreground">{form.motivo_fechamento_sem_ok}</p>
+                    </div>
+                  )}
                   {grupoForm && grupoPrincipalId && (
                      <div className={`rounded-lg border px-3 py-2 text-[11px] ${formEhSecundarioGrupo ? "border-warning/40 bg-warning/5 text-warning" : "border-info/40 bg-info/5 text-info"}`}>
                       {formEhSecundarioGrupo
@@ -1261,6 +1273,10 @@ export default function Movimentacoes() {
               <div className="flex items-center gap-2 pb-0.5">
                 <Checkbox id="pendentes" checked={somentePendentes} onCheckedChange={(v) => setSomentePendentes(v === true)} />
                 <Label htmlFor="pendentes" className="text-xs cursor-pointer">Somente pendentes</Label>
+              </div>
+              <div className="flex items-center gap-2 pb-0.5">
+                <Checkbox id="fechados-sem-ok" checked={somenteSemOk} onCheckedChange={(v) => setSomenteSemOk(v === true)} />
+                <Label htmlFor="fechados-sem-ok" className="text-xs cursor-pointer">Fechados sem OK</Label>
               </div>
               <Button
                 variant={verSomenteSemEmpresa ? "destructive" : "outline"}
@@ -1415,8 +1431,8 @@ export default function Movimentacoes() {
                           <p className="font-medium text-foreground">Nenhuma movimentação encontrada</p>
                           <p className="text-sm text-muted-foreground">Tente mudar a busca ou os filtros.</p>
                         </div>
-                        {(searchTerm || filterResponsavel) && (
-                          <Button variant="outline" size="sm" className="rounded-lg" onClick={() => { setSearchTerm(""); setFilterResponsavel(""); }}>Limpar filtros</Button>
+                        {(searchTerm || filterResponsavel || somenteSemOk) && (
+                          <Button variant="outline" size="sm" className="rounded-lg" onClick={() => { setSearchTerm(""); setFilterResponsavel(""); setSomenteSemOk(false); }}>Limpar filtros</Button>
                         )}
                       </div>
                     </TableCell></TableRow>
@@ -1501,7 +1517,28 @@ export default function Movimentacoes() {
                           </TableCell>
                           <TableCell className="text-muted-foreground">{respMovOf(m.empresas) || "—"}</TableCell>
                           {true && <TableCell>{contratoSuspenso(m) ? <span className="text-destructive text-xs font-medium whitespace-nowrap">Contrato suspenso</span> : formatDateBR(m.data_envio_empresa)}</TableCell>}
-                          <TableCell>{formatDateBR(m.data_envio_financeiro)}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-col items-start gap-1">
+                              <span>{formatDateBR(m.data_envio_financeiro)}</span>
+                              {foiFechadoSemOk(m) && (
+                                <Popover>
+                                  <PopoverTrigger asChild>
+                                    <button
+                                      type="button"
+                                      className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                      aria-label={`Ver motivo do fechamento sem OK de ${m.empresas?.nome ?? "empresa"}`}
+                                    >
+                                      <Badge variant="outline" className="h-6 gap-1 whitespace-nowrap border-warning/50 bg-warning/10 px-2 text-xs text-warning">Sem OK</Badge>
+                                    </button>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-80 text-sm">
+                                    <p className="font-semibold text-warning">Fechado sem OK da empresa</p>
+                                    <p className="mt-2 whitespace-pre-wrap break-words text-foreground">{m.motivo_fechamento_sem_ok}</p>
+                                  </PopoverContent>
+                                </Popover>
+                              )}
+                            </div>
+                          </TableCell>
                           <TableCell>
                             {contratoSuspenso(m) && encSuspensosMap.has(m.empresa_id ?? "") && !finInfo ? (
                               <Badge variant="outline" className="rounded-md h-6 px-2 text-xs whitespace-nowrap gap-1.5" title={`Encaminhado em ${new Date(encSuspensosMap.get(m.empresa_id ?? "")!.encaminhado_em).toLocaleString("pt-BR")} · ${encSuspensosMap.get(m.empresa_id ?? "")!.encaminhado_por_nome}`}><TreePine className="natal-only h-3.5 w-3.5 shrink-0" aria-hidden="true" />Encaminhado ao Financeiro</Badge>
