@@ -1201,8 +1201,8 @@ html.natal-ativo [data-natal-card].natal-empresas::after { content: none; }
   display: inline-flex; align-items: center; gap: 12px;
   padding: 10px 14px; border-radius: 1rem;
   border: 1px solid hsl(var(--border));
-  background: hsl(var(--card));
-  color: hsl(var(--card-foreground));
+  background: linear-gradient(135deg, hsl(var(--natal-vermelho) / 0.12), hsl(var(--natal-verde) / 0.12));
+  color: hsl(var(--natal-branco));
   box-shadow: 0 8px 20px hsl(0 0% 0% / 0.14);
   backdrop-filter: blur(6px);
 }
@@ -1217,13 +1217,13 @@ html.natal-ativo [data-natal-card].natal-empresas::after { content: none; }
   animation: natal-coracao 2.4s ease-in-out infinite;
 }
 @keyframes natal-coracao { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
-.natal-contagem-titulo { color: hsl(var(--card-foreground)); font-size: 15px; font-weight: 700; line-height: 1.4; }
-.natal-contagem-luzes { display: grid; grid-template-columns: repeat(30, 6px); gap: 4px; padding-top: 3px; padding-bottom: 25px; }
+.natal-contagem-titulo { color: hsl(var(--natal-branco)); font-size: 13px; font-weight: 600; line-height: 1.2; }
+.natal-contagem-luzes { display: grid; grid-template-columns: repeat(30, 6px); gap: 4px; padding-bottom: 13px; }
 .natal-luz-dia { position: relative; display: flex; width: 6px; height: 9px; }
-.natal-luz-data { position: absolute; top: 13px; left: 50%; transform: translateX(-50%); min-width: 22px; padding: 3px 4px; border-radius: 5px; font-size: 12px; font-weight: 800; line-height: 1; color: hsl(var(--card-foreground)); background: hsl(var(--muted)); border: 1px solid hsl(var(--border)); text-align: center; }
+.natal-luz-data { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); font-size: 9px; font-weight: 700; line-height: 1; color: hsl(var(--natal-branco)); }
 @media (max-width: 640px) {
   .natal-contagem { max-width: 100%; gap: 8px; padding: 10px; }
-  .natal-contagem-luzes { grid-template-columns: repeat(15, 6px); row-gap: 10px; }
+  .natal-contagem-luzes { grid-template-columns: repeat(15, 6px); row-gap: 6px; }
 }
 .natal-contagem-luzes .natal-luz { margin-top: 0; }
 .natal-contagem-luzes .natal-luz { position: relative; flex: 0 0 6px; }
@@ -1247,7 +1247,7 @@ html.natal-ativo [data-natal-card].natal-empresas::after { content: none; }
 .natal-contagem-relogio {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
-  color: hsl(var(--muted-foreground));
+  color: hsl(var(--natal-branco));
 }
 .natal-contagem-barra { width: 130px; height: 6px; border-radius: 999px; background: hsl(var(--muted)); overflow: hidden; }
 .natal-contagem-barra > span {
