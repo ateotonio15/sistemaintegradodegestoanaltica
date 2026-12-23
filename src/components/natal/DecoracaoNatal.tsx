@@ -1,5 +1,4 @@
 import { useTemaAnoNovo } from "@/hooks/useTemaAnoNovo";
-import brindeAnoNovo from "@/assets/brinde-ano-novo.webp.asset.json";
 import { useEffect, useState } from "react";
 import { TreePine, Sparkles } from "lucide-react";
 import { periodoNatalino, periodoAnoNovo, anoNovo, NATAL_OCULTO_KEY } from "@/lib/natal";
@@ -146,9 +145,7 @@ export function FogosAnoNovo() {
 }
 
 export function ConfetesAnoNovo() {
-  return <><div aria-hidden className="ano-novo-marca-dagua" data-testid="ano-novo-marca-dagua">
-    <img src={brindeAnoNovo.url} alt="" width={1024} height={1024} draggable={false} />
-  </div><div aria-hidden className="ano-novo-confetes pointer-events-none fixed inset-x-0 top-0 h-40 z-20 overflow-hidden">
+  return <div aria-hidden className="ano-novo-confetes pointer-events-none fixed inset-x-0 top-0 h-40 z-20 overflow-hidden">
     {Array.from({ length: 14 }, (_, i) => <span key={i} className="ano-novo-confete" style={{ left: `${(i * 37) % 100}%`, animationDelay: `${-(i % 7)}s`, animationDuration: `${9 + i % 4}s` }} />)}
-  </div></>;
+  </div>;
 }
