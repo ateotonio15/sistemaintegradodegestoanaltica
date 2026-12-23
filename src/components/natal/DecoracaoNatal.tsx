@@ -1,4 +1,5 @@
 import { useTemaAnoNovo } from "@/hooks/useTemaAnoNovo";
+import { DURACAO_FOGOS_HORA, tempoFogosNaHora, proximaViradaDaHora } from "@/lib/ano-novo-fogos";
 import { useEffect, useState } from "react";
 import { TreePine, Sparkles } from "lucide-react";
 import { periodoNatalino, periodoAnoNovo, anoNovo, NATAL_OCULTO_KEY } from "@/lib/natal";
@@ -129,16 +130,31 @@ export function SeloBoasFestas() {
 
 /** Fogos de artifício discretos para a fase de Ano Novo. */
 export function FogosAnoNovo() {
+  const [decorrido, setDecorrido] = useState<number | null>(null);
+  useEffect(() => {
+    let timer: number;
+    const verificar = () => {
+      window.clearTimeout(timer);
+      const agora = new Date();
+      const tempo = document.visibilityState === "hidden" ? null : tempoFogosNaHora(agora);
+      setDecorrido(tempo);
+      timer = window.setTimeout(verificar, tempo === null ? proximaViradaDaHora(agora) : DURACAO_FOGOS_HORA - tempo);
+    };
+    verificar();
+    document.addEventListener("visibilitychange", verificar);
+    return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", verificar); };
+  }, []);
   const fogos = [
-    { l: "18%", t: "7%", c: "dourado", d: "0s" },
-    { l: "72%", t: "6%", c: "verde", d: "1.3s" },
-    { l: "45%", t: "9%", c: "dourado", d: "2.6s" },
-    { l: "88%", t: "8%", c: "verde", d: "3.9s" },
+    { l: "18%", t: "45%", c: "dourado", d: 0 },
+    { l: "72%", t: "50%", c: "verde", d: 1.5 },
+    { l: "45%", t: "40%", c: "dourado", d: 3 },
+    { l: "88%", t: "48%", c: "verde", d: 4.5 },
   ];
+  if (decorrido === null) return null;
   return (
-    <div aria-hidden className="ano-novo-fogos pointer-events-none fixed inset-x-0 top-0 h-48 z-20 overflow-hidden">
+    <div aria-hidden data-testid="fogos-hora" className="ano-novo-fogos pointer-events-none fixed inset-x-0 top-0 h-48 z-20 overflow-hidden">
       {fogos.map((f, i) => (
-        <span key={i} className="natal-fogo" style={{ left: f.l, top: f.t, animationDelay: f.d, ["--brilho" as string]: `var(--ano-novo-${f.c})` }} />
+        <span key={i} className="natal-fogo" style={{ left: f.l, top: f.t, animationDelay: `${f.d - decorrido / 1000}s`, ["--brilho" as string]: `var(--ano-novo-${f.c})` }} />
       ))}
     </div>
   );
