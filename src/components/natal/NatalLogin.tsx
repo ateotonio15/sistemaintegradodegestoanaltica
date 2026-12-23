@@ -1,3 +1,4 @@
+import { useTemaAnoNovo } from "@/hooks/useTemaAnoNovo";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -81,7 +82,7 @@ function MensagemNatal({ aberto, onOpenChange, nome, texto, podeEditar, onSalvar
   const [editando, setEditando] = useState(false);
   const [rascunho, setRascunho] = useState("");
   const [salvando, setSalvando] = useState(false);
-  const novo = periodoAnoNovo();
+  const { novo } = useTemaAnoNovo();
   const saud = novo ? `Feliz ${anoNovo()}` : "Feliz Natal";
   const msg = texto?.trim() || (novo ? "Que este novo ano traga saúde, paz e novas conquistas. Obrigado por fazer parte da equipe SIGA. Vamos seguir juntos em mais um ano de realizações!" : MENSAGEM_NATAL_PADRAO);
   return (
@@ -126,6 +127,7 @@ export function diasParaNatal(hoje: Date = new Date()): number | null {
 
 /** Presente clicável + contagem para a tela inicial, com o nome de quem está usando. */
 export function PresenteNatalHome({ nome }: { nome?: string | null }) {
+  const { novo } = useTemaAnoNovo();
   const [aberto, setAberto] = useState(false);
   const { isAdmin, user } = useAuth();
   const qc = useQueryClient();
@@ -148,8 +150,8 @@ export function PresenteNatalHome({ nome }: { nome?: string | null }) {
   return (
     <div className="natal-only flex flex-wrap items-center justify-center gap-3">
       <ContagemNatal />
-      <button type="button" onClick={() => setAberto(true)} className="natal-presente rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Abrir presente" aria-label={periodoAnoNovo() ? "Abrir mensagem de Ano Novo" : "Abrir presente com mensagem de Natal"}>
-        {periodoAnoNovo() ? <span className="ano-novo-selo">✦ {anoNovo()}</span> : <IconePresente tamanho={30} />}
+      <button type="button" onClick={() => setAberto(true)} className="natal-presente rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Abrir presente" aria-label={novo ? "Abrir mensagem de Ano Novo" : "Abrir presente com mensagem de Natal"}>
+        {novo ? <span className="ano-novo-selo">✦ {anoNovo()}</span> : <IconePresente tamanho={30} />}
       </button>
       <MensagemNatal aberto={aberto} onOpenChange={setAberto} nome={nome} texto={texto} podeEditar={isAdmin} onSalvar={salvar} />
     </div>
@@ -158,22 +160,23 @@ export function PresenteNatalHome({ nome }: { nome?: string | null }) {
 
 /** Decoração natalina da tela de entrada: luzes, neve, trenó, Papai Noel e presente com mensagem. */
 export function NatalLogin() {
+  const { novo } = useTemaAnoNovo();
   const [aberto, setAberto] = useState(false);
   if (!periodoNatalino()) return null;
   return (
     <>
       <div className="pointer-events-none fixed inset-x-0 top-0 z-30 h-0"><PiscaPiscaNatal /></div>
-      {periodoAnoNovo() ? <><FogosAnoNovo /><ConfetesAnoNovo /></> : <><NeveNatal /><TrenoNatal /></>}
+      {novo ? <><FogosAnoNovo /><ConfetesAnoNovo /></> : <><NeveNatal /><TrenoNatal /></>}
       <div className="fixed bottom-4 left-[44%] z-30 hidden md:flex items-end gap-1 lg:left-[47%]">
-        {!periodoAnoNovo() && <PapaiNoel />}
+        {!novo && <PapaiNoel />}
         <button
           type="button"
           onClick={() => setAberto(true)}
           className="natal-presente mb-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           title="Abrir presente"
-          aria-label={periodoAnoNovo() ? "Abrir mensagem de Ano Novo" : "Abrir presente com mensagem de Natal"}
+          aria-label={novo ? "Abrir mensagem de Ano Novo" : "Abrir presente com mensagem de Natal"}
         >
-          {periodoAnoNovo() ? <span className="ano-novo-conquista"><span>UM NOVO CICLO</span><strong>{anoNovo()}</strong><span>Novas conquistas, juntos.</span></span> : <IconePresente />}
+          {novo ? <span className="ano-novo-conquista"><span>UM NOVO CICLO</span><strong>{anoNovo()}</strong><span>Novas conquistas, juntos.</span></span> : <IconePresente />}
         </button>
       </div>
       <MensagemNatal aberto={aberto} onOpenChange={setAberto} />

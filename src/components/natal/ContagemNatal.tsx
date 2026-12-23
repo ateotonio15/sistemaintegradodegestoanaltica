@@ -1,3 +1,4 @@
+import { useTemaAnoNovo } from "@/hooks/useTemaAnoNovo";
 import { useEffect, useState } from "react";
 import { periodoAnoNovo, anoNovo, contagemAteNatal, luzinhasCalendario, atrasoApagarLuzinha, duracaoApagarLuzinhas } from "@/lib/natal";
 import { Sparkles, Timer } from "lucide-react";
@@ -35,7 +36,9 @@ export function ContagemNatal() {
     const t = window.setInterval(() => setAgora(new Date()), 1000);
     return () => window.clearInterval(t);
   }, []);
+  const { novo } = useTemaAnoNovo(agora);
   const c = contagemAteNatal(agora);
+  const diasAnoNovo = Math.max(0, Math.round((new Date(agora.getFullYear() + 1, 0, 1).getTime() - new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime()) / 86_400_000));
   useEffect(() => {
     if (ciclo === 0) return;
     setApagando(true);
@@ -45,10 +48,10 @@ export function ContagemNatal() {
     return () => window.clearTimeout(t);
   }, [ciclo]);
   if (!c) return null;
-  if (periodoAnoNovo(agora)) return (
+  if (novo) return (
     <div className="ano-novo-contagem">
       <span className="ano-novo-contagem-ano">{anoNovo(agora)}</span>
-      <div><p className="font-semibold text-sm">{agora.getMonth() === 0 ? "Feliz Ano Novo!" : `${c.dias === 1 ? "Falta 1 dia" : `Faltam ${c.dias} dias`} para o Ano Novo`}</p>
+      <div><p className="font-semibold text-sm">{agora.getMonth() === 0 ? "Feliz Ano Novo!" : `${diasAnoNovo === 1 ? "Falta 1 dia" : `Faltam ${diasAnoNovo} dias`} para o Ano Novo`}</p>
         <p className="text-xs text-muted-foreground">Um novo ciclo de conquistas, juntos.</p></div>
       <Sparkles className="h-5 w-5 shrink-0" aria-hidden />
     </div>

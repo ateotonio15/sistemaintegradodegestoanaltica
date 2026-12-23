@@ -1,3 +1,7 @@
+# Prévia pessoal de Ano Novo — 23/12
+- [x] Botão de prévia somente para Junior, independente das datas reais e dos demais usuários.
+- [x] 27 testes aprovados; ligar/desligar, página inicial, navegação e celular conferidos na conta autorizada; entrada sem sessão mantém Natal. Liberação de 26/12 e isolamento de outra conta cobertos por testes, sem gravações.
+
 # Tema completo de Ano Novo — 23/12
 - [x] Trocar decoração na entrada e telas internas de 26/12 a 06/01, preservando Natal e controles.
 - [x] 21 testes aprovados; entrada no computador/celular, mensagem, Movimentações, Empresas, ligar/desligar e redução de movimento conferidos com data simulada, sem gravações reais.

@@ -1,3 +1,4 @@
+import { useTemaAnoNovo } from "@/hooks/useTemaAnoNovo";
 import { useEffect, useState } from "react";
 import { TreePine, Sparkles } from "lucide-react";
 import { periodoNatalino, periodoAnoNovo, anoNovo, NATAL_OCULTO_KEY } from "@/lib/natal";
@@ -5,6 +6,7 @@ import { periodoNatalino, periodoAnoNovo, anoNovo, NATAL_OCULTO_KEY } from "@/li
 /** Hook: decoração visível no período natalino, a menos que o usuário desligue. */
 export function useDecoracaoNatal() {
   const [agora, setAgora] = useState(() => new Date());
+  const tema = useTemaAnoNovo(agora);
   useEffect(() => {
     const timer = window.setInterval(() => setAgora(new Date()), 60_000);
     return () => window.clearInterval(timer);
@@ -16,16 +18,17 @@ export function useDecoracaoNatal() {
     try { localStorage.setItem(NATAL_OCULTO_KEY, String(oculto)); } catch {}
     const on = periodoNatalino(agora) && !oculto;
     document.documentElement.classList.toggle("natal-ativo", on);
-    document.documentElement.classList.toggle("ano-novo-ativo", on && periodoAnoNovo(agora));
-  }, [oculto, agora]);
-  return { periodo: periodoNatalino(agora), ativo: periodoNatalino(agora) && !oculto, oculto, setOculto };
+    document.documentElement.classList.toggle("ano-novo-ativo", on && tema.novo);
+  }, [oculto, agora, tema.novo]);
+  return { ...tema, periodo: periodoNatalino(agora), ativo: periodoNatalino(agora) && !oculto, oculto, setOculto };
 }
 
 const CORES = ["natal-luz-vermelha", "natal-luz-amarela", "natal-luz-verde", "natal-luz-azul"];
 
 /** Fio de pisca-pisca sob o topo + trenó ocasional. Puramente visual. */
 export function PiscaPiscaNatal() {
-  if (periodoAnoNovo()) return <div aria-hidden className="ano-novo-faixa pointer-events-none absolute inset-x-0 -bottom-px" />;
+  const { novo } = useTemaAnoNovo();
+  if (novo) return <div aria-hidden className="ano-novo-faixa pointer-events-none absolute inset-x-0 -bottom-px" />;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-[14px] h-[16px] overflow-hidden natal-fio">
       <div className="flex justify-between px-2">
@@ -100,7 +103,8 @@ export function NeveNatal() {
 
 /** Arvorezinha para o rodapé do menu lateral. */
 export function ArvoreNatal() {
-  if (periodoAnoNovo()) return <span className="natal-only ano-novo-selo"><Sparkles className="h-3 w-3" /> {anoNovo()}</span>;
+  const { novo } = useTemaAnoNovo();
+  if (novo) return <span className="natal-only ano-novo-selo"><Sparkles className="h-3 w-3" /> {anoNovo()}</span>;
   return (
     <svg aria-hidden width="22" height="26" viewBox="0 0 22 26" className="natal-only">
       <path style={{ fill: V("amarelo") }} d="M11 1 l3 3 -3 0 z" />
@@ -114,7 +118,8 @@ export function ArvoreNatal() {
 }
 
 export function SeloBoasFestas() {
-  if (periodoAnoNovo()) return <span className="natal-only ano-novo-selo"><Sparkles className="h-3 w-3" /> Feliz {anoNovo()}</span>;
+  const { novo } = useTemaAnoNovo();
+  if (novo) return <span className="natal-only ano-novo-selo"><Sparkles className="h-3 w-3" /> Feliz {anoNovo()}</span>;
   return (
     <span className="natal-only inline-flex items-center gap-1 rounded-full bg-natal-vermelho px-2 py-0.5 text-[10px] font-semibold text-natal-vermelho-foreground">
       <TreePine className="h-3 w-3" /> Boas Festas

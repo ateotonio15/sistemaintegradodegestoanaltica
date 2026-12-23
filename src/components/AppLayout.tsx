@@ -143,7 +143,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
       if (localStorage.getItem(NATAL_DICA_KEY) === "true") return;
       localStorage.setItem(NATAL_DICA_KEY, "true");
     } catch { return; }
-    const t = setTimeout(() => toast(`${periodoAnoNovo() ? "✨" : "🎄"} Enfeites de fim de ano ligados`, {
+    const t = setTimeout(() => toast(`${natal.novo ? "✨" : "🎄"} Enfeites de fim de ano ligados`, {
       description: "Se preferir, desligue pelo botão de enfeites no topo da tela.", duration: 8000,
     }), 1500);
     return () => clearTimeout(t);
@@ -735,13 +735,24 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
 
               {(isAdmin || role === "executivo" || isExecutivoExterno) && <AlertaPendenciasPlantao />}
 
+              {natal.podePrevisualizar && (
+                <button
+                  onClick={() => { natal.setPrevia(!natal.previa); if (!natal.previa) natal.setOculto(false); }}
+                  className={cn("p-2.5 rounded-lg hover:bg-accent transition-colors", natal.previa ? "text-primary" : "text-muted-foreground")}
+                  title={natal.previa ? "Desligar prévia de Ano Novo" : "Ligar prévia de Ano Novo"}
+                  aria-pressed={natal.previa}
+                >
+                  <Sparkles className="h-4 w-4" />
+                </button>
+              )}
+
               {natal.periodo && (
                 <button
                   onClick={() => natal.setOculto(!natal.oculto)}
                   className={cn("p-2.5 rounded-lg hover:bg-accent transition-colors", natal.ativo ? "text-natal-vermelho" : "text-muted-foreground hover:text-foreground")}
-                  title={`${natal.ativo ? "Desligar" : "Ligar"} enfeites de ${periodoAnoNovo() ? "Ano Novo" : "Natal"}`}
+                  title={`${natal.ativo ? "Desligar" : "Ligar"} enfeites de ${natal.novo ? "Ano Novo" : "Natal"}`}
                 >
-                  {periodoAnoNovo() ? <Sparkles className="h-4 w-4" /> : <TreePine className="h-4 w-4" />}
+                  {natal.novo ? <Sparkles className="h-4 w-4" /> : <TreePine className="h-4 w-4" />}
                 </button>
               )}
 
@@ -1015,7 +1026,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
           </div>
           {natal.ativo && <PiscaPiscaNatal />}
         </header>
-        {natal.ativo && <>{periodoAnoNovo() ? <><FogosAnoNovo /><ConfetesAnoNovo /></> : <><TrenoNatal /><NeveNatal /></>}</>}
+        {natal.ativo && <>{natal.novo ? <><FogosAnoNovo /><ConfetesAnoNovo /></> : <><TrenoNatal /><NeveNatal /></>}</>}
 
         {/* Main Content */}
         <main data-siga-motion={ ["/movimentacoes", "/financeiro", "/dashboard/geral", "/dashboard/financeiro"].includes(location.pathname) ? "module" : undefined } className="flex-1 min-w-0 p-4 md:p-6 lg:p-8 pr-16 md:pr-20 lg:pr-20 space-y-4">
