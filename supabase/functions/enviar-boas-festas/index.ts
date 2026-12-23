@@ -10,6 +10,7 @@ import { enviarSmtp } from "../_shared/smtp.ts";
 import { BOAS_FESTAS_JPG_B64 } from "./imagem.ts";
 import { carregarAssinaturaBoasFestas } from "./assinatura.ts";
 import { elegivel, selecionarCompetenciaBoasFestas } from "./regras.ts";
+import { prepararRastreioBoasFestas } from "./rastreamento.ts";
 
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const LIMITE_POR_EXECUCAO = 40;
@@ -119,15 +120,19 @@ Deno.serve(async (req) => {
       if (!para.length) { resultado.push({ ...item, situacao: "sem e-mail cadastrado" }); continue; }
       if (simular) { resultado.push({ ...item, situacao: "seria enviado" }); continue; }
 
-      const { error: erroReserva } = await db.from("boas_festas_envios").insert({
+      const { data: reserva, error: erroReserva } = await db.from("boas_festas_envios").insert({
         empresa_id: empresaId, ano, movimentacao_id: ms[0].id, tipo_movimentacao: ms[0].tipo,
-        destinatarios: para.join(", "), cc: cc.join(", "), status: "enviando" });
+        destinatarios: para.join(", "), cc: cc.join(", "), status: "enviando" }).select("id").single();
       if (erroReserva) { resultado.push({ ...item, situacao: "já registrado" }); continue; }
+      const rastreio = reserva?.id ? await prepararRastreioBoasFestas(db, url, {
+        envioId: reserva.id, empresaId, contrato: String(emp.codigo_contrato ?? ""),
+        competencia: `${ano}-12`, assunto: "Boas Festas! — Grupo Samel", destinatarios: para,
+      }) : null;
       try {
         await enviarSmtp({
           fromNome: rem.nome, fromEmail: rem.email, replyTo: rem.resposta, para, cc,
           bcc: [rem.email], assunto: "Boas Festas! — Grupo Samel",
-          html: HTML,
+          html: HTML + (rastreio?.html ?? ""),
           texto: TEXTO,
           anexos: [], inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: imagem }, ...(assinatura ? [assinatura] : [])],
         });
@@ -135,6 +140,7 @@ Deno.serve(async (req) => {
         resultado.push({ ...item, situacao: "enviado" });
       } catch (e) {
         // Falha no envio: libera para tentar de novo na próxima execução.
+        if (rastreio) await db.from("email_rastreamentos").delete().eq("id", rastreio.id);
         await db.from("boas_festas_envios").delete().eq("empresa_id", empresaId).eq("ano", ano).eq("status", "enviando");
         resultado.push({ ...item, situacao: "falhou", erro: String(e) });
       }

@@ -1,3 +1,7 @@
+# Consulta de Boas Festas — 23/12
+- [x] Consulta paginada por contrato/empresa, situação e abertura, com totais completos e permissões atuais.
+- [x] Aba no padrão SIGA, rastreamento apenas de próximos envios; 11 testes aprovados, consulta real, paginação, filtros e busca conferidos sem disparar mensagens. Envios antigos mantidos sem rastreamento.
+
 # Desempenho do relatório do cliente — 22/12
 - [x] Medir o anexo real MENSALIDADE_793410_detalhes.xlsx do contrato 1550 sem gravar: 3.300 mensalidades, total R$ 877.114,63 conciliado e 17–23 s na versão anterior.
 - [x] Aplicar a mesma formatação por coluna durante a montagem, sem estilizar novamente todas as células; preservar valores, totais, validações e aparência, inclusive fora das linhas do relatório.

@@ -8382,6 +8382,16 @@ export type Database = {
         }
         Returns: Json
       }
+      consultar_boas_festas: {
+        Args: {
+          p_abertura?: string
+          p_ano: number
+          p_busca?: string
+          p_pagina?: number
+          p_situacao?: string
+        }
+        Returns: Json
+      }
       criar_contrato_processo: {
         Args: {
           p_cnpj?: string

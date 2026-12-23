@@ -2,3 +2,4 @@
 - Greeting signatures use the original asset pointer and are fetched once per sending batch, validated and embedded by CID in both internal tests and company emails; simulations never fetch or send them.
 - Keep automatic date eligibility in the local pure rules module and reject out-of-window runs before loading company candidates; this makes the scheduled path testable without SMTP or database writes.
 - Use the local competence query helper for candidate selection without financial-status or financial-send-date filters; every December movement must remain eligible regardless of closing progress.
+- Opening tracking uses the reserved boas_festas_envios id as envio_id, with empresa_id but no movimentacao_id, so holiday pixels never count as movement-report reads; no retroactive tracking or resending, and tracking failure never blocks SMTP.

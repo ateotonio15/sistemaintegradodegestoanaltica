@@ -20,6 +20,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ANEXOS_MODELO, CENARIO_PORTAL, MODELO_ACESSO_PORTAL, CENARIOS_MODELO, DADOS_DEMONSTRACAO, DESTINOS_MODELO, VARIAVEIS_MODELO, corpoParaHtml, rotuloCenario, substituirVariaveis, variaveisNaoReconhecidas } from "@/lib/email-modelos";
 import { cssFonteEmail, FONTES_EMAIL } from "../../supabase/functions/_shared/email-modelo-render";
 import { AcessosPortal } from "@/components/portal/AcessosPortal";
+import { BoasFestas } from "@/components/portal/BoasFestas";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { separarFechamentoRelatorio } from "../../supabase/functions/_shared/relatorio-email-layout";
 
@@ -210,8 +211,9 @@ export default function ModelosEmail() {
       </div>
       {pode && <Button onClick={() => setEditor({ form: VAZIO, titulo: "Novo modelo" })}><Plus className="mr-2 h-4 w-4" />Novo modelo</Button>}
     </div>
-    <Tabs defaultValue="modelos"><TabsList><TabsTrigger value="modelos">Modelos</TabsTrigger>{pode && <TabsTrigger value="acessos">Acessos do Portal</TabsTrigger>}</TabsList>
+    <Tabs defaultValue="modelos"><TabsList><TabsTrigger value="modelos">Modelos</TabsTrigger>{pode && <TabsTrigger value="acessos">Acessos do Portal</TabsTrigger>}{(isAdmin || isComum) && <TabsTrigger value="boas-festas">Boas Festas</TabsTrigger>}</TabsList>
     {pode && <TabsContent value="acessos"><AcessosPortal /></TabsContent>}
+    {(isAdmin || isComum) && <TabsContent value="boas-festas"><BoasFestas /></TabsContent>}
     <TabsContent value="modelos" className="space-y-6">
     {pode && <section className="flex flex-wrap items-center justify-between gap-4 border-y border-primary/20 bg-primary/5 px-4 py-5">
       <div className="flex items-start gap-3"><BookOpen className="mt-1 h-6 w-6 shrink-0 text-primary" /><div><h2 className="text-lg font-semibold">Portal de Movimentações</h2><p className="text-sm text-muted-foreground">Manual e dados de acesso para as empresas</p><p className="mt-1 text-xs text-muted-foreground">Envio pendente: criar os acessos no Portal Samel e vincular o manual. Nenhum e-mail será enviado ao salvar.</p></div></div>
