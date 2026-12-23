@@ -1,6 +1,43 @@
 import { describe, it, expect } from "vitest";
 import { periodoNatalino, contagemAteNatal, diaApagarLuzinhas, luzinhasCalendario } from "@/lib/natal";
 import { diasParaNatal } from "@/components/natal/NatalLogin";
+import { NatalLogin } from "@/components/natal/NatalLogin";
+import { render, screen, cleanup } from "@testing-library/react";
+import { vi, afterEach } from "vitest";
+import { PiscaPiscaNatal, ArvoreNatal } from "@/components/natal/DecoracaoNatal";
+
+describe("troca completa de decoração", () => {
+  afterEach(() => { cleanup(); vi.useRealTimers(); });
+  it("preserva Papai Noel, neve e luzinhas até 25/12", () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 25, 10));
+    const { container } = render(<NatalLogin />);
+    expect(container.querySelector(".natal-noel")).not.toBeNull();
+    expect(container.querySelectorAll(".natal-floco")).toHaveLength(18);
+    expect(container.querySelector(".natal-fio")).not.toBeNull();
+  });
+  it("26/12: substitui Natal por fogos e confetes, com mensagem de 2027", () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 26, 10));
+    const { container } = render(<NatalLogin />);
+    expect(container.querySelector(".natal-noel")).toBeNull();
+    expect(container.querySelector(".natal-floco")).toBeNull();
+    expect(container.querySelector(".natal-treno")).toBeNull();
+    expect(container.querySelector(".natal-fio")).toBeNull();
+    expect(container.querySelector(".ano-novo-confetes")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Abrir mensagem de Ano Novo" })).toHaveTextContent("2027");
+  });
+  it("06/01: menu e topo não mostram árvore nem luzinhas", () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(2027, 0, 6, 10));
+    const { container } = render(<><PiscaPiscaNatal /><ArvoreNatal /></>);
+    expect(container.querySelector(".natal-fio")).toBeNull();
+    expect(container.querySelector("svg")).not.toBeNull();
+    expect(container.querySelector(".ano-novo-selo")).toHaveTextContent("2027");
+  });
+  it("07/01: remove a decoração da entrada", () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(2027, 0, 7, 10));
+    const { container } = render(<NatalLogin />);
+    expect(container.childElementCount).toBe(0);
+  });
+});
 describe("tema natalino", () => {
   it("as luzinhas apagam em 25 de dezembro", () => {
     expect(diaApagarLuzinhas(new Date(2026, 11, 25))).toBe(true);

@@ -1335,3 +1335,42 @@ html.arquivos-sem-animacoes .natal-empresas-treno { animation: none !important; 
   --bi-acento: 195 85% 55%;
   --bi-terciaria: 235 70% 70%;
 }
+
+/* Ano Novo: substitui o Natal sem mudar a disposição nem as cores de status. */
+:root { --ano-novo-dourado: 43 78% 48%; --ano-novo-verde: 155 62% 32%; }
+.dark { --ano-novo-dourado: 43 85% 65%; --ano-novo-verde: 155 55% 48%; }
+.ano-novo-faixa { height: 3px; background: linear-gradient(90deg, hsl(var(--ano-novo-verde)), hsl(var(--ano-novo-dourado)), hsl(var(--ano-novo-verde))); }
+.ano-novo-selo { display: inline-flex; align-items: center; gap: 6px; border: 1px solid hsl(var(--ano-novo-dourado) / .4); border-radius: 999px; padding: 5px 12px; color: hsl(var(--ano-novo-dourado)); background: hsl(var(--card)); font-size: 12px; font-weight: 700; }
+.ano-novo-contagem { display: flex; align-items: center; gap: 14px; border-radius: 14px; border: 1px solid hsl(var(--ano-novo-dourado) / .35); padding: 12px 16px; background: linear-gradient(120deg, hsl(var(--ano-novo-verde) / .1), hsl(var(--ano-novo-dourado) / .1)); }
+.ano-novo-contagem-ano { color: hsl(var(--ano-novo-dourado)); font-size: 28px; font-weight: 800; letter-spacing: -1px; }
+.ano-novo-conquista { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 20px; border-radius: 16px; border: 1px solid hsl(var(--ano-novo-dourado) / .4); background: hsl(var(--card) / .96); color: hsl(var(--foreground)); box-shadow: 0 8px 28px hsl(var(--ano-novo-verde) / .16); }
+.ano-novo-conquista > span { font-size: 11px; letter-spacing: .06em; }
+.ano-novo-conquista strong { color: hsl(var(--ano-novo-dourado)); font-size: 42px; line-height: 1.1; }
+.ano-novo-login-card { border: 1px solid hsl(var(--ano-novo-dourado) / .5) !important; }
+.ano-novo-login-card::after { content: ""; position: absolute; inset: 0 0 auto; height: 4px; border-radius: 16px 16px 0 0; background: linear-gradient(90deg, hsl(var(--ano-novo-verde)), hsl(var(--ano-novo-dourado))); pointer-events: none; }
+.ano-novo-confete { position: absolute; top: -12px; width: 4px; height: 9px; border-radius: 1px; background: hsl(var(--ano-novo-dourado) / .6); animation: ano-novo-confete 10s linear infinite; }
+.ano-novo-confete:nth-child(even) { background: hsl(var(--ano-novo-verde) / .55); }
+@keyframes ano-novo-confete { from { transform: translateY(0) rotate(0); opacity: 0; } 15% { opacity: .65; } to { transform: translate(18px, 165px) rotate(180deg); opacity: 0; } }
+html.ano-novo-ativo [data-natal-card]::before { content: "✦"; top: -8px; left: 10px; color: hsl(var(--ano-novo-dourado)); font-size: 18px; filter: none; }
+html.ano-novo-ativo [data-natal-card]::after { background: linear-gradient(90deg, hsl(var(--ano-novo-verde) / .6), hsl(var(--ano-novo-dourado) / .6)); }
+html.ano-novo-ativo .natal-periodo-ornamento svg,
+html.ano-novo-ativo .natal-raminho,
+html.ano-novo-ativo .natal-empresas-ramo,
+html.ano-novo-ativo .natal-empresas-treno,
+html.ano-novo-ativo svg.natal-only { display: none !important; }
+html.ano-novo-ativo .natal-periodo-ornamento { height: 24px; }
+html.ano-novo-ativo .natal-periodo-ornamento::after { content: "✦ · ✧ · ✦"; color: hsl(var(--ano-novo-dourado)); font-size: 18px; letter-spacing: 6px; }
+html.ano-novo-ativo .natal-movimentacoes-enfeite,
+html.ano-novo-ativo .natal-empresas-faixa { height: 28px; background: linear-gradient(90deg, hsl(var(--ano-novo-verde) / .06), hsl(var(--ano-novo-dourado) / .08)); }
+html.ano-novo-ativo .natal-empresas-faixa::after { content: "✦ NOVAS CONQUISTAS, JUNTOS ✦"; display: block; text-align: center; line-height: 28px; color: hsl(var(--ano-novo-dourado)); font-size: 10px; font-weight: 600; letter-spacing: .12em; }
+html.ano-novo-ativo .natal-movimentacoes-fio { left: 24px; right: 24px; }
+html.ano-novo-ativo .natal-empresas-trilha { display: none; }
+html.ano-novo-ativo .natal-presente { animation: none; }
+html.ano-novo-ativo .natal-movimentacoes-estrelas { fill: hsl(var(--ano-novo-dourado)); background: transparent; }
+html.financeiro-sem-animacoes .ano-novo-confetes,
+html.financeiro-sem-animacoes .ano-novo-fogos,
+html.arquivos-sem-animacoes .ano-novo-confetes,
+html.arquivos-sem-animacoes .ano-novo-fogos { display: none; }
+@media (max-width: 767px) { .ano-novo-confete:nth-child(n+5), .ano-novo-fogos { display: none; } .ano-novo-contagem { gap: 8px; padding: 10px; } .ano-novo-contagem-ano { font-size: 24px; } }
+@media (prefers-reduced-motion: reduce) { .ano-novo-confetes, .ano-novo-fogos { display: none; } }
+html.ano-novo-ativo button[title="Desligar enfeites de Ano Novo"] { color: hsl(var(--ano-novo-dourado)); }

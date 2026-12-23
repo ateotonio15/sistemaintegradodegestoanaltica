@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { contagemAteNatal, luzinhasCalendario, atrasoApagarLuzinha, duracaoApagarLuzinhas } from "@/lib/natal";
+import { periodoAnoNovo, anoNovo, contagemAteNatal, luzinhasCalendario, atrasoApagarLuzinha, duracaoApagarLuzinhas } from "@/lib/natal";
 import { Sparkles, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -45,6 +45,14 @@ export function ContagemNatal() {
     return () => window.clearTimeout(t);
   }, [ciclo]);
   if (!c) return null;
+  if (periodoAnoNovo(agora)) return (
+    <div className="ano-novo-contagem">
+      <span className="ano-novo-contagem-ano">{anoNovo(agora)}</span>
+      <div><p className="font-semibold text-sm">{agora.getMonth() === 0 ? "Feliz Ano Novo!" : `${c.dias === 1 ? "Falta 1 dia" : `Faltam ${c.dias} dias`} para o Ano Novo`}</p>
+        <p className="text-xs text-muted-foreground">Um novo ciclo de conquistas, juntos.</p></div>
+      <Sparkles className="h-5 w-5 shrink-0" aria-hidden />
+    </div>
+  );
   const nomeEvento = c.evento === "natal" ? "Natal" : "Ano Novo";
   return (
     <div className="natal-contagem">

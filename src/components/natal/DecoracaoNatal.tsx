@@ -1,24 +1,31 @@
 import { useEffect, useState } from "react";
-import { TreePine } from "lucide-react";
-import { periodoNatalino, NATAL_OCULTO_KEY } from "@/lib/natal";
+import { TreePine, Sparkles } from "lucide-react";
+import { periodoNatalino, periodoAnoNovo, anoNovo, NATAL_OCULTO_KEY } from "@/lib/natal";
 
 /** Hook: decoração visível no período natalino, a menos que o usuário desligue. */
 export function useDecoracaoNatal() {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setAgora(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [oculto, setOculto] = useState(() => {
     try { return localStorage.getItem(NATAL_OCULTO_KEY) === "true"; } catch { return false; }
   });
   useEffect(() => {
     try { localStorage.setItem(NATAL_OCULTO_KEY, String(oculto)); } catch {}
-    const on = periodoNatalino() && !oculto;
+    const on = periodoNatalino(agora) && !oculto;
     document.documentElement.classList.toggle("natal-ativo", on);
-  }, [oculto]);
-  return { periodo: periodoNatalino(), ativo: periodoNatalino() && !oculto, oculto, setOculto };
+    document.documentElement.classList.toggle("ano-novo-ativo", on && periodoAnoNovo(agora));
+  }, [oculto, agora]);
+  return { periodo: periodoNatalino(agora), ativo: periodoNatalino(agora) && !oculto, oculto, setOculto };
 }
 
 const CORES = ["natal-luz-vermelha", "natal-luz-amarela", "natal-luz-verde", "natal-luz-azul"];
 
 /** Fio de pisca-pisca sob o topo + trenó ocasional. Puramente visual. */
 export function PiscaPiscaNatal() {
+  if (periodoAnoNovo()) return <div aria-hidden className="ano-novo-faixa pointer-events-none absolute inset-x-0 -bottom-px" />;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-[14px] h-[16px] overflow-hidden natal-fio">
       <div className="flex justify-between px-2">
@@ -93,6 +100,7 @@ export function NeveNatal() {
 
 /** Arvorezinha para o rodapé do menu lateral. */
 export function ArvoreNatal() {
+  if (periodoAnoNovo()) return <span className="natal-only ano-novo-selo"><Sparkles className="h-3 w-3" /> {anoNovo()}</span>;
   return (
     <svg aria-hidden width="22" height="26" viewBox="0 0 22 26" className="natal-only">
       <path style={{ fill: V("amarelo") }} d="M11 1 l3 3 -3 0 z" />
@@ -106,6 +114,7 @@ export function ArvoreNatal() {
 }
 
 export function SeloBoasFestas() {
+  if (periodoAnoNovo()) return <span className="natal-only ano-novo-selo"><Sparkles className="h-3 w-3" /> Feliz {anoNovo()}</span>;
   return (
     <span className="natal-only inline-flex items-center gap-1 rounded-full bg-natal-vermelho px-2 py-0.5 text-[10px] font-semibold text-natal-vermelho-foreground">
       <TreePine className="h-3 w-3" /> Boas Festas
@@ -116,16 +125,22 @@ export function SeloBoasFestas() {
 /** Fogos de artifício discretos para a fase de Ano Novo. */
 export function FogosAnoNovo() {
   const fogos = [
-    { l: "18%", t: "22%", c: "amarelo", d: "0s" },
-    { l: "72%", t: "16%", c: "vermelho", d: "1.3s" },
-    { l: "45%", t: "30%", c: "azul", d: "2.6s" },
-    { l: "88%", t: "38%", c: "verde", d: "3.9s" },
+    { l: "18%", t: "7%", c: "dourado", d: "0s" },
+    { l: "72%", t: "6%", c: "verde", d: "1.3s" },
+    { l: "45%", t: "9%", c: "dourado", d: "2.6s" },
+    { l: "88%", t: "8%", c: "verde", d: "3.9s" },
   ];
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+    <div aria-hidden className="ano-novo-fogos pointer-events-none fixed inset-x-0 top-0 h-48 z-20 overflow-hidden">
       {fogos.map((f, i) => (
-        <span key={i} className="natal-fogo" style={{ left: f.l, top: f.t, animationDelay: f.d, ["--brilho" as string]: `var(--natal-${f.c})` }} />
+        <span key={i} className="natal-fogo" style={{ left: f.l, top: f.t, animationDelay: f.d, ["--brilho" as string]: `var(--ano-novo-${f.c})` }} />
       ))}
     </div>
   );
+}
+
+export function ConfetesAnoNovo() {
+  return <div aria-hidden className="ano-novo-confetes pointer-events-none fixed inset-x-0 top-0 h-40 z-20 overflow-hidden">
+    {Array.from({ length: 14 }, (_, i) => <span key={i} className="ano-novo-confete" style={{ left: `${(i * 37) % 100}%`, animationDelay: `${-(i % 7)}s`, animationDuration: `${9 + i % 4}s` }} />)}
+  </div>;
 }

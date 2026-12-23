@@ -1,3 +1,7 @@
+# Tema completo de Ano Novo — 23/12
+- [x] Trocar decoração na entrada e telas internas de 26/12 a 06/01, preservando Natal e controles.
+- [x] 21 testes aprovados; entrada no computador/celular, mensagem, Movimentações, Empresas, ligar/desligar e redução de movimento conferidos com data simulada, sem gravações reais.
+
 # Fechamento individual sem principal — 23/12
 - [x] Grupos sem principal não exigem anexos dos demais nem replicam datas/observações; principal definido mantém a conferência e replicação existentes.
 - [x] 18 testes aprovados; IEL 1443 conferido na tela com um único salvamento interceptado, sem alterar dados reais nem enviar e-mails.

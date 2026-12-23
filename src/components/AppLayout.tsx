@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Building2, ArrowLeftRight, LayoutDashboard, Bell, Sun, Moon, LogOut, Users, Check, CheckCheck, PanelLeftClose, PanelLeft, UserCheck, CalendarClock, Building, FileText, User, Calendar, Wallet, TrendingUp, FolderArchive, FileSignature, HeartPulse, Activity, ChevronDown, Bike, Briefcase, MessageSquareWarning, Phone, Car, Stethoscope, Mic, Star, ShieldPlus, Home as HomeIcon, Plus, TreePine, ExternalLink } from "lucide-react";
+import { Building2, ArrowLeftRight, LayoutDashboard, Bell, Sun, Moon, LogOut, Users, Check, CheckCheck, PanelLeftClose, PanelLeft, UserCheck, CalendarClock, Building, FileText, User, Calendar, Wallet, TrendingUp, FolderArchive, FileSignature, HeartPulse, Activity, ChevronDown, Bike, Briefcase, MessageSquareWarning, Phone, Car, Stethoscope, Mic, Star, ShieldPlus, Home as HomeIcon, Plus, TreePine, Sparkles, ExternalLink } from "lucide-react";
 import { useApplyUserTheme, usePersistentThemeToggle } from "@/hooks/useUserPreferences";
 import { useCanAccessHonda } from "@/hooks/useHondaExclusoes";
 import { useMinhaPermissaoUea } from "@/hooks/useUeaPermissoes";
@@ -42,7 +42,7 @@ import { FloatingFilaChat } from "@/components/atendimentos/FloatingFilaChat";
 import { AlertaGlobalMargemUea } from "@/components/dependentes-uea/AlertaGlobalMargemUea";
 import { useCirurgiaRealtime, useNotificacoesCirurgia } from "@/hooks/useNotificacoesCirurgia";
 import { CirurgiaNotificacoesLista } from "@/components/demandas/CirurgiaNotificacoesLista";
-import { useDecoracaoNatal, PiscaPiscaNatal, TrenoNatal, NeveNatal, ArvoreNatal, FogosAnoNovo } from "@/components/natal/DecoracaoNatal";
+import { useDecoracaoNatal, PiscaPiscaNatal, TrenoNatal, NeveNatal, ArvoreNatal, FogosAnoNovo, ConfetesAnoNovo } from "@/components/natal/DecoracaoNatal";
 import { periodoAnoNovo, NATAL_DICA_KEY } from "@/lib/natal";
 import { toast } from "sonner";
 import { ConviteConfraternizacao } from "@/components/ConviteConfraternizacao";
@@ -143,8 +143,8 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
       if (localStorage.getItem(NATAL_DICA_KEY) === "true") return;
       localStorage.setItem(NATAL_DICA_KEY, "true");
     } catch { return; }
-    const t = setTimeout(() => toast("🎄 Enfeites de fim de ano ligados", {
-      description: "Se preferir, desligue clicando na arvorezinha no topo da tela.", duration: 8000,
+    const t = setTimeout(() => toast(`${periodoAnoNovo() ? "✨" : "🎄"} Enfeites de fim de ano ligados`, {
+      description: "Se preferir, desligue pelo botão de enfeites no topo da tela.", duration: 8000,
     }), 1500);
     return () => clearTimeout(t);
   }, [natal.ativo]);
@@ -739,9 +739,9 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
                 <button
                   onClick={() => natal.setOculto(!natal.oculto)}
                   className={cn("p-2.5 rounded-lg hover:bg-accent transition-colors", natal.ativo ? "text-natal-vermelho" : "text-muted-foreground hover:text-foreground")}
-                  title={natal.ativo ? "Desligar enfeites de Natal" : "Ligar enfeites de Natal"}
+                  title={`${natal.ativo ? "Desligar" : "Ligar"} enfeites de ${periodoAnoNovo() ? "Ano Novo" : "Natal"}`}
                 >
-                  <TreePine className="h-4 w-4" />
+                  {periodoAnoNovo() ? <Sparkles className="h-4 w-4" /> : <TreePine className="h-4 w-4" />}
                 </button>
               )}
 
@@ -1015,7 +1015,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
           </div>
           {natal.ativo && <PiscaPiscaNatal />}
         </header>
-        {natal.ativo && <>{periodoAnoNovo() ? <FogosAnoNovo /> : <TrenoNatal />}<NeveNatal /></>}
+        {natal.ativo && <>{periodoAnoNovo() ? <><FogosAnoNovo /><ConfetesAnoNovo /></> : <><TrenoNatal /><NeveNatal /></>}</>}
 
         {/* Main Content */}
         <main data-siga-motion={ ["/movimentacoes", "/financeiro", "/dashboard/geral", "/dashboard/financeiro"].includes(location.pathname) ? "module" : undefined } className="flex-1 min-w-0 p-4 md:p-6 lg:p-8 pr-16 md:pr-20 lg:pr-20 space-y-4">
