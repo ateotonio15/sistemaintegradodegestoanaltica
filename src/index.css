@@ -1351,6 +1351,11 @@ html.arquivos-sem-animacoes .natal-empresas-treno { animation: none !important; 
 .ano-novo-login-card::after { content: ""; position: absolute; inset: 0 0 auto; height: 4px; border-radius: 16px 16px 0 0; background: linear-gradient(90deg, hsl(var(--ano-novo-verde)), hsl(var(--ano-novo-dourado))); pointer-events: none; }
 .ano-novo-confete { position: absolute; top: -12px; width: 4px; height: 9px; border-radius: 1px; background: hsl(var(--ano-novo-dourado) / .6); animation: ano-novo-confete 10s linear infinite; }
 .ano-novo-confete:nth-child(even) { background: hsl(var(--ano-novo-verde) / .55); }
+.ano-novo-marca-dagua { position: fixed; right: 12px; bottom: 18px; width: clamp(220px, 26vw, 390px); z-index: 20; pointer-events: none; user-select: none; opacity: .2; }
+.dark .ano-novo-marca-dagua { opacity: .18; }
+.ano-novo-marca-dagua img { display: block; width: 100%; height: auto; }
+@media (max-width: 767px) { .ano-novo-marca-dagua { width: 175px; right: -10px; bottom: 65px; opacity: .08; } .dark .ano-novo-marca-dagua { opacity: .12; } }
+@media print { .ano-novo-marca-dagua { display: none; } }
 @keyframes ano-novo-confete { from { transform: translateY(0) rotate(0); opacity: 0; } 15% { opacity: .65; } to { transform: translate(18px, 165px) rotate(180deg); opacity: 0; } }
 html.ano-novo-ativo [data-natal-card]::before { content: "✦"; top: -8px; left: 10px; color: hsl(var(--ano-novo-dourado)); font-size: 18px; filter: none; }
 html.ano-novo-ativo [data-natal-card]::after { background: linear-gradient(90deg, hsl(var(--ano-novo-verde) / .6), hsl(var(--ano-novo-dourado) / .6)); }
