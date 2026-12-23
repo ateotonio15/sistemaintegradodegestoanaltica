@@ -1,3 +1,7 @@
+# Fechamento individual sem principal — 23/12
+- [x] Grupos sem principal não exigem anexos dos demais nem replicam datas/observações; principal definido mantém a conferência e replicação existentes.
+- [x] 18 testes aprovados; IEL 1443 conferido na tela com um único salvamento interceptado, sem alterar dados reais nem enviar e-mails.
+
 # Consulta de Boas Festas — 23/12
 - [x] Consulta paginada por contrato/empresa, situação e abertura, com totais completos e permissões atuais.
 - [x] Aba no padrão SIGA, rastreamento apenas de próximos envios; 11 testes aprovados, consulta real, paginação, filtros e busca conferidos sem disparar mensagens. Envios antigos mantidos sem rastreamento.

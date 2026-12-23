@@ -508,7 +508,7 @@ export default function Movimentacoes() {
       };
       if (editingId) {
         const grupoDestino = empresaGrupoMap?.get(values.empresa_id);
-        if (payload.data_envio_financeiro && grupoDestino && (!grupoDestino.principal_empresa_id || grupoDestino.principal_empresa_id === values.empresa_id)) {
+        if (payload.data_envio_financeiro && grupoDestino && papelGrupoRelatorio(values.empresa_id, grupoDestino) === "principal") {
           const { data: membros, error: membrosError } = await supabase.from("grupos_financeiros_contratos")
             .select("empresa_id").eq("grupo_id", grupoDestino.grupo_id).eq("ativo", true);
           if (membrosError) throw membrosError;
@@ -536,12 +536,9 @@ export default function Movimentacoes() {
 
       // Grupo Financeiro: contrato principal replica datas e observações
       // para os demais contratos do grupo na mesma competência/período.
-      // Se o grupo não tiver um contrato principal definido, o contrato
-      // que está sendo editado atua como origem da replicação.
+      // Sem principal definido, cada contrato fecha individualmente, sem replicação.
       const grupo = empresaGrupoMap?.get(values.empresa_id);
-      const podeReplicar =
-        !!grupo &&
-        (!grupo.principal_empresa_id || grupo.principal_empresa_id === values.empresa_id);
+      const podeReplicar = papelGrupoRelatorio(values.empresa_id, grupo) === "principal";
       if (grupo && podeReplicar) {
         const { data: contratos } = await supabase
           .from("grupos_financeiros_contratos" as any)

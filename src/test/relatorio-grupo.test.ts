@@ -11,6 +11,17 @@ describe("envio de relatórios por grupo", () => {
   it("grupo sem principal definido mantém o envio individual", () => {
     expect(papelGrupoRelatorio("b", { principal_empresa_id: null })).toBe("sem_grupo");
   });
+  it("nenhum contrato do grupo sem principal exige fechamento ou replicação dos demais", () => {
+    const grupo = { principal_empresa_id: null };
+    for (const empresa of ["fieam", "iel", "senai", "sesi"]) {
+      expect(papelGrupoRelatorio(empresa, grupo) === "principal").toBe(false);
+    }
+  });
+  it("somente o principal definido exige conferência e replica o fechamento do grupo", () => {
+    const grupo = { principal_empresa_id: "iel" };
+    expect(papelGrupoRelatorio("iel", grupo) === "principal").toBe(true);
+    expect(papelGrupoRelatorio("fieam", grupo) === "principal").toBe(false);
+  });
   it("anexos do grupo excluem o principal e repetidos", () => {
     expect(contratosAnexosDoGrupo("2192", [{ contrato: "2192" }, { contrato: "2500" }, { contrato: "147" }, { contrato: "2500" }])).toEqual([147, 2500]);
   });
