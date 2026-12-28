@@ -22,7 +22,7 @@ type Empresa = { id: string; nome: string; codigo_contrato: string | null; email
 type Form = { id?: string; empresa_id: string; usuario: string; senha_inicial: string; email_destino: string; cc: string };
 const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
-export function AcessosPortal() {
+export function AcessosPortal({ somenteLeitura = false }: { somenteLeitura?: boolean }) {
   const qc = useQueryClient();
   const [busca, setBusca] = useState("");
   const [visiveis, setVisiveis] = useState<Set<string>>(new Set());
@@ -241,21 +241,21 @@ export function AcessosPortal() {
   return <Card>
     <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
       <div><CardTitle className="flex items-center gap-2 text-base"><KeyRound className="h-4 w-4 text-primary" />Acessos do Portal</CardTitle>
-        <CardDescription>Todas as empresas ativas. Preencha usuário e senha de cada contrato; o e-mail de destino é o mesmo do envio de Movimentações.</CardDescription></div>
+        <CardDescription>{somenteLeitura ? "Todas as empresas ativas, somente para consultar: usuário, senha, e-mail de destino e se a empresa abriu o e-mail." : "Todas as empresas ativas. Preencha usuário e senha de cada contrato; o e-mail de destino é o mesmo do envio de Movimentações."}</CardDescription></div>
       <div className="flex flex-wrap gap-2"><Input placeholder="Empresa, contrato ou usuário..." value={busca} onChange={e => setBusca(e.target.value)} className="w-64" />
-        <Button variant="outline" onClick={() => setEditando(v => !v)}><Pencil className="mr-2 h-4 w-4" />{editando ? "Fechar edição" : "Editar e-mail"}</Button>
-        <Button disabled={!!progresso || !texto || grupos.isPending || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError} onClick={() => enviar(prontas)}><Send className="mr-2 h-4 w-4" />Enviar para todas ({prontas.length})</Button></div>
+        {!somenteLeitura && <Button variant="outline" onClick={() => setEditando(v => !v)}><Pencil className="mr-2 h-4 w-4" />{editando ? "Fechar edição" : "Editar e-mail"}</Button>}
+        {!somenteLeitura && <Button disabled={!!progresso || !texto || grupos.isPending || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError} onClick={() => enviar(prontas)}><Send className="mr-2 h-4 w-4" />Enviar para todas ({prontas.length})</Button>}</div>
     </CardHeader>
     <CardContent className="overflow-x-auto">
       <section className="mb-4 space-y-2 border-b pb-4" aria-label="Anexos do e-mail do Portal">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h3 className="text-sm font-medium">Anexos do e-mail</h3><p className="text-xs text-muted-foreground">Até 10 arquivos adicionais em PDF, Excel, PNG ou JPG, somando 10 MB. Enviados junto ao manual para cada empresa selecionada. Anexos salvos e compartilhados entre Administrador, Cadastro e Administradoras. Cada arquivo pode ser aberto ou removido.</p></div>
-          <Button variant="outline" disabled={!!progresso || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError} onClick={() => inputAnexos.current?.click()}><Paperclip className="mr-2 h-4 w-4" />Adicionar anexos</Button>
-          <Input ref={inputAnexos} type="file" multiple accept={EXTENSOES_ENVIO_PORTAL.map(e => `.${e}`).join(",")} className="hidden" aria-label="Selecionar anexos do Portal" onChange={e => { adicionarAnexos(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+          <div><h3 className="text-sm font-medium">Anexos do e-mail</h3><p className="text-xs text-muted-foreground">Até 10 arquivos adicionais em PDF, Excel, PNG ou JPG, somando 10 MB. Enviados junto ao manual para cada empresa selecionada. Anexos salvos e compartilhados entre Administrador, Cadastro e Administradoras. Cada arquivo pode ser aberto{somenteLeitura ? "." : " ou removido."}</p></div>
+          {!somenteLeitura && <Button variant="outline" disabled={!!progresso || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError} onClick={() => inputAnexos.current?.click()}><Paperclip className="mr-2 h-4 w-4" />Adicionar anexos</Button>}
+          {!somenteLeitura && <Input ref={inputAnexos} type="file" multiple accept={EXTENSOES_ENVIO_PORTAL.map(e => `.${e}`).join(",")} className="hidden" aria-label="Selecionar anexos do Portal" onChange={e => { adicionarAnexos(Array.from(e.target.files ?? [])); e.target.value = ""; }} />}
         </div>
         <div className="flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs"><Paperclip className="h-3.5 w-3.5 shrink-0" />Manual_Portal_Samel.pdf<Badge variant="secondary">Incluído</Badge><Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!abrindo} aria-label="Abrir manual do Portal" title="Abrir manual do Portal" onClick={abrirManual}><ExternalLink className="h-3.5 w-3.5" /></Button></span>
-          {anexos.map((a, i) => <span key={`${a.name}-${i}`} className="inline-flex max-w-full items-center gap-2 rounded-md border px-3 py-1.5 text-xs"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-all">{a.name} ({(a.size / 1024).toFixed(0)} KB)</span>{!anexoEnviavelPortal(a.name) && <Badge variant="destructive">Formato não aceito no envio</Badge>}<Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!abrindo} aria-label={`Abrir anexo ${a.name}`} title={`Abrir anexo ${a.name}`} onClick={() => abrirAnexo(a)}><ExternalLink className="h-3.5 w-3.5" /></Button><Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!progresso || salvandoAnexos} aria-label={`Remover anexo ${a.name}`} title={`Remover anexo ${a.name}`} onClick={() => removerAnexo(a)}><X className="h-3.5 w-3.5" /></Button></span>)}
+          {anexos.map((a, i) => <span key={`${a.name}-${i}`} className="inline-flex max-w-full items-center gap-2 rounded-md border px-3 py-1.5 text-xs"><Paperclip className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-all">{a.name} ({(a.size / 1024).toFixed(0)} KB)</span>{!anexoEnviavelPortal(a.name) && <Badge variant="destructive">Formato não aceito no envio</Badge>}<Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!abrindo} aria-label={`Abrir anexo ${a.name}`} title={`Abrir anexo ${a.name}`} onClick={() => abrirAnexo(a)}><ExternalLink className="h-3.5 w-3.5" /></Button>{!somenteLeitura && <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" disabled={!!progresso || salvandoAnexos} aria-label={`Remover anexo ${a.name}`} title={`Remover anexo ${a.name}`} onClick={() => removerAnexo(a)}><X className="h-3.5 w-3.5" /></Button>}</span>)}
         </div>
         {anexosSalvos.isPending && <p className="text-xs text-muted-foreground">Carregando anexos...</p>}
         {salvandoAnexos && <p className="text-xs text-muted-foreground">Salvando anexos...</p>}
@@ -269,10 +269,10 @@ export function AcessosPortal() {
         <div><Label htmlFor="pa-fech">Texto acima da assinatura</Label><Textarea id="pa-fech" rows={3} value={texto.fechamento} onChange={e => setTexto({ ...texto, fechamento: e.target.value })} /></div>
       </div>}
       <Table>
-        <TableHeader><TableRow><TableHead>Empresa</TableHead><TableHead>Contrato</TableHead><TableHead>Usuário</TableHead><TableHead>Senha</TableHead><TableHead>E-mail de destino</TableHead><TableHead>E-mail do Portal</TableHead><TableHead className="text-right">Ações</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Empresa</TableHead><TableHead>Contrato</TableHead><TableHead>Usuário</TableHead><TableHead>Senha</TableHead><TableHead>E-mail de destino</TableHead><TableHead>E-mail do Portal</TableHead>{!somenteLeitura && <TableHead className="text-right">Ações</TableHead>}</TableRow></TableHeader>
         <TableBody>
-          {(acessos.isLoading || empresas.isLoading) && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
-          {!empresas.isLoading && !linhas.length && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Nenhuma empresa encontrada.</TableCell></TableRow>}
+          {(acessos.isLoading || empresas.isLoading) && <TableRow><TableCell colSpan={somenteLeitura ? 6 : 7} className="text-center text-muted-foreground">Carregando...</TableCell></TableRow>}
+          {!empresas.isLoading && !linhas.length && <TableRow><TableCell colSpan={somenteLeitura ? 6 : 7} className="text-center text-muted-foreground">Nenhuma empresa encontrada.</TableCell></TableRow>}
           {linhas.map(({ a, e, destino }) => { const l = a?.rastreamento_id ? leituras.data?.get(a.rastreamento_id) : null; const visto = descreverLeituraEmail(l);
             return <TableRow key={e.id}>
               <TableCell className="font-medium">{e.nome}{envioDe.has(e.id) && <p className="text-xs font-normal text-muted-foreground">Grupo {envioDe.get(e.id)!.nome}: um único e-mail com todos os acessos</p>}</TableCell>
@@ -284,11 +284,11 @@ export function AcessosPortal() {
               <TableCell>{!a?.enviado_em ? <Badge variant="secondary">Não enviado</Badge> : <div className="space-y-0.5 text-xs">
                 <p>Enviado em {formatarEnvioRelatorio(a.enviado_em)}</p>
                 {visto ? <p className="flex items-center gap-1 font-medium text-primary" title={avisoLeituraEmail(l) ?? undefined}><Eye className="h-3.5 w-3.5" />{visto}</p> : <p className="text-muted-foreground">Abertura não registrada</p>}</div>}</TableCell>
-              <TableCell className="text-right whitespace-nowrap">
+              {!somenteLeitura && <TableCell className="text-right whitespace-nowrap">
                 <Button variant="ghost" size="icon" aria-label={`Preencher acesso de ${e.nome}`} onClick={() => setForm({ id: a?.id, empresa_id: e.id, usuario: a?.usuario ?? "", senha_inicial: a?.senha_inicial ?? "", email_destino: destino, cc: a?.cc ?? "" })}><Pencil className="h-4 w-4" /></Button>
                 {a?.usuario && a?.senha_inicial && destino && <Button variant="ghost" size="icon" aria-label={`Enviar e-mail do Portal para ${e.nome}`} disabled={!!progresso || salvandoAnexos || anexosSalvos.isPending || anexosSalvos.isError || enviando.has(e.id)} onClick={() => enviar([alvoDe(e.id, e.nome)])}><Send className="h-4 w-4 text-primary" /></Button>}
                 {a && <Button variant="ghost" size="icon" aria-label="Excluir acesso" onClick={() => { if (window.confirm(`Apagar usuário e senha de ${e.nome}?`)) excluir.mutate(a.id); }}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
-              </TableCell>
+              </TableCell>}
             </TableRow>; })}
         </TableBody>
       </Table>

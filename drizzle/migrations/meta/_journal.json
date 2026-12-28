@@ -1163,6 +1163,20 @@
       "when": 1798051713540,
       "tag": "0165_motivo_fechamento_sem_ok",
       "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1798463229166,
+      "tag": "0166_acessos_portal_para_executivo",
+      "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1798463245670,
+      "tag": "0167_acessos_portal_executivo_somente_leitura",
+      "breakpoints": true
     }
   ]
 }

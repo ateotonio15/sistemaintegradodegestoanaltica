@@ -1,3 +1,7 @@
+# Acesso do Executivo à tela de acessos do Portal — 28/12
+- [x] Abrir "Aceso Portal Empresa" para o Executivo em modo somente consulta: sem cadastrar, alterar, excluir, enviar ou mexer nos anexos.
+- [x] 4 testes aprovados; tela conferida como Admin (controles presentes) e como Executivo (285 linhas, nenhum controle de escrita), sem enviar e-mails.
+
 # Motivo do fechamento sem OK — 23/12
 - [x] Persistir o motivo obrigatório junto da data Financeiro após o envio, inclusive nos contratos do grupo já fechados por essa ação; função atualizada disponibilizada.
 - [x] Exibir motivo e marca "Sem OK", filtrar esses contratos, incluir os campos no Excel e recuperar 19 justificativas históricas comprovadas sem mudar datas ou status.
