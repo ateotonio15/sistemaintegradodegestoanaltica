@@ -1345,6 +1345,8 @@ html.arquivos-sem-animacoes .natal-empresas-treno { animation: none !important; 
 .ano-novo-faixa { height: 3px; background: linear-gradient(90deg, hsl(var(--ano-novo-verde)), hsl(var(--ano-novo-dourado)), hsl(var(--ano-novo-verde))); }
 .ano-novo-selo { display: inline-flex; align-items: center; gap: 6px; border: 1px solid hsl(var(--ano-novo-dourado) / .4); border-radius: 999px; padding: 5px 12px; color: hsl(var(--ano-novo-dourado)); background: hsl(var(--card)); font-size: 12px; font-weight: 700; }
 .ano-novo-contagem { display: flex; align-items: center; gap: 14px; border-radius: 14px; border: 1px solid hsl(var(--ano-novo-dourado) / .35); padding: 12px 16px; background: linear-gradient(120deg, hsl(var(--ano-novo-verde) / .1), hsl(var(--ano-novo-dourado) / .1)); }
+/* Textos sempre brancos, inclusive no modo claro: o cartão fica sobre a foto verde da entrada. */
+.ano-novo-contagem p, .ano-novo-contagem svg { color: hsl(var(--natal-branco)); }
 .ano-novo-contagem-ano { color: hsl(var(--ano-novo-dourado)); font-size: 28px; font-weight: 800; letter-spacing: -1px; }
 .ano-novo-conquista { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 20px; border-radius: 16px; border: 1px solid hsl(var(--ano-novo-dourado) / .4); background: hsl(var(--card) / .96); color: hsl(var(--foreground)); box-shadow: 0 8px 28px hsl(var(--ano-novo-verde) / .16); }
 .ano-novo-conquista > span { font-size: 11px; letter-spacing: .06em; }
