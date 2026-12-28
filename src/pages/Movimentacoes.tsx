@@ -1287,7 +1287,7 @@ export default function Movimentacoes() {
                 {verSomenteSemEmpresa ? "Mostrar todas" : "Ver sem empresa"}
               </Button>
               {(isAdmin || role === "comum" || role === "administradoras") && <Dialog>
-                <DialogTrigger asChild><Button variant="outline" size="sm" className="rounded-lg">Portal de Movimentações</Button></DialogTrigger>
+                <DialogTrigger asChild><Button variant="outline" size="sm" className="rounded-lg">Aceso Portal Empresa</Button></DialogTrigger>
                 <DialogContent className="max-h-[90vh] max-w-6xl overflow-y-auto">
                   <DialogHeader><DialogTitle>Portal de Movimentações</DialogTitle><DialogDescription>Usuário, senha, e-mail de destino e se a empresa viu o e-mail do Portal.</DialogDescription></DialogHeader>
                   <AcessosPortal />
