@@ -22,9 +22,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { MultiSelectFilter } from "@/components/ui/multi-select-filter";
+import { FinanceiroFiltros } from "@/components/financeiro/FinanceiroFiltros";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { EnviarOrbitDialog } from "@/components/financeiro/EnviarOrbitDialog";
-import { Search, Bell, RefreshCw, Download, Upload, History, Users, X, Loader2, Building2, Send, FileText } from "lucide-react";
+import { Bell, RefreshCw, Download, Upload, History, Users, X, Loader2, Building2, Send, FileText } from "lucide-react";
 import { RelatorioAnaliseDialog } from "@/components/financeiro/RelatorioAnaliseDialog";
 import { toast } from "sonner";
 import ExcelJS from "exceljs";
@@ -948,6 +949,20 @@ export default function Financeiro() {
     "financeiro:filtroAcompanhamento",
     null,
   );
+
+  const limparFiltrosTabela = () => {
+    setBusca("");
+    setFiltroStatus([]);
+    setFiltroTipo([]);
+    setFiltroEmissao([]);
+    setFiltroPeriodo(null);
+    setFiltroAnexadoPor(null);
+    setFiltroTipoAnexo(null);
+    setFiltroGrupo(null);
+    setFiltroAcompanhamento(null);
+    setSomenteOverdue(false);
+    setOrdenacao("envio_desc");
+  };
   // Empresas dispensadas pelo usuário (fechou via X) — não devem voltar automaticamente
   const [dispensadosIds, setDispensadosIds] = useSessionState<string[]>(
     "financeiro:dispensadosIds",
@@ -3121,140 +3136,106 @@ export default function Financeiro() {
               })()}
             </div>
           )}
-          <CardContent className="p-4 sm:p-5">
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 min-[1800px]:grid-cols-12">
-              <section
-                aria-labelledby="financeiro-filtros-consulta"
-                className="rounded-lg border border-border/60 bg-muted/10 p-4 min-[1800px]:col-span-4"
-              >
-                <h3 id="financeiro-filtros-consulta" className="text-xs font-semibold uppercase tracking-wide text-foreground/80">
-                  Consulta e ordenação
-                </h3>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label className="text-xs font-medium text-muted-foreground">Buscar</Label>
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        value={busca}
-                        onChange={(e) => setBusca(e.target.value)}
-                        placeholder="Empresa, CNPJ, contrato..."
-                        className="h-9 rounded-lg pl-9"
-                      />
-                    </div>
-                  </div>
+          <CardContent className="p-4">
+            <FinanceiroFiltros
+              busca={busca}
+              onBuscaChange={setBusca}
+              onLimpar={limparFiltrosTabela}
+            >
+              <div className="space-y-1.5">
+                <Label className="text-sm font-medium text-foreground">Status</Label>
+                <MultiSelectFilter
+                  options={STATUS_OPTIONS.map((s) => ({ value: s, label: labelStatusFinanceiro(s) }))}
+                  selected={filtroStatus}
+                  onChange={setFiltroStatus}
+                  allLabel="Todos os status"
+                  searchPlaceholder="Buscar status..."
+                  className="h-11 rounded-lg"
+                />
+              </div>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="mes-ref" className="text-xs font-medium text-muted-foreground">Mês</Label>
-                    <Select value={mes} onValueChange={setMes}>
-                      <SelectTrigger id="mes-ref" className="h-9 w-full rounded-lg">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {getMesesOptions().map((m) => (
-                          <SelectItem key={m} value={m}>{formatMesReferencia(m)}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+              <div className="space-y-1.5">
+                <Label className="text-sm font-medium text-foreground">Tipo de cobrança</Label>
+                <MultiSelectFilter
+                  options={tiposUnicos.map((t) => ({ value: t, label: t }))}
+                  selected={filtroTipo}
+                  onChange={setFiltroTipo}
+                  allLabel="Todos os tipos"
+                  searchPlaceholder="Buscar tipo..."
+                  className="h-11 rounded-lg"
+                />
+              </div>
 
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-medium text-muted-foreground">Ordenar por</Label>
-                    <Select value={ordenacao} onValueChange={setOrdenacao}>
-                      <SelectTrigger className="h-9 w-full text-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="envio_desc">Envio da nota (mais recente)</SelectItem>
-                        <SelectItem value="envio_asc">Envio da nota (mais antigo)</SelectItem>
-                        <SelectItem value="cadastro_asc">Anexado pelo Cadastro (mais antigo)</SelectItem>
-                        <SelectItem value="cadastro_desc">Anexado pelo Cadastro (mais recente)</SelectItem>
-                        <SelectItem value="empresa_asc">Empresa (A → Z)</SelectItem>
-                        <SelectItem value="empresa_desc">Empresa (Z → A)</SelectItem>
-                        <SelectItem value="vidas_desc">Nº de vidas (maior)</SelectItem>
-                        <SelectItem value="vidas_asc">Nº de vidas (menor)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </section>
+              <div className="space-y-1.5">
+                <Label className="text-sm font-medium text-foreground">Emissão</Label>
+                <MultiSelectFilter
+                  options={emissaoOptions}
+                  selected={filtroEmissao}
+                  onChange={setFiltroEmissao}
+                  allLabel="Todos os dias"
+                  searchPlaceholder="Buscar dia..."
+                  emptyText="Nenhum dia encontrado"
+                  className="h-11 rounded-lg"
+                />
+              </div>
 
-              <section
-                aria-labelledby="financeiro-filtros-cobranca"
-                className="rounded-lg border border-border/60 bg-muted/10 p-4 min-[1800px]:col-span-5"
-              >
-                <h3 id="financeiro-filtros-cobranca" className="text-xs font-semibold uppercase tracking-wide text-foreground/80">
-                  Cobrança
-                </h3>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-medium text-muted-foreground">Status</Label>
-                    <MultiSelectFilter
-                      options={STATUS_OPTIONS.map((s) => ({ value: s, label: labelStatusFinanceiro(s) }))}
-                      selected={filtroStatus}
-                      onChange={setFiltroStatus}
-                      allLabel="Todos os status"
-                      searchPlaceholder="Buscar status..."
-                    />
-                  </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="mes-ref" className="text-sm font-medium text-foreground">Mês</Label>
+                <Select value={mes} onValueChange={setMes}>
+                  <SelectTrigger id="mes-ref" className="h-11 w-full rounded-lg">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {getMesesOptions().map((m) => (
+                      <SelectItem key={m} value={m}>{formatMesReferencia(m)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-medium text-muted-foreground">Tipo de cobrança</Label>
-                    <MultiSelectFilter
-                      options={tiposUnicos.map((t) => ({ value: t, label: t }))}
-                      selected={filtroTipo}
-                      onChange={setFiltroTipo}
-                      allLabel="Todos os tipos"
-                      searchPlaceholder="Buscar tipo..."
-                    />
-                  </div>
+              <div className="space-y-1.5">
+                <Label className="text-sm font-medium text-foreground">Anexado por</Label>
+                <MultiSelectFilter
+                  options={anexadoPorOptions.map((u) => ({ value: u.id, label: u.nome }))}
+                  selected={filtroAnexadoPor ? [filtroAnexadoPor] : []}
+                  onChange={(vals) => setFiltroAnexadoPor(vals.length ? vals[vals.length - 1] : null)}
+                  allLabel="Todos os usuários"
+                  searchPlaceholder="Buscar usuário..."
+                  className="h-11 rounded-lg"
+                />
+              </div>
 
-                  <div className="space-y-1.5 sm:col-span-2 xl:col-span-1">
-                    <Label className="text-xs font-medium text-muted-foreground">Emissão</Label>
-                    <MultiSelectFilter
-                      options={emissaoOptions}
-                      selected={filtroEmissao}
-                      onChange={setFiltroEmissao}
-                      allLabel="Todos os dias"
-                      searchPlaceholder="Buscar dia..."
-                      emptyText="Nenhum dia encontrado"
-                    />
-                  </div>
-                </div>
-              </section>
+              <div className="space-y-1.5">
+                <Label className="text-sm font-medium text-foreground">Tipo de anexo</Label>
+                <MultiSelectFilter
+                  options={TIPOS_ANEXO.map((t) => ({ value: t, label: t }))}
+                  selected={filtroTipoAnexo ? [filtroTipoAnexo] : []}
+                  onChange={(vals) => setFiltroTipoAnexo(vals.length ? vals[vals.length - 1] : null)}
+                  allLabel="Todos os tipos"
+                  searchPlaceholder="Buscar tipo..."
+                  className="h-11 rounded-lg"
+                />
+              </div>
 
-              <section
-                aria-labelledby="financeiro-filtros-anexos"
-                className="rounded-lg border border-border/60 bg-muted/10 p-4 lg:col-span-2 min-[1800px]:col-span-3"
-              >
-                <h3 id="financeiro-filtros-anexos" className="text-xs font-semibold uppercase tracking-wide text-foreground/80">
-                  Anexos
-                </h3>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-medium text-muted-foreground">Anexado por</Label>
-                    <MultiSelectFilter
-                      options={anexadoPorOptions.map((u) => ({ value: u.id, label: u.nome }))}
-                      selected={filtroAnexadoPor ? [filtroAnexadoPor] : []}
-                      onChange={(vals) => setFiltroAnexadoPor(vals.length ? vals[vals.length - 1] : null)}
-                      allLabel="Todos os usuários"
-                      searchPlaceholder="Buscar usuário..."
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-medium text-muted-foreground">Tipo de anexo</Label>
-                    <MultiSelectFilter
-                      options={TIPOS_ANEXO.map((t) => ({ value: t, label: t }))}
-                      selected={filtroTipoAnexo ? [filtroTipoAnexo] : []}
-                      onChange={(vals) => setFiltroTipoAnexo(vals.length ? vals[vals.length - 1] : null)}
-                      allLabel="Todos os tipos"
-                      searchPlaceholder="Buscar tipo..."
-                    />
-                  </div>
-                </div>
-              </section>
-            </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="ordenacao-financeiro" className="text-sm font-medium text-foreground">Ordenar por</Label>
+                <Select value={ordenacao} onValueChange={setOrdenacao}>
+                  <SelectTrigger id="ordenacao-financeiro" className="h-11 w-full rounded-lg text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="envio_desc">Envio da nota (mais recente)</SelectItem>
+                    <SelectItem value="envio_asc">Envio da nota (mais antigo)</SelectItem>
+                    <SelectItem value="cadastro_asc">Anexado pelo Cadastro (mais antigo)</SelectItem>
+                    <SelectItem value="cadastro_desc">Anexado pelo Cadastro (mais recente)</SelectItem>
+                    <SelectItem value="empresa_asc">Empresa (A → Z)</SelectItem>
+                    <SelectItem value="empresa_desc">Empresa (Z → A)</SelectItem>
+                    <SelectItem value="vidas_desc">Nº de vidas (maior)</SelectItem>
+                    <SelectItem value="vidas_asc">Nº de vidas (menor)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </FinanceiroFiltros>
           </CardContent>
         </Card>
 
