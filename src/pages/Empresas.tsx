@@ -1,6 +1,7 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import { CORRETORAS_CATALOGO, rotuloCorretora, type CorretoraCatalogo } from "@/lib/corretoras-catalogo";
 import { NovaCorretoraDialog } from "@/components/empresas/NovaCorretoraDialog";
+import { PrimeiraMensalidadeConsulta } from "@/components/empresas/PrimeiraMensalidadeConsulta";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -50,7 +51,7 @@ import { PrioridadeDialog } from "@/components/prioridade/PrioridadeDialog";
 import { PrioridadeInfoCard } from "@/components/prioridade/PrioridadeInfoCard";
 import { PrioridadeHistoricoDialog } from "@/components/prioridade/PrioridadeHistoricoDialog";
 import { usePrioridadeMaxima } from "@/hooks/usePrioridadeMaxima";
-import { Star, History as HistoryIcon, Lock, Unlock } from "lucide-react";
+import { Star, History as HistoryIcon, Lock, Unlock, Eye } from "lucide-react";
 import { HistoricoContratoSheet } from "@/components/empresas/HistoricoContratoSheet";
 import { useGrupoFinanceiro } from "@/hooks/useGrupoFinanceiro";
 import { ResponsavelLockDialog } from "@/components/empresas/ResponsavelLockDialog";
@@ -242,6 +243,7 @@ export default function Empresas() {
   const [loadingRevisao, setLoadingRevisao] = useState(false);
   const [gerandoMov, setGerandoMov] = useState(false);
   const [gerandoPrimeira, setGerandoPrimeira] = useState(false);
+  const [consultaPrimeiraEmpresa, setConsultaPrimeiraEmpresa] = useState<string | null>(null);
   const [respLockOpen, setRespLockOpen] = useState(false);
   const [respUnlocked, setRespUnlocked] = useState(false);
   const [currentUsername, setCurrentUsername] = useState<string | null>(null);
@@ -2407,6 +2409,9 @@ export default function Empresas() {
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center justify-end gap-0.5" onClick={(ev) => ev.stopPropagation()}>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" title="Visualizar primeira mensalidade" aria-label={`Visualizar primeira mensalidade de ${e.nome}`} onClick={() => setConsultaPrimeiraEmpresa(e.id)}>
+                                <Eye className="h-4 w-4" />
+                              </Button>
                               {temPrioridade && (
                                 <span title="Prioridade Máxima" className="text-red-600">
                                   <Star className="h-4 w-4 fill-current" />
@@ -2473,6 +2478,7 @@ export default function Empresas() {
               </Table>
             </div>
           </CardContent>
+          <PrimeiraMensalidadeConsulta empresaId={consultaPrimeiraEmpresa} onClose={() => setConsultaPrimeiraEmpresa(null)} />
         </Card>
         <BarraRolagemHorizontal alvo={caixaTabela} className="rounded-b-2xl" />
         </div>

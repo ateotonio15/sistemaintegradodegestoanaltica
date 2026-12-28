@@ -1,11 +1,12 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PrimeiraMensalidadeConsulta } from "@/components/empresas/PrimeiraMensalidadeConsulta";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { deveVirtualizarFinanceiro, montarItensFinanceiro } from "@/lib/financeiro-desempenho";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AnexosViewerDialog } from "@/components/dashboard/AnexosViewerDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Pencil, Bell, Paperclip, ChevronDown, ChevronUp, History, Receipt, Loader2, Snowflake, Gift, TreePine } from "lucide-react";
+import { Pencil, Bell, Paperclip, ChevronDown, ChevronUp, History, Receipt, Loader2, Snowflake, Gift, TreePine, Eye } from "lucide-react";
 import { GrupoTag } from "./GrupoTag";
 import { FinanceiroScrollbar } from "./FinanceiroScrollbar";
 import { cn } from "@/lib/utils";
@@ -102,6 +103,7 @@ type AcoesLinha = {
   abrirEditarEmpresa: (empresaId?: string | null) => void;
   onVisualizarGrupo?: (grupoId: string) => void;
   abrirAnexos: (dados: AnexosDialogState) => void;
+  abrirPrimeiraMensalidade: (row: FinanceiroRow) => void;
   onEdit: (row: FinanceiroRow) => void;
   onToggleExpand: (row: FinanceiroRow) => void;
   onCobranca: (row: FinanceiroRow) => void;
@@ -308,6 +310,7 @@ const LinhaFinanceiro = memo(function LinhaFinanceiro({ medir, index, row, isOve
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-center gap-1">
+                        {row.tipo_lancamento === "primeira_mensalidade" && <Button variant="ghost" size="icon" className="h-8 w-8" title="Visualizar primeira mensalidade" aria-label={`Visualizar primeira mensalidade de ${row.empresa_nome}`} onClick={() => acoes.abrirPrimeiraMensalidade(row)}><Eye className="h-3.5 w-3.5" /></Button>}
                         {!readOnly && (
                           <Button
                             variant="ghost"
@@ -360,6 +363,7 @@ export function FinanceiroTable({
   onVisualizarGrupo,
 }: Props) {
   const navigate = useNavigate();
+  const [consultaPrimeira, setConsultaPrimeira] = useState<FinanceiroRow | null>(null);
   const abrirEditarEmpresa = (empresaId?: string | null) => {
     if (!empresaId || readOnly) return;
     navigate(`/empresas?editar=${empresaId}`);
@@ -400,6 +404,7 @@ export function FinanceiroTable({
     abrirEditarEmpresa: (id) => ultimos.current.abrirEditarEmpresa(id),
     onVisualizarGrupo: temGrupo ? (g) => ultimos.current.onVisualizarGrupo?.(g) : undefined,
     abrirAnexos: (dados) => setAnexosDialog(dados),
+    abrirPrimeiraMensalidade: (row) => setConsultaPrimeira(row),
     onEdit: (r) => ultimos.current.onEdit(r),
     onToggleExpand: (r) => ultimos.current.onToggleExpand(r),
     onCobranca: (r) => ultimos.current.onCobranca(r),
@@ -583,6 +588,7 @@ export function FinanceiroTable({
 
       </div>
       <FinanceiroScrollbar alvo={tableCardRef} />
+      <PrimeiraMensalidadeConsulta empresaId={consultaPrimeira?.empresa_id ?? null} movimentacaoId={consultaPrimeira?.id} onClose={() => setConsultaPrimeira(null)} />
     </>
   );
 }

@@ -1,3 +1,7 @@
+# Consulta da primeira mensalidade — 28/12
+- [x] Olhinho em Ações de Empresas e na primeira mensalidade do Financeiro, com consulta organizada para captura de tela, sem alterar dados ou enviar e-mails.
+- [x] Consulta real da BONNA (2556, 01/2027) conferida pelos dois olhinhos; janela e fechamento testados em computador e celular, sem gravações nem envio de e-mail. Verificação dos arquivos sem erros.
+
 # Acesso do Executivo à tela de acessos do Portal — 28/12
 - [x] Abrir "Aceso Portal Empresa" para o Executivo em modo somente consulta: sem cadastrar, alterar, excluir, enviar ou mexer nos anexos.
 - [x] 4 testes aprovados; tela conferida como Admin (controles presentes) e como Executivo (285 linhas, nenhum controle de escrita), sem enviar e-mails.
