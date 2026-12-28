@@ -48,7 +48,15 @@ export function PrimeiraMensalidadeConsulta({ empresaId, movimentacaoId, onClose
         <section className="rounded-xl border border-primary/20 bg-primary/5 p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-primary">Confirmação de implantação · Primeira mensalidade</p>
           <h2 className="mt-2 text-lg font-bold break-words">{e.razao_social || e.nome}</h2>
-          <dl className="mt-4 grid grid-cols-2 gap-4"><Campo titulo="Contrato" valor={e.codigo_contrato} /><Campo titulo="CNPJ" valor={e.cnpj} /><Campo titulo="Data de implantação" valor={formatDateBR(e.data_implantacao)} /><Campo titulo="Vidas cadastradas" valor={e.vidas?.toLocaleString("pt-BR")} /></dl>
+          <dl className="mt-4 grid grid-cols-2 gap-4">
+            <Campo titulo="Contrato" valor={e.codigo_contrato} />
+            <Campo titulo="CNPJ" valor={e.cnpj} />
+            <Campo titulo="Data de implantação" valor={formatDateBR(e.data_implantacao)} />
+            <Campo titulo="Vidas cadastradas" valor={e.vidas?.toLocaleString("pt-BR")} />
+            <Campo titulo="Competência" valor={f?.mes_referencia?.slice(0, 7).split("-").reverse().join("/")} />
+            <Campo titulo="Período de movimentação" valor={f?.periodo} />
+            <Campo titulo="Dia de vencimento cadastrado" valor={e.data_vencimento_fatura != null ? formatDay(e.data_vencimento_fatura) : null} />
+          </dl>
         </section>
         <section className="rounded-xl border p-5">
           <h3 className="mb-4 font-semibold">Dados da primeira mensalidade</h3>
