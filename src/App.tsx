@@ -257,7 +257,7 @@ const AppRoutes = () => (
         <Route path="/reajustes" element={<Reajustes />} />
       </Route>
 
-      <Route element={<RoleGate allow={["admin", "financeiro", "comum", "administradoras", "visualizacao", "diretora"]} />}>
+      <Route element={<RoleGate allow={["admin", "financeiro", "comum", "administradoras", "visualizacao", "diretora", "vendas"]} />}>
         <Route path="/financeiro" element={<Financeiro />} />
       </Route>
 

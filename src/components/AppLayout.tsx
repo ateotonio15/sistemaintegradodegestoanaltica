@@ -193,6 +193,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
             { to: "/empresas", label: "Empresas", icon: Building2 },
             { to: "/implantacao", label: "Análise de Contratos", icon: FileSignature },
             { to: "/vidas", label: "Vidas", icon: Activity },
+            { to: "/financeiro", label: "Faturamento", icon: Wallet },
           ]
       : isFinanceiro
         ? [
@@ -219,7 +220,7 @@ export function AppLayout({ children }: { children?: React.ReactNode }) {
       }
       if ((item.to === "/uber" || item.to === "/uber/dashboard") && !isAdmin && role !== "executivo") return false;
       if (item.adminOnly && !isAdmin) return false;
-      if (item.to === "/financeiro" && !isAdmin && !isFinanceiro && role !== "comum" && role !== "administradoras" && role !== "visualizacao") return false;
+      if (item.to === "/financeiro" && !isAdmin && !isFinanceiro && role !== "comum" && role !== "administradoras" && role !== "visualizacao" && role !== "vendas") return false;
       if (item.to === "/implantacao" && !isAdmin && role !== "comum" && role !== "administradoras" && role !== "visualizacao" && role !== "diretora" && role !== "vendas") return false;
       if (item.to === "/contratos-recem-implantados" && !isAdmin && !isFinanceiro && role !== "comum" && role !== "administradoras" && role !== "diretora") return false;
       if ((item.to === "/arquivos" || item.to === "/recebidos-central") && !isAdmin && !isFinanceiro) return false;

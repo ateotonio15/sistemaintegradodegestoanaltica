@@ -1,0 +1,17 @@
+CREATE POLICY "Vendas read financeiro_movimentacoes" ON public.financeiro_movimentacoes FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read financeiro_analises" ON public.financeiro_analises FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read anexos_financeiro" ON public.anexos_financeiro FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read financeiro_pagadores" ON public.financeiro_pagadores FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read movimentacoes" ON public.movimentacoes FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read anexos_movimentacao" ON public.anexos_movimentacao FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read cobrancas" ON public.cobrancas FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read cobrancas_retroativas" ON public.cobrancas_retroativas FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read financeiro_arquivos" ON public.financeiro_arquivos FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read financeiro_aporte_parcelas" ON public.financeiro_aporte_parcelas FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read financeiro_aportes" ON public.financeiro_aportes FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read historicos_financeiros" ON public.historicos_financeiros FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read financeiro_chip_grupos" ON public.financeiro_chip_grupos FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas view all profiles" ON public.profiles FOR SELECT TO authenticated USING (public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read anexos-financeiro storage" ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'anexos-financeiro' AND public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read anexos-movimentacoes storage" ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'anexos-movimentacoes' AND public.has_role(auth.uid(), 'vendas'::public.app_role));
+CREATE POLICY "Vendas read arquivos-financeiro storage" ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'arquivos-financeiro' AND public.has_role(auth.uid(), 'vendas'::public.app_role));

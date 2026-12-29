@@ -95,9 +95,10 @@ export default function Financeiro() {
     return () => raiz.classList.remove(CLASSE_SEM_ANIMACOES);
   }, []);
 
-  const { user, loading, isAdmin, isFinanceiro, isComum, isViewOnly } = useAuth();
+  const { user, loading, isAdmin, isFinanceiro, isComum, isViewOnly, isVendas } = useAuth();
   const canManageFinanceiro = isAdmin || isFinanceiro;
-  const canViewFinanceiro = canManageFinanceiro || isComum || isViewOnly;
+  // Vendas apenas consulta o que o Financeiro registrou (sem ações de edição).
+  const canViewFinanceiro = canManageFinanceiro || isComum || isViewOnly || isVendas;
   const queryClient = useQueryClient();
   const { data: empresaGrupoMap } = useEmpresaGrupoMap();
   const { data: gruposAtivos } = useGruposFinanceirosAtivos();

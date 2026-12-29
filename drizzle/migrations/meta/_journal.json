@@ -1177,6 +1177,13 @@
       "when": 1798463245670,
       "tag": "0167_acessos_portal_executivo_somente_leitura",
       "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1798547809615,
+      "tag": "0168_vendas_consulta_faturamento",
+      "breakpoints": true
     }
   ]
 }
