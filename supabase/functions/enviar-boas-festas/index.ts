@@ -11,6 +11,7 @@ import { BOAS_FESTAS_JPG_B64 } from "./imagem.ts";
 import { carregarAssinaturaBoasFestas } from "./assinatura.ts";
 import { elegivel, selecionarCompetenciaBoasFestas } from "./regras.ts";
 import { prepararRastreioBoasFestas } from "./rastreamento.ts";
+import { enviarComCopiaSemMarca } from "../_shared/copia-sem-marca.ts";
 
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const LIMITE_POR_EXECUCAO = 40;
@@ -129,13 +130,13 @@ Deno.serve(async (req) => {
         competencia: `${ano}-12`, assunto: "Boas Festas! — Grupo Samel", destinatarios: para,
       }) : null;
       try {
-        await enviarSmtp({
+        await enviarComCopiaSemMarca(enviarSmtp, {
           fromNome: rem.nome, fromEmail: rem.email, replyTo: rem.resposta, para, cc,
           bcc: [rem.email], assunto: "Boas Festas! — Grupo Samel",
           html: HTML + (rastreio?.html ?? ""),
           texto: TEXTO,
           anexos: [], inline: [{ cid: "boasfestas", nome: "boas-festas.jpg", mime: "image/jpeg", conteudo: imagem }, ...(assinatura ? [assinatura] : [])],
-        });
+        }, HTML, [rem.email, rem.resposta]);
         await db.from("boas_festas_envios").update({ status: "enviado", enviado_em: new Date().toISOString() }).eq("empresa_id", empresaId).eq("ano", ano);
         resultado.push({ ...item, situacao: "enviado" });
       } catch (e) {

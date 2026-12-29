@@ -5,6 +5,9 @@ export interface Mensagem {
   fromNome: string; fromEmail: string; replyTo?: string | null;
   para: string[]; cc?: string[]; bcc?: string[]; assunto: string; html: string; texto: string; anexos: Anexo[];
   inline?: ImagemInline[];
+  /** Quem de fato recebe; ausente = Para + Cc + Cco. Os cabeçalhos não mudam. */
+  envelope?: string[];
+  messageId?: string;
 }
 
 const enc = new TextEncoder();
@@ -30,7 +33,7 @@ export function montarMime(m: Mensagem): string {
     ...(m.replyTo ? [`Reply-To: ${m.replyTo}`] : []),
     `Subject: ${cabecalho(m.assunto)}`,
     `Date: ${new Date().toUTCString()}`,
-    `Message-ID: <${crypto.randomUUID()}@${m.fromEmail.split("@")[1]}>`,
+    `Message-ID: ${m.messageId ?? `<${crypto.randomUUID()}@${m.fromEmail.split("@")[1]}>`}`,
     "MIME-Version: 1.0",
     `Content-Type: multipart/mixed; boundary="${b}"`, "",
   ];
@@ -104,7 +107,7 @@ async function enviarSmtpUmaVez(m: Mensagem): Promise<void> {
     await cmd("EHLO samel.com.br", "250");
     await cmd("AUTH PLAIN " + btoa("\0" + user + "\0" + pass), "235");
     await cmd(`MAIL FROM:<${user}>`, "250");
-    for (const r of [...new Set([...m.para, ...(m.cc ?? []), ...(m.bcc ?? [])])]) await cmd(`RCPT TO:<${r}>`, "25");
+    for (const r of m.envelope ?? [...new Set([...m.para, ...(m.cc ?? []), ...(m.bcc ?? [])])]) await cmd(`RCPT TO:<${r}>`, "25");
     await cmd("DATA", "354");
     const corpo = montarMime(m).replace(/\r\n\./g, "\r\n..");
     const bytes = enc.encode(corpo + "\r\n.\r\n");

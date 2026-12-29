@@ -13,6 +13,7 @@ import { BUCKET_ENVIOS, bytesPorCaminho, montarItensEnvio, type AnexoEnviado, ty
 import { anexarRelatoriosFechamento, salvarAnexoFechamento } from "../_shared/fechamento-anexos.ts";
 import { validarTextoEditado } from "../_shared/texto-editado-seguro.ts";
 import { montarLinhaRastreio, urlPixelRastreio } from "../_shared/email-rastreamento.ts";
+import { enviarComCopiaSemMarca } from "../_shared/copia-sem-marca.ts";
 import { resolverEmailLote } from "../_shared/relatorio-lote-edicao.ts";
 import { montarAtualizacaoFechamentoSemOk } from "../_shared/fechamento-sem-ok.ts";
 
@@ -256,6 +257,7 @@ Deno.serve(async (req) => {
     }
     const cidResumo = `resumo-${crypto.randomUUID()}@samel`;
     const { html, textoCompleto } = montarLayoutRelatorio(texto, resumoPng ? cidResumo : null, { fonte, fechamento, pixel });
+    const htmlSemMarca = montarLayoutRelatorio(texto, resumoPng ? cidResumo : null, { fonte, fechamento, pixel: null }).html;
 
     // Reconfere imediatamente antes do SMTP: alteração de contrato durante download bloqueia o envio.
     const { data: atual, error: erroAtual } = await userClient.from("movimentacoes").select("empresas(codigo_contrato)").eq("id", movimentacao_id).maybeSingle();
@@ -301,7 +303,7 @@ Deno.serve(async (req) => {
     }
     let smtpConcluido = false;
     let erroRegistro: string | undefined;
-    try { await concluirEnvioRelatorio(async () => { await enviarSmtp({
+    try { await concluirEnvioRelatorio(async () => { await enviarComCopiaSemMarca(enviarSmtp, {
       fromNome: nomeRem, fromEmail, replyTo, para: paraFinal,
       // Cópia visível escolhida na tela; a empresa vê quem está em cópia.
       cc: cc ?? [],
@@ -311,7 +313,7 @@ Deno.serve(async (req) => {
         ...(resumoPng ? [{ cid: cidResumo, nome: `resumo-contrato-${contrato}.png`, mime: "image/png", conteudo: resumoPng }] : []),
         { cid: "assinatura-samel", nome: "assinatura.png", mime: assinaturaMime, conteudo: assinatura },
       ],
-    }); smtpConcluido = true; }, async () => {
+    }, htmlSemMarca, [fromEmail, replyTo, proprio?.email_remetente, proprio?.email_resposta, u.user.email]); smtpConcluido = true; }, async () => {
       // Uma transação grava histórico e resumo; retry usa o mesmo ID e nunca reenvia o e-mail.
       for (let tentativa = 0; tentativa < 3; tentativa++) {
         const { error } = await admin.rpc("registrar_envio_relatorio_concluido", {

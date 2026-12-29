@@ -6,6 +6,7 @@ import { enviarSmtp } from "../_shared/smtp.ts";
 import { montarVariaveis, renderizarModelo, temVariavel } from "../_shared/email-modelo-render.ts";
 import { montarLayoutRelatorio } from "../_shared/relatorio-email-layout.ts";
 import { montarLinhaRastreio, urlPixelRastreio } from "../_shared/email-rastreamento.ts";
+import { enviarComCopiaSemMarca } from "../_shared/copia-sem-marca.ts";
 import { decodificarAnexosEnvioPortal, MAX_ANEXOS_PORTAL, MAX_BYTES_ANEXOS_PORTAL } from "../_shared/portal-email-anexos.ts";
 import { validarCopiaPortal } from "../_shared/portal-email-cc.ts";
 
@@ -109,11 +110,13 @@ export const handler = async (req: Request) => {
       if (linha?.id) { rastreioId = String(linha.id); pixel = urlPixelRastreio(url, rastreioId); }
     } catch { /* rastreio nunca bloqueia */ }
     const { html, textoCompleto } = montarLayoutRelatorio(r.corpo, null, { fonte: fonte ?? "Calibri", fechamento: r.fechamento, pixel });
+    const htmlSemMarca = montarLayoutRelatorio(r.corpo, null, { fonte: fonte ?? "Calibri", fechamento: r.fechamento, pixel: null }).html;
     try {
-      await enviarSmtp({ fromNome: rem?.nome_remetente || "Samel", fromEmail, replyTo, para, cc,
+      await enviarComCopiaSemMarca(enviarSmtp, { fromNome: rem?.nome_remetente || "Samel", fromEmail, replyTo, para, cc,
         bcc: [...new Set([fromEmail, replyTo].filter((e): e is string => !!e && /@/.test(e)))], assunto: r.assunto, html, texto: textoCompleto,
         anexos: [{ nome: "Manual_Portal_Samel.pdf", mime: "application/pdf", conteudo: new Uint8Array(await manual.arrayBuffer()) }, ...anexosAdicionais],
-        inline: [{ cid: "assinatura-samel", nome: "assinatura.png", mime, conteudo: assinatura }] });
+        inline: [{ cid: "assinatura-samel", nome: "assinatura.png", mime, conteudo: assinatura }] },
+        htmlSemMarca, [fromEmail, replyTo, (proprio as any)?.email_remetente, (proprio as any)?.email_resposta, u.user.email]);
     } catch {
       if (rastreioId) await admin.from("email_rastreamentos").delete().eq("id", rastreioId);
       return json({ error: "Não foi possível enviar o e-mail. Tente novamente mais tarde." }, 200);
