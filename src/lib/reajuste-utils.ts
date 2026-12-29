@@ -154,15 +154,16 @@ export function getStatusReajusteEmpresa(
   const tem = reajustes.some((r) => r.ano === anoReferencia);
   if (tem) return "Reajustado";
   const hoje = new Date();
+  const anoAtual = hoje.getFullYear();
   const mesAtual = hoje.getMonth() + 1;
   const mesReajuste = getMesReajuste(empresa.data_implantacao);
-  if (mesReajuste && empresa.data_implantacao) {
-    const anoImpl = parseInt(empresa.data_implantacao.slice(0, 4), 10);
-    // Se já passou o mês oficial de reajuste no ano de referência → Atrasado
-    if (anoImpl < anoReferencia && mesAtual > mesReajuste) return "Atrasado";
-    if (anoImpl < anoReferencia && mesAtual >= mesReajuste) return "Pendente";
-  }
-  return "Pendente";
+  if (!mesReajuste || !empresa.data_implantacao) return "Pendente";
+  const anoImpl = parseInt(empresa.data_implantacao.slice(0, 4), 10);
+  if (anoImpl >= anoReferencia) return "Pendente";
+  // Atrasado só quando o mês de reajuste daquele ano já ficou para trás;
+  // um ano que ainda não chegou nunca está atrasado.
+  const jaPassou = anoReferencia < anoAtual || (anoReferencia === anoAtual && mesAtual > mesReajuste);
+  return jaPassou ? "Atrasado" : "Pendente";
 }
 
 export function statusReajusteColor(status: StatusReajuste): string {
