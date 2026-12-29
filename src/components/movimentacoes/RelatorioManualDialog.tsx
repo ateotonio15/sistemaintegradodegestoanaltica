@@ -16,7 +16,7 @@ import { enviarRelatoriosPortal, buscarGrupoRelatorio } from "@/services/enviarR
 import { HistoricoEnvioRelatorio } from "./HistoricoEnvioRelatorio";
 import { CenarioEnvioPainel, type EscolhaCenario } from "./CenarioEnvioPainel";
 import { CENARIOS_ENVIO, sugerirCenario, validarEscolhaCenario } from "../../../supabase/functions/_shared/cenario-envio";
-import { dataCorteMovimentacao } from "../../../supabase/functions/_shared/data-corte";
+import { dataCorteMovimentacao, dataInicioPeriodoISO } from "../../../supabase/functions/_shared/data-corte";
 
 function hojeLocalISO(): string {
   const d = new Date();
@@ -68,7 +68,7 @@ export function RelatorioManualDialog({ movimentacaoId, empresaId = null, nome, 
   const grupo = useQuery({ queryKey: ["relatorio-grupo", empresaId, contrato], queryFn: () => buscarGrupoRelatorio(empresaId, contrato), enabled: !!empresaId && !somenteConsulta });
   const ehMembro = grupo.data?.papel === "membro";
   const corte = dataCorteMovimentacao(periodo, mesReferencia);
-  const cenarioSugerido = sugerirCenario(hojeLocalISO(), corte);
+  const cenarioSugerido = sugerirCenario(hojeLocalISO(), corte, dataInicioPeriodoISO(periodo, mesReferencia));
   const [escolha, setEscolha] = useState<EscolhaCenario>({ cenario: modoFechamento ? "financeiro" : cenarioSugerido, justificativa: "", motivoAlteracao: "" });
   // Ao escolher "Envio direto ao Financeiro", preenche "Destinatários" com os e-mails do Financeiro já cadastrados.
   const emailsFin = useQuery({ queryKey: ["config-emails-financeiro"], enabled: escolha.cenario === "financeiro", queryFn: async () => {

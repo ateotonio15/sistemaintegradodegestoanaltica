@@ -3,9 +3,10 @@
  * Arquivo puro (sem Deno/Node): usado pela tela e pelo servidor, que recalcula a sugestão.
  * O texto de "Dentro do período" é o mesmo e-mail de conferência já usado pelo SIGA.
  */
-export type CenarioEnvio = "dentro_periodo" | "fora_periodo" | "financeiro";
+export type CenarioEnvio = "antes_periodo" | "dentro_periodo" | "fora_periodo" | "financeiro";
 
 export const CENARIOS_ENVIO: Record<CenarioEnvio, { rotulo: string; modelo: string; destino: "Empresa" | "Financeiro" }> = {
+  antes_periodo: { rotulo: "Antes do período", modelo: "Fechamento antecipado", destino: "Empresa" },
   dentro_periodo: { rotulo: "Dentro do período", modelo: "Validação de vidas — período vigente", destino: "Empresa" },
   fora_periodo: { rotulo: "Fora do período", modelo: "Validação de vidas — prazo encerrado", destino: "Empresa" },
   financeiro: { rotulo: "Envio direto ao Financeiro", modelo: "Encaminhamento ao Financeiro sem retorno da empresa", destino: "Financeiro" },
@@ -20,10 +21,11 @@ function corteISO(corte: string | null): string | null {
 }
 
 /**
- * Sugere o cenário pela data de corte já existente (fim do período na competência).
- * Depois do corte → Fora do período. Envio ao Financeiro nunca é sugerido: é escolha com justificativa.
+ * Sugere o cenário pelo período da movimentação na competência.
+ * Antes do primeiro dia → Antes do período (Fechamento Antecipado). Depois do corte → Fora do período. Envio ao Financeiro nunca é sugerido: é escolha com justificativa.
  */
-export function sugerirCenario(hojeISO: string, corte: string | null): CenarioEnvio {
+export function sugerirCenario(hojeISO: string, corte: string | null, inicioISO: string | null = null): CenarioEnvio {
+  if (inicioISO && hojeISO < inicioISO) return "antes_periodo";
   const c = corteISO(corte);
   if (c && hojeISO > c) return "fora_periodo";
   return "dentro_periodo";

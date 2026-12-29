@@ -26,3 +26,16 @@ export function dataCorteMovimentacao(
 
   return `${String(dia).padStart(2, "0")}/${String(mesNum).padStart(2, "0")}/${ano}`;
 }
+
+/** Primeiro dia do período da movimentação ("25-30" + "2026-10" → "2026-10-25"); sem período ou competência, null. */
+export function dataInicioPeriodoISO(
+  periodo: string | null | undefined,
+  mesReferencia: string | null | undefined,
+): string | null {
+  const mes = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(mesReferencia ?? "").trim());
+  const per = /^\s*(\d{1,2})\s*-\s*\d{1,2}\s*$/.exec(String(periodo ?? ""));
+  if (!mes || !per) return null;
+  const ultimoDiaMes = new Date(Date.UTC(Number(mes[1]), Number(mes[2]), 0)).getUTCDate();
+  const dia = Math.min(Math.max(Number(per[1]), 1), ultimoDiaMes);
+  return `${mes[1]}-${mes[2]}-${String(dia).padStart(2, "0")}`;
+}

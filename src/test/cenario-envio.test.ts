@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { sugerirCenario, validarEscolhaCenario, montarEmailCenario } from "../../supabase/functions/_shared/cenario-envio";
+import { dataInicioPeriodoISO } from "../../supabase/functions/_shared/data-corte";
 
 describe("Motor de Cenários de Envio", () => {
   it("sugere Dentro do período até o dia de corte", () => expect(sugerirCenario("2026-11-30", "30/11/2026")).toBe("dentro_periodo"));
+  it("sugere Fechamento Antecipado só antes de o período começar", () => {
+    const inicio = dataInicioPeriodoISO("25-30", "2026-11");
+    expect(sugerirCenario("2026-11-20", "30/11/2026", inicio)).toBe("antes_periodo");
+    expect(sugerirCenario("2026-11-25", "30/11/2026", inicio)).toBe("dentro_periodo");
+  });
   it("sugere Fora do período depois do corte", () => expect(sugerirCenario("2026-12-01", "30/11/2026")).toBe("fora_periodo"));
   it("exige justificativa no envio direto ao Financeiro", () => expect(validarEscolhaCenario({ sugerido: "dentro_periodo", escolhido: "financeiro", justificativa: "" })).not.toBeNull());
   it("exige motivo ao trocar o cenário sugerido", () => expect(validarEscolhaCenario({ sugerido: "fora_periodo", escolhido: "dentro_periodo" })).not.toBeNull());

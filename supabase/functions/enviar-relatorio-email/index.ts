@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { enviarSmtp, type Anexo } from "../_shared/smtp.ts";
-import { dataCorteMovimentacao } from "../_shared/data-corte.ts";
+import { dataCorteMovimentacao, dataInicioPeriodoISO } from "../_shared/data-corte.ts";
 import { montarVariaveis, renderizarModelo, temVariavel } from "../_shared/email-modelo-render.ts";
 import { montarLayoutRelatorio, resolverFechamentoEnvio } from "../_shared/relatorio-email-layout.ts";
 import { CENARIOS_ENVIO, montarEmailCenario, sugerirCenario, validarEscolhaCenario } from "../_shared/cenario-envio.ts";
@@ -28,7 +28,9 @@ const Body = z.object({
   // Opcional: PNG (base64) da última página do relatório, embutido no corpo do e-mail.
   resumo_png_base64: z.string().max(4_200_000).optional(),
   // Motor de cenários: ausente = e-mail padrão de conferência (comportamento anterior).
-  cenario: z.enum(["dentro_periodo", "fora_periodo", "financeiro"]).optional(),
+  cenario: z.enum(["antes_periodo", "dentro_periodo", "fora_periodo", "financeiro"]).optional(),
+  // Só a tela que conhece "Antes do período" envia; telas ainda não publicadas seguem sem essa sugestão.
+  considera_antecipado: z.boolean().optional(),
   justificativa: z.string().max(1000).optional(),
   motivo_alteracao: z.string().max(1000).optional(),
   // Modelo ativo escolhido pelo usuário (qualquer cenário); ausente = modelo ativo do cenário.
@@ -148,7 +150,8 @@ Deno.serve(async (req) => {
     const nome = String(emp.nome ?? "").toUpperCase();
     const codigo = emp.codigo_contrato ?? "";
     const corte = dataCorteMovimentacao(mov.periodo, mov.mes_referencia);
-    const cenarioSugerido = sugerirCenario(hojeManaus(), corte);
+    const inicioPeriodo = parsed.data.considera_antecipado ? dataInicioPeriodoISO(mov.periodo, mov.mes_referencia) : null;
+    const cenarioSugerido = sugerirCenario(hojeManaus(), corte, inicioPeriodo);
     const cenario = parsed.data.cenario ?? "dentro_periodo";
     if (parsed.data.cenario) {
       const bloqueio = validarEscolhaCenario({ sugerido: cenarioSugerido, escolhido: cenario, justificativa: parsed.data.justificativa, motivoAlteracao: parsed.data.motivo_alteracao });
