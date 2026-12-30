@@ -28,7 +28,7 @@ import { useAnexosMovimentacaoGrupo } from "@/hooks/useAnexosMovimentacaoGrupo";
 import { identificarContratoDoAnexo, type ContratoAlvo } from "@/lib/anexo-contrato-match";
 import { sincronizarEnvioDosAnexos } from "@/lib/movimentacao-envio-anexos";
 import { ImportarArquivosButton } from "./ImportarArquivosButton";
-import { ImportarDoRepositorioButton } from "./ImportarDoRepositorioButton";
+import { ImportarDoRepositorioButton, type DestinoImportacao } from "./ImportarDoRepositorioButton";
 import type { ArquivoPortal } from "@/services/portalEmpresaRelatorios";
 import { identificarAnexoImportado, mesmoAnexoImportado } from "@/lib/anexo-importacao";
 import { PreviewArquivoDialog } from "@/components/arquivos/PreviewArquivoDialog";
@@ -90,6 +90,8 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, mes, periodo, re
     aviso?: string;
     automatico?: boolean;
     repositorioEnvioId?: string;
+    /** Guarda o arquivo na própria movimentação de destino (importação do contrato dono do relatório). */
+    caminhoNoDestino?: boolean;
   };
   const [pendente, setPendente] = useState<ItemUpload[] | null>(null);
 
@@ -203,10 +205,14 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, mes, periodo, re
   const executarUpload = async (itens: ItemUpload[]) => {
     if (!empresaId || !movimentacaoId) return;
     {
-      for (const { file, alvoEmpresaId, alvoMovId, automatico, repositorioEnvioId } of itens) {
+      for (const { file, alvoEmpresaId, alvoMovId, automatico, repositorioEnvioId, caminhoNoDestino } of itens) {
 
         // Preserva a origem autorizada no caminho; o registro aponta para o destino.
-        const path = buildPath(empresaId, movimentacaoId, file.name);
+        // No relatório próprio de cada contrato do grupo não há origem: assim a data
+        // "Financeiro" do contrato aberto não é repetida nos demais.
+        const path = caminhoNoDestino
+          ? buildPath(alvoEmpresaId, alvoMovId, file.name)
+          : buildPath(empresaId, movimentacaoId, file.name);
         const { error: upErr } = await supabase.storage
           .from(STORAGE_BUCKET)
           .upload(path, file);
@@ -287,13 +293,16 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, mes, periodo, re
     }
   };
 
-  const importarArquivo = async (arquivo: ArquivoPortal, signal: AbortSignal): Promise<"ignorado" | void> => {
+  const importarArquivo = async (arquivo: ArquivoPortal, signal: AbortSignal, destino?: DestinoImportacao): Promise<"ignorado" | void> => {
     if (!empresaId || !movimentacaoId) throw new Error("Movimentação indisponível.");
+    // Sem destino informado, o arquivo é do contrato aberto.
+    const alvoMovId = destino?.movimentacaoId ?? movimentacaoId;
+    const alvoEmpresaId = destino?.empresaId ?? empresaId;
     signal.throwIfAborted();
     if (!identificarAnexoImportado(arquivo.nome_arquivo).aceito) throw new Error("Formato não permitido para importação.");
     // Nome, contrato, tipo e competência de destino determinam a identidade; não substitui anexos.
     const { data: existentes, error } = await supabase.from("anexos_movimentacao")
-      .select("nome_arquivo, empresa_id, movimentacao_id, repositorio_envio_id, storage_path").eq("movimentacao_id", movimentacaoId);
+      .select("nome_arquivo, empresa_id, movimentacao_id, repositorio_envio_id, storage_path").eq("movimentacao_id", alvoMovId);
     if (error) throw error;
     if (arquivo.repositorio_envio_id) {
       if ((existentes ?? []).some(a => a.repositorio_envio_id === arquivo.repositorio_envio_id)) return "ignorado";
@@ -307,12 +316,12 @@ export function AnexosMovimentacao({ movimentacaoId, empresaId, mes, periodo, re
         if (new Uint8Array(hash).every((v, i) => v === new Uint8Array(outro)[i])) return "ignorado";
       }
     } else if ((existentes ?? []).some(existente => mesmoAnexoImportado(existente, {
-      nome: arquivo.nome_arquivo, contrato: arquivo.nr_contrato, empresaId, movimentacaoId,
+      nome: arquivo.nome_arquivo, contrato: arquivo.nr_contrato, empresaId: alvoEmpresaId, movimentacaoId: alvoMovId,
     }))) return "ignorado";
     signal.throwIfAborted();
     await executarUpload([{
       file: new File([arquivo.blob], arquivo.nome_arquivo, { type: arquivo.blob.type }),
-      alvoEmpresaId: empresaId, alvoMovId: movimentacaoId, contratoRotulo: String(arquivo.nr_contrato),
+      alvoEmpresaId, alvoMovId, contratoRotulo: String(arquivo.nr_contrato), caminhoNoDestino: true,
       periodo: periodo ?? null, mes: mes ?? null, redirecionado: false, automatico: true,
       repositorioEnvioId: arquivo.repositorio_envio_id,
     }]);

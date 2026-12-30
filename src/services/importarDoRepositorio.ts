@@ -44,6 +44,55 @@ export async function buscarArquivosRepositorio(contexto: ContextoImportacao, si
   return selecionarArquivosRepositorio(arquivos, contexto);
 }
 
+export interface ContratoRepositorio {
+  empresaId: string;
+  contrato: string;
+  nome: string;
+  /** null quando o contrato não tem movimentação neste mês/período. */
+  contexto: ContextoImportacao | null;
+}
+
+/**
+ * Contratos cujos relatórios devem ser procurados: o aberto e, quando ele é de um
+ * Grupo Financeiro ativo (com ou sem principal), os demais do grupo — cada um com
+ * a própria movimentação do mesmo mês e período.
+ */
+export async function localizarContratosRepositorio(contexto: ContextoImportacao, nome: string, signal: AbortSignal):
+  Promise<{ nomeGrupo: string | null; contratos: ContratoRepositorio[] }> {
+  const aberto: ContratoRepositorio = { empresaId: contexto.empresaId, contrato: contexto.contrato, nome, contexto };
+  const semGrupo = { nomeGrupo: null, contratos: [aberto] };
+  const { data: vinculo, error } = await supabase.from("grupos_financeiros_contratos").select("grupo_id")
+    .eq("empresa_id", contexto.empresaId).eq("ativo", true).abortSignal(signal).maybeSingle();
+  if (error) throw error;
+  if (!vinculo) return semGrupo;
+  const { data: grupo, error: grupoError } = await supabase.from("grupos_financeiros").select("nome_grupo, status")
+    .eq("id", vinculo.grupo_id).abortSignal(signal).maybeSingle();
+  if (grupoError) throw grupoError;
+  if (grupo?.status !== "Ativo") return semGrupo;
+  const { data: membros, error: membrosError } = await supabase.from("grupos_financeiros_contratos").select("empresa_id")
+    .eq("grupo_id", vinculo.grupo_id).eq("ativo", true).abortSignal(signal);
+  if (membrosError) throw membrosError;
+  const outros = [...new Set((membros ?? []).map(m => m.empresa_id))].filter(id => id !== contexto.empresaId);
+  if (!outros.length) return semGrupo;
+
+  const { data: empresas, error: empError } = await supabase.from("empresas").select("id, nome, codigo_contrato")
+    .in("id", outros).abortSignal(signal);
+  if (empError) throw empError;
+  let consulta = supabase.from("movimentacoes").select("id, empresa_id").in("empresa_id", outros).eq("mes_referencia", contexto.mes).order("id");
+  consulta = contexto.periodo === null ? consulta.is("periodo", null) : consulta.eq("periodo", contexto.periodo);
+  const { data: movs, error: movError } = await consulta.abortSignal(signal);
+  if (movError) throw movError;
+  signal.throwIfAborted();
+
+  const demais = (empresas ?? []).map((e): ContratoRepositorio => {
+    const contrato = String(e.codigo_contrato ?? "");
+    const mov = (movs ?? []).find(m => m.empresa_id === e.id);
+    return { empresaId: e.id, contrato, nome: e.nome,
+      contexto: mov && /^\d+$/.test(contrato) ? { ...contexto, movimentacaoId: mov.id, empresaId: e.id, contrato } : null };
+  }).sort((a, b) => a.contrato.localeCompare(b.contrato, "pt-BR", { numeric: true }));
+  return { nomeGrupo: grupo.nome_grupo, contratos: [aberto, ...demais] };
+}
+
 export async function carregarArquivoRepositorio(a: ArquivoEnvio, contexto: ContextoImportacao, signal: AbortSignal): Promise<ArquivoPortal> {
   signal.throwIfAborted();
   const info = identificarAnexoImportado(a.nome_arquivo);

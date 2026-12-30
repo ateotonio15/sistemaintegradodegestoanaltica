@@ -40,6 +40,12 @@ export function identificarContratoDoAnexo(
   if (!nomeArquivo || alvos.length === 0) return null;
   const base = baseDoArquivo(nomeArquivo);
   if (!base) return null;
+  // Relatórios do Portal trazem "_Contrato_1442_": a marca vale mais que a data/hora do nome.
+  const marcas = [...nomeArquivo.matchAll(/_Contrato_(\d+)_/gi)];
+  if (marcas.length === 1) {
+    const dono = alvos.find((a) => soDigitos(String(a.codigo ?? "")) === marcas[0][1]);
+    if (dono) return { empresaId: dono.empresaId, criterio: "codigo", score: 90 };
+  }
   const tokensArquivo = new Set(base.split(" ").filter(Boolean));
   const digitosArquivo = soDigitos(base);
 
